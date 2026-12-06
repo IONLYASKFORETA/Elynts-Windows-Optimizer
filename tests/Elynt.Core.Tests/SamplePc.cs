@@ -17,11 +17,12 @@ namespace Elynt.Core.Tests;
 
 /// <summary>
 /// A made-up gaming PC on the test fakes, for the screenshot tour: Windows 11 Pro 24H2, an ASUS B650 board with a Ryzen 7
-/// 7800X3D, 32 GB of DDR5 and an RTX 3080, with a few tweaks already on (one waiting for a restart, one that Windows
-/// set by itself, so it is already set and its switch is locked, and one that can't be undone), a power plan chosen in
-/// the app and a monthly update delay another tool set, so both pick-one rows have an option on. Every list the app
-/// shows has at least two rows and every state a page handles has an example (drift, an undone change, a driver
-/// backup), so the tour draws each row template and a binding error in any of them fails CI. Nothing is real.
+/// 7800X3D, 16 GB of DDR5, an RTX 3080 and an HDR monitor with FreeSync, with a few tweaks already on (one waiting for
+/// a restart, one that Windows set by itself, so it is already set and its switch is locked, and one that can't be
+/// undone), a power plan chosen in the app and a monthly update delay another tool set, so both pick-one rows have an
+/// option on. Every list the app shows has at least two rows and every state a page handles has an example (drift, an
+/// undone change, a driver backup), so the tour draws each row template and a binding error in any of them fails CI.
+/// Nothing is real.
 /// <see cref="SamplePcTests"/> keeps it that way.
 /// </summary>
 public static class SamplePc
@@ -93,7 +94,14 @@ public static class SamplePc
             Catalogue.Default,
             new SystemAdapters(
                 registry,
-                new FakeSystemInfo { OsBuild = "26100.4652" },
+                // An HDR monitor with FreeSync, where Auto HDR is on from Settings and variable refresh rate is off. 16 GB,
+                // so Gaming advises Xbox mode.
+                new FakeSystemInfo
+                {
+                    OsBuild = "26100.4652",
+                    Hardware = HardwareTraits.NvidiaGpu | HardwareTraits.AmdCpu | HardwareTraits.HdrDisplay | HardwareTraits.VrrDisplay
+                        | HardwareTraits.LowMemory,
+                },
                 new FakeHardwareInfo { Snapshot = Hardware },
                 Packages(),
                 new FakeRepairSystem(),
@@ -196,8 +204,8 @@ public static class SamplePc
     private static readonly HardwareSnapshot Hardware = new(
         "ASUSTeK COMPUTER INC.", "ROG STRIX B650E-F GAMING WIFI", "AMD Ryzen 7 7800X3D 8-Core Processor",
         [
-            new MemoryModule(MemoryType.Ddr5, RatedMts: 4800, ConfiguredMts: 6000) { SizeMb = 16384 },
-            new MemoryModule(MemoryType.Ddr5, RatedMts: 4800, ConfiguredMts: 6000) { SizeMb = 16384 },
+            new MemoryModule(MemoryType.Ddr5, RatedMts: 4800, ConfiguredMts: 6000) { SizeMb = 8192 },
+            new MemoryModule(MemoryType.Ddr5, RatedMts: 4800, ConfiguredMts: 6000) { SizeMb = 8192 },
         ],
         ReadoutState.Unknown);
 

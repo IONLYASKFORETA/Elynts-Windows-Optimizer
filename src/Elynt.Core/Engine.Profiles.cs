@@ -234,6 +234,12 @@ public sealed partial class Engine
                     $"{options.Key.LabelOf(first)} or {options.Key.LabelOf(second)}, not both.";
         }
 
+        // A power mode only exists on the Balanced plan, so a plan that hides it would leave the mode doing nothing.
+        var tweaks = profile.TweakIds.Select(id => catalogue.Get(id)).ToList();
+        if (tweaks.FirstOrDefault(t => t.Steps.Any(s => s is Power.PowerModeStep)) is { } mode &&
+            tweaks.FirstOrDefault(t => t.Steps.OfType<Power.PowerPlanStep>().Any(p => Power.PowerModes.PlansWithoutModes.Contains(p.Plan))) is { } plan)
+            return $"'{mode.Name}' only works on the Balanced power plan, and '{plan.Name}' switches away from it, so a profile can't have both.";
+
         foreach (var app in profile.AppsToClose)
         {
             if (!PerGameTweak.IsProgramPath(app))

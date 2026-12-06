@@ -192,6 +192,9 @@ public sealed class MainViewModel(
 
     public bool IsCleanupPage => SelectedPage == Sections.Cleanup && IsConnected;
 
+    /// <summary>What a tweak page says above its tweaks: Gaming's note on what to expect, and advice for this PC.</summary>
+    public PageNotesViewModel Notes { get; } = new();
+
     public string SelectedPage
     {
         get => _selectedPage;
@@ -539,6 +542,7 @@ public sealed class MainViewModel(
             _allTweaks = TweakItemViewModel.Rows(views, FlipAsync, ChooseAsync);
             Catalogue.Show(await _client.ListAppsAsync());
             _allRepairTools = (await _client.ListRepairToolsAsync()).Select(v => new RepairToolItemViewModel(v)).ToList();
+            await Notes.LoadAsync(_client);
             Bios = await LoadBiosAsync(_client);
             if (ServicesPage is not null)
                 await ServicesPage.LoadAsync();
@@ -682,6 +686,7 @@ public sealed class MainViewModel(
     private async Task DisconnectAsync()
     {
         IsConnected = false;
+        Notes.Clear();
         Gpu = null;
         Sensors = null;
         Cpu = null;
@@ -741,7 +746,8 @@ public sealed class MainViewModel(
             if (result.Changes.Any(c => c.Succeeded))
             {
                 // Any of them may have been a session setting; re-reading is cheap.
-                ReloadSessionSettings(SessionRefresh.MouseSettings);
+                foreach (var refresh in Enum.GetValues<SessionRefresh>())
+                    ReloadSessionSettings(refresh);
             }
             await ReloadAsync(client);
         }
@@ -806,6 +812,8 @@ public sealed class MainViewModel(
     {
         if (refresh == SessionRefresh.MouseSettings)
             MouseSettings.ReloadFromRegistry();
+        else if (refresh == SessionRefresh.AccessibilityShortcuts)
+            AccessibilityShortcuts.ReloadFromRegistry();
     }
 
     private void ShowPage()
@@ -820,6 +828,7 @@ public sealed class MainViewModel(
         if (IsGamesPage)
             _ = Profiles.LoadAsync();
 
+        Notes.Show(SelectedPage);
         Tweaks.Clear();
         // Plain rows, then each header's rows, then the possible-placebo fold; tweaks that fit this PC first in each.
         foreach (var tweak in TweakItemViewModel.InPageOrder(_allTweaks.Where(t => t.View.Section == SelectedPage)))
@@ -1069,8 +1078,8 @@ public sealed class MainViewModel(
                 item.View = result.Tweak;
             item.Message = result.Message;
 
-            if (result.Succeeded && item.View.Refresh == SessionRefresh.MouseSettings)
-                MouseSettings.ReloadFromRegistry();
+            if (result.Succeeded)
+                ReloadSessionSettings(item.View.Refresh);
         }
         catch (EngineServiceException ex)
         {
@@ -1123,8 +1132,11 @@ public sealed class MainViewModel(
             row.ShowChoice(result.Tweaks);
             row.Message = result.Message;
 
-            if (result.Succeeded && result.Tweaks.Any(t => t.Refresh == SessionRefresh.MouseSettings))
-                MouseSettings.ReloadFromRegistry();
+            if (result.Succeeded)
+            {
+                foreach (var refresh in result.Tweaks.Select(t => t.Refresh).Distinct())
+                    ReloadSessionSettings(refresh);
+            }
         }
         catch (EngineServiceException ex)
         {

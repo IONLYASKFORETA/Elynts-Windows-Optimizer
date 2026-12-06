@@ -92,6 +92,7 @@ namespace Elynt.Core.Ipc;
 [JsonDerivedType(typeof(GetPcOverviewRequest), "getPcOverview")]
 [JsonDerivedType(typeof(ChooseRequest), "choose")]
 [JsonDerivedType(typeof(SearchRequest), "search")]
+[JsonDerivedType(typeof(ListAdviceRequest), "listAdvice")]
 public abstract record EngineRequest;
 
 public sealed record ListTweaksRequest : EngineRequest;
@@ -279,7 +280,8 @@ public sealed record EngineResponse(
     PcOverview? Overview = null,
     string? Refused = null,
     ChoiceResult? Choice = null,
-    IReadOnlyList<SearchResult>? SearchResults = null)
+    IReadOnlyList<SearchResult>? SearchResults = null,
+    IReadOnlyList<AdviceView>? Advice = null)
 {
     [JsonIgnore]
     public bool IsEvent => Event is not null;
@@ -384,6 +386,7 @@ public static class EngineProtocol
         GetPcOverviewRequest => new(Overview: engine.GetPcOverview()),
         ChooseRequest choose => new(Choice: engine.Choose(choose.ChoiceId, choose.TweakId, choose.Options)),
         SearchRequest search => new(SearchResults: engine.Search(search.Query)),
+        ListAdviceRequest => new(Advice: engine.ListAdvice()),
         _ => new(Error: $"Unknown command {request.GetType().Name}."),
     };
 

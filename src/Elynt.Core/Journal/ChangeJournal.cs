@@ -19,6 +19,8 @@ namespace Elynt.Core.Journal;
 [JsonDerivedType(typeof(Power.PowerSettingRecord), "powerSetting")]
 [JsonDerivedType(typeof(Devices.DeviceEnabledRecord), "deviceEnabled")]
 [JsonDerivedType(typeof(Security.ScanExclusionRecord), "scanExclusion")]
+[JsonDerivedType(typeof(Power.PowerModeRecord), "powerMode")]
+[JsonDerivedType(typeof(RegistryFlagRecord), "registryFlag")]
 public abstract record StepRecord
 {
     /// <summary>

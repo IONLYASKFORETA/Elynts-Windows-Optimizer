@@ -41,6 +41,19 @@ public sealed class TweakItemViewModel(TweakView view, Func<TweakItemViewModel, 
         _ => "Possible placebo",
     };
 
+    /// <summary>
+    /// A label for a tweak that isn't about speed: "Picture setting" (Auto HDR) or "Fix" (multiplane overlay). Null for
+    /// a speed tweak, which most are.
+    /// </summary>
+    public string? PurposeText => View.Purpose switch
+    {
+        TweakPurpose.Picture => "Picture setting",
+        TweakPurpose.Fix => "Fix",
+        _ => null,
+    };
+
+    public bool HasPurpose => PurposeText is not null;
+
     /// <summary>The page's rows with no header of their own, listed first.</summary>
     public const string MainGroup = "Tweaks";
     public const string PlaceboGroup = "Possible placebo";

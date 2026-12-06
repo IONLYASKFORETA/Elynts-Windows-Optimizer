@@ -37,7 +37,7 @@ public static class CatalogueRoundTrip
     }
 }
 
-/// <summary>Everything a tweak touches: registry values, boot settings and power plans.</summary>
+/// <summary>Everything a tweak touches: registry values, boot settings, power plans and power modes.</summary>
 public static class SystemSnapshot
 {
     public static IReadOnlyList<string> Take(SystemAdapters system, TweakDefinition tweak)
@@ -61,6 +61,10 @@ public static class SystemSnapshot
                     foreach (var source in Enum.GetValues<Core.Power.PowerSource>())
                         lines.Add($"power setting {setting.Setting} {source} on {active}: " +
                                   system.Power.GetSetting(active, setting.Subgroup, setting.Setting, source));
+                    break;
+                case PowerModeTarget:
+                    foreach (var source in Enum.GetValues<Core.Power.PowerSource>())
+                        lines.Add($"power mode {source}: {system.Power!.GetMode(source)}");
                     break;
                 case PowerPlanTarget plan:
                     lines.Add($"active power plan: {system.Power!.GetActive()}");

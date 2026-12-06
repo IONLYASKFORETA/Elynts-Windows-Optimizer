@@ -58,6 +58,24 @@ public class TweakRowTests
         Assert.Equal("Telemetry", row.Group);
     }
 
+    [Theory]
+    [InlineData(TweakPurpose.Picture, "Picture setting")]
+    [InlineData(TweakPurpose.Fix, "Fix")]
+    public void A_tweak_for_the_picture_or_a_fix_rather_than_speed_says_so_among_its_labels(TweakPurpose purpose, string label)
+    {
+        var row = Row(Tweak(TweakState.Off) with { Purpose = purpose });
+
+        Assert.Equal((label, true), (row.PurposeText, row.HasPurpose));
+    }
+
+    [Fact]
+    public void A_tweak_for_speed_has_no_purpose_label()
+    {
+        var row = Row(Tweak(TweakState.Off));
+
+        Assert.Equal((null, false), (row.PurposeText, row.HasPurpose));
+    }
+
     [Fact]
     public void A_possible_placebo_row_sits_in_the_placebo_fold_whatever_its_header()
     {

@@ -287,6 +287,11 @@ public class EngineTests
             }
             if (target is PowerPlanTarget)
                 _power.Active = start == StartingState.OtherValue ? PowerPlans.PowerSaver : PowerPlans.Balanced;
+            if (target is PowerModeTarget && start == StartingState.OtherValue)
+            {
+                _power.SetMode(PowerSource.Ac, PowerModes.BestPowerEfficiency);
+                _power.SetMode(PowerSource.Dc, PowerModes.Balanced);
+            }
         }
 
         // Per-device and per-interface steps get one matching key, set up like a plain value below.
