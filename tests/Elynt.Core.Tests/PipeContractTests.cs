@@ -386,6 +386,40 @@ public sealed class PipeContractTests : IAsyncLifetime
         Assert.Null(_engine.LastCall);
     }
 
+    [Fact(Timeout = 10_000)]
+    public async Task Closing_the_window_while_a_command_is_still_being_sent_lets_go_without_an_error()
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        // A service end that never reads, so a big enough command can't finish being written.
+        var pipeName = $"elynt-test-{Guid.NewGuid():N}";
+        await using var deaf = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        var accepted = deaf.WaitForConnectionAsync(cancellation);
+        var window = await EnginePipeClient.ConnectAsync(pipeName, cancellation: cancellation);
+        await accepted;
+        var sending = window.SaveProfileAsync(new GameProfile(new string('x', 16 * 1024 * 1024)), cancellation);
+        await Task.Delay(200, cancellation);
+        Assert.False(sending.IsCompleted);
+
+        await window.DisposeAsync();
+
+        await Assert.ThrowsAsync<ServiceConnectionLostException>(() => sending);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task Closing_the_window_while_a_long_job_runs_lets_go_and_the_job_says_the_connection_was_lost()
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        await using var window = await EnginePipeClient.ConnectAsync(_pipeName, cancellation: cancellation);
+        _engine.HoldLongJob = new TaskCompletionSource();
+        var install = window.InstallDriverAsync(new DriverRequest(@"PCI\VEN_10DE&DEV_2786"), null, cancellation);
+        await _engine.LongJobStarted.Task.WaitAsync(cancellation);
+
+        await window.DisposeAsync();
+
+        await Assert.ThrowsAsync<ServiceConnectionLostException>(() => install);
+        _engine.HoldLongJob.SetResult();
+    }
+
     [Fact]
     public void Progress_from_every_command_travels_in_the_one_event_envelope()
     {
