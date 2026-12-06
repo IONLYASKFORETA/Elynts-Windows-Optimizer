@@ -154,6 +154,10 @@
                             <Border Style="{StaticResource Pill}">
                                 <TextBlock Text="{Binding TierText}" TextWrapping="Wrap" Foreground="{StaticResource Theme.Text}" />
                             </Border>
+                            <!-- What a tweak is for when it isn't speed: "Picture setting" or "Fix". -->
+                            <Border Style="{StaticResource Pill}" Visibility="{Binding HasPurpose, Converter={StaticResource Visible}}">
+                                <TextBlock Text="{Binding PurposeText}" TextWrapping="Wrap" Foreground="{StaticResource Theme.Text}" />
+                            </Border>
                             <Border Style="{StaticResource ReversibilityPill}">
                                 <TextBlock Text="{Binding ReversibilityText}" TextWrapping="Wrap" />
                             </Border>

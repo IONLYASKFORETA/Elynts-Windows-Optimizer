@@ -27,6 +27,20 @@ public sealed class SamplePcTests : IDisposable
     }
 
     [Fact]
+    public void Gaming_has_a_picture_setting_on_from_Settings_and_a_fix_so_the_tour_draws_both_labels()
+    {
+        var gaming = NewEngine().ListTweaks().Where(t => t.Section == Sections.Gaming).ToList();
+
+        var autoHdr = Assert.Single(gaming, t => t.Id == GamingTweaks.AutoHdrOn.Id);
+        Assert.Equal((TweakPurpose.Picture, TweakState.On, true, true), (autoHdr.Purpose, autoHdr.State, autoHdr.AlreadySet, autoHdr.Applicable));
+        Assert.Contains(gaming, t => t.Purpose == TweakPurpose.Fix);
+    }
+
+    [Fact]
+    public void Gaming_advises_Xbox_mode_on_its_16_GB_so_the_tour_draws_the_advice() =>
+        Assert.Contains(NewEngine().ListAdvice(), a => a.Id == GamingTweaks.XboxModeAdvice.Id && a.Section == Sections.Gaming);
+
+    [Fact]
     public void A_destructive_change_is_applied_so_the_tour_draws_its_locked_switch_and_its_history_row()
     {
         var engine = NewEngine();

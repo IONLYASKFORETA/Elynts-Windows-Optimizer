@@ -10,6 +10,9 @@ public sealed record Advice(string Id, string Section, string Title, string Text
 {
     /// <summary>The hardware, edition and build it fits; on any other PC it isn't shown at all.</summary>
     public Applicability Applicability { get; init; } = Applicability.Always;
+
+    /// <summary>The advice as the window shows it.</summary>
+    public AdviceView View => new(Id, Section, Title, Text, Sources);
 }
 
 /// <summary>A piece of advice as the window shows it, on a PC it fits.</summary>

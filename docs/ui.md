@@ -41,7 +41,8 @@ rather than to the page's resources (CI fails on a colour outside `Theme/`).
 - **Boxes:** `Card`, `Pill` (sets its text to 12 px: leave the TextBlock's size unset), `Pill.Warning` (orange: a risk),
   `Pill.Danger` (red: "Destructive", "Can't be undone"), `ReversibilityPill` + `LockPill` (a tweak's reversibility and
   lock, danger or plain), `RestartPill` + `RestartPillText` (a repair tool's restart need), `WarningBox` (orange: read
-  this first), `DangerBox` (red: can't be undone), `CodeBox` (monospace).
+  this first), `DangerBox` (red: can't be undone), `CodeBox` (monospace), `GuideFold` (an Expander as a card that
+  folds open: a BIOS guide, Gaming's advice).
 - **Lists:**
   - `CardList`: a ListBox of `Row` cards (hover shade, red edge when selected, text wraps). Any list of things.
   - `CardRows` + `CardRow`: readouts inside one card, split by faint lines (sensor values, BIOS settings).

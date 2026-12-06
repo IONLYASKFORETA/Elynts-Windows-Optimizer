@@ -135,6 +135,72 @@
         <Setter Property="CornerRadius" Value="10" />
         <Setter Property="Padding" Value="20" />
     </Style>
+    <!-- A card that folds open: the title and a chevron, then the body under a faint line once opened (a BIOS guide,
+         Gaming's advice). -->
+    <Style x:Key="GuideFold" TargetType="Expander">
+        <!-- The header takes the keyboard focus, not the fold around it. -->
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="HeaderTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <TextBlock Text="{Binding}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource Theme.Text}" />
+                </DataTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Expander">
+                    <Border CornerRadius="8" BorderThickness="1" Background="{StaticResource Theme.Surface}" BorderBrush="{StaticResource Theme.Stroke}">
+                        <StackPanel>
+                            <ToggleButton IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                          Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
+                                          Cursor="Hand" FocusVisualStyle="{x:Null}"
+                                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                          AutomationProperties.Name="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border x:Name="Bg" Padding="16,12" CornerRadius="7" BorderThickness="1"
+                                                Background="Transparent" BorderBrush="Transparent">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <ContentPresenter VerticalAlignment="Center" />
+                                                <TextBlock x:Name="Chevron" Grid.Column="1" Style="{StaticResource Text.Icon}" FontSize="12"
+                                                           Margin="12,0,0,0" Foreground="{StaticResource Theme.TextDim}" Text="&#xE70D;" />
+                                            </Grid>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bg" Property="Background" Value="{StaticResource Theme.Hover}" />
+                                            </Trigger>
+                                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                                <Setter TargetName="Bg" Property="BorderBrush" Value="{StaticResource Theme.TextDim}" />
+                                            </Trigger>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="Chevron" Property="Text" Value="&#xE70E;" />
+                                                <Setter TargetName="Bg" Property="CornerRadius" Value="7,7,0,0" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <Border x:Name="Body" Padding="16,12,16,14" BorderThickness="0,1,0,0" BorderBrush="{StaticResource Theme.Stroke}"
+                                    Visibility="Collapsed">
+                                <ContentPresenter />
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsExpanded" Value="True">
+                            <Setter TargetName="Body" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
     <!-- A small label (evidence tier, reversibility, a risk). Its text is 12 px, Windows' smallest; leave it unset. -->
     <Style x:Key="Pill" TargetType="Border">
         <Setter Property="Background" Value="{StaticResource Theme.Surface2}" />

@@ -13,6 +13,6 @@ public sealed partial class Engine
 {
     public IReadOnlyList<AdviceView> ListAdvice() => GamingTweaks.Advice
         .Where(advice => advice.Applicability.WhyNot(system.System) is null)
-        .Select(advice => new AdviceView(advice.Id, advice.Section, advice.Title, advice.Text, advice.Sources))
+        .Select(advice => advice.View)
         .ToList();
 }
