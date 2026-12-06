@@ -17,6 +17,7 @@ using Elynt.Core.Tuning;
 using Elynt.Core.Tuning.Cpu;
 using Elynt.Core.Drift;
 using Elynt.Core.Overview;
+using Elynt.Core.Search;
 
 namespace Elynt.Core.Ipc;
 
@@ -90,6 +91,7 @@ namespace Elynt.Core.Ipc;
 [JsonDerivedType(typeof(SetCpuAutoApplyRequest), "setCpuAutoApply")]
 [JsonDerivedType(typeof(GetPcOverviewRequest), "getPcOverview")]
 [JsonDerivedType(typeof(ChooseRequest), "choose")]
+[JsonDerivedType(typeof(SearchRequest), "search")]
 [JsonDerivedType(typeof(ListAdviceRequest), "listAdvice")]
 public abstract record EngineRequest;
 
@@ -278,6 +280,7 @@ public sealed record EngineResponse(
     PcOverview? Overview = null,
     string? Refused = null,
     ChoiceResult? Choice = null,
+    IReadOnlyList<SearchResult>? SearchResults = null,
     IReadOnlyList<AdviceView>? Advice = null)
 {
     [JsonIgnore]
@@ -382,8 +385,9 @@ public static class EngineProtocol
         SetCpuAutoApplyRequest autoApply => new(CpuResult: engine.SetCpuAutoApply(autoApply.On)),
         GetPcOverviewRequest => new(Overview: engine.GetPcOverview()),
         ChooseRequest choose => new(Choice: engine.Choose(choose.ChoiceId, choose.TweakId, choose.Options)),
+        SearchRequest search => new(SearchResults: engine.Search(search.Query)),
         ListAdviceRequest => new(Advice: engine.ListAdvice()),
-        _ =>new(Error: $"Unknown command {request.GetType().Name}."),
+        _ => new(Error: $"Unknown command {request.GetType().Name}."),
     };
 
     /// <summary>
