@@ -39,6 +39,13 @@ public partial class DetailPane : UserControl
             await Model.RunRepairAsync(item, followUpId, confirmed: false);
     }
 
+    /// <summary>A blocked tweak's step links to a repair tool: opens the Repair page with that tool selected.</summary>
+    private void OpenFix(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkContentElement)?.DataContext is GuideStepRow { Opens: { } target })
+            Model.Open(target);
+    }
+
     private void CopyRepairLog(object sender, RoutedEventArgs e)
     {
         if (Model.SelectedRepairTool?.Result?.LogText is { Length: > 0 } log)

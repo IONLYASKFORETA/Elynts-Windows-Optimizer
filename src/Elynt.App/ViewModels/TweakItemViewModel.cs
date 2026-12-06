@@ -184,7 +184,17 @@ public sealed class TweakItemViewModel(TweakView view, Func<TweakItemViewModel, 
     /// <summary>A transient block the user clears by hand (e.g. Defender's Tamper Protection), with a how-to guide.</summary>
     public bool IsBlocked => View.Blocked;
 
-    public string? BlockedReason => View.BlockedReason;
+    /// <summary>Why the tweak is blocked, ending with what the steps below are for; the whole reason when it has no steps.</summary>
+    public string? BlockIntro => View.BlockGuide?.Reason ?? View.BlockedReason;
+
+    /// <summary>How to clear the block, as the detail pane's numbered list.</summary>
+    public IReadOnlyList<GuideStepRow> BlockSteps =>
+        View.BlockGuide?.Steps.Select((step, i) => new GuideStepRow($"{i + 1}.", step)).ToList() ?? [];
+
+    public bool HasBlockSteps => View.BlockGuide is { Steps.Count: > 0 };
+
+    /// <summary>What to do once the steps are done, under them.</summary>
+    public string? BlockAfter => View.BlockGuide?.After;
 
     /// <summary>
     /// Why the switch is locked, as the label on the row and in the detail pane reads, or null when it isn't. Every
@@ -332,4 +342,25 @@ public sealed class TweakItemViewModel(TweakView view, Func<TweakItemViewModel, 
         else if (views.TryGetValue(View.Id, out var view))
             View = view;
     }
+}
+
+/// <summary>
+/// One numbered step of a blocked tweak's guide in the detail pane, with a link to the repair tool that helps with it
+/// when it has one.
+/// </summary>
+/// <param name="Number">Its number in the list: "1.".</param>
+public sealed record GuideStepRow(string Number, GuideStep Step)
+{
+    public string Text => Step.Text;
+
+    public bool HasFix => Step.Fix is not null;
+
+    /// <summary>When the repair tool is needed, leading into the link: "If it opens as a blank white window, fix that first:".</summary>
+    public string? FixWhen => Step.Fix is { } fix ? $"{fix.When}:" : null;
+
+    /// <summary>The link's text: the tool's name as the Repair page shows it.</summary>
+    public string? FixName => Step.Fix?.ToolName;
+
+    /// <summary>What the link opens: the Repair page with the tool selected.</summary>
+    public PageTarget? Opens => Step.Fix is { } fix ? new PageTarget(Sections.Repair, fix.ToolId) : null;
 }
