@@ -6,7 +6,6 @@ using System.Windows.Threading;
 using Elynt.App.Theme;
 using Elynt.App.ViewModels;
 using Elynt.Core;
-using Elynt.Core.Drivers;
 using Elynt.Core.Search;
 using Elynt.Core.Startup;
 
@@ -32,7 +31,7 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
-        _model = new MainViewModel(ConfirmDestructive, AskToReboot, PickGame, ConfirmWarning);
+        _model = new MainViewModel(ConfirmDestructive, AskToRestart, PickGame, ConfirmWarning);
         _model.AppsManager = new AppsManagerViewModel(_model, ConfirmNotReviewed, ConfirmUninstall);
         _model.ServicesPage = new ServicesPageViewModel(() => _model.Client, ConfirmDriverChange);
         _model.Cleanup.ConfirmDestructive = ConfirmDestructiveCleanup;
@@ -221,13 +220,16 @@ public partial class MainWindow : Window
         Activate();
     }
 
-    /// <summary>The reboot prompt after a driver installer reported that Windows must restart. "Later" is the default.</summary>
-    private void AskToReboot(DriverInstallResult result)
+    /// <summary>
+    /// The restart prompt: after a driver installer reported that Windows must restart, and from Home's "Restart now…".
+    /// "Later" is the default.
+    /// </summary>
+    private void AskToRestart(string title, string waiting)
     {
         var answer = ConfirmDialog.Ask(
             this,
-            $"{result.Message}\n\nRestart now? Save your work in other apps first.",
-            "Restart to finish the driver install",
+            $"{waiting}\n\nRestart now? Save your work in other apps first.",
+            title,
             ConfirmButtons.YesNo,
             ConfirmRisk.Ordinary);
         if (answer == ConfirmAnswer.Yes)

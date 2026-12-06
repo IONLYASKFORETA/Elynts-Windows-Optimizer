@@ -47,6 +47,8 @@ rather than to the page's resources (CI fails on a colour outside `Theme/`).
   - `CardRows` + `CardRow`: readouts inside one card, split by faint lines (sensor values, BIOS settings).
   - `Table.Header` + `Table.Row`: a table on the page (Undo history, drift). `Table.List` + `Table.ListRow` for one
     long enough to virtualise (the services).
+  - `Fold`: an Expander of rows under a list, with a chevron header (Possible placebo, Home's other proven tweaks).
+    Give the Expander an `AutomationProperties.Name`, which its header takes.
 - **Controls:** `Switch` (a CheckBox as an on/off switch; give a locked one `theme:Switch.IsLocked="{Binding IsLocked}"`
   so it shows a lock rather than fading like a busy one), `Segmented` + `Segment` (a pick-one row's choice: an
   ItemsControl of Buttons, the chosen one in the button wave), `Button.Primary` (button wave), `Button.Destructive`

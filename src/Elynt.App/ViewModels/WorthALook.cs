@@ -40,6 +40,9 @@ public sealed record WorthALookList(IReadOnlyList<WorthALookItem> Items, IReadOn
 
     public bool HasItems => Items.Count > 0;
 
+    /// <summary>Nothing to suggest, which Home says in words.</summary>
+    public bool IsEmpty => !HasItems;
+
     public bool HasMoreTweaks => MoreTweaks.Count > 0;
 }
 

@@ -54,6 +54,7 @@ internal static partial class Tour
             await ShootSearchAsync(window, model, folder);
         }
 
+        await CheckWorthALookOpensItsRowAsync(window, model, Path.Combine(output, Sizes[0].Name));
         await ShootConfirmationAsync(window, model, output);
         await CheckWaveHoldsStillAsync(window, model);
         // Last: the window has nothing else to show once refused.
@@ -174,6 +175,39 @@ internal static partial class Tour
         }
     }
 
+    /// <summary>
+    /// A Worth a look item's button must open its page with its row selected, as the search does. The tweak opened is
+    /// one past the page's first row, which the page selects by itself.
+    /// </summary>
+    private static async Task CheckWorthALookOpensItsRowAsync(MainWindow window, MainViewModel model, string folder)
+    {
+        var size = Sizes[0];
+        (window.Width, window.Height) = (size.Width, size.Height);
+        model.SelectedPage = MainViewModel.Home;
+        await SettleAsync();
+        var items = model.HomePage.Worth.Items.Concat(model.HomePage.Worth.MoreTweaks).Where(i => i.Kind == WorthALookKind.Tweak).ToList();
+        WorthALookItem? item = null;
+        foreach (var candidate in items)
+        {
+            model.SelectedPage = candidate.Opens.Page;
+            if (model.Tweaks.FirstOrDefault()?.Lists(candidate.Opens.RowId!) == false)
+            {
+                item = candidate;
+                break;
+            }
+        }
+        model.SelectedPage = MainViewModel.Home;
+        await SettleAsync();
+        if (item is null)
+            throw new InvalidOperationException("Home's Worth a look has no tweak that isn't its page's first row.");
+
+        await model.HomePage.OpenAsync(item);
+        await SettleAsync();
+        if (model.SelectedPage != item.Opens.Page || model.SelectedTweak?.Lists(item.Opens.RowId!) != true)
+            throw new InvalidOperationException($"Worth a look's \"{item.Button}\" for {item.Title} showed {model.SelectedPage} without its row selected.");
+        Shoot(window, folder, "home-worth-a-look-opened", screen: false);
+    }
+
     private static async Task SearchForAsync(MainViewModel model, string query)
     {
         model.Search.Query = query;
@@ -198,6 +232,17 @@ internal static partial class Tour
     {
         switch (page)
         {
+            case MainViewModel.Home:
+                // Every kind of row Home draws: a proven tweak that is off, a check not yet run (the drivers), the fold
+                // of other proven tweaks, and a restart waiting.
+                var home = model.HomePage;
+                if (!home.Worth.Items.Any(i => i.Kind == WorthALookKind.Tweak) || !home.Worth.Items.Any(i => i.Kind == WorthALookKind.NotRun) ||
+                    !home.Worth.HasMoreTweaks)
+                    throw new InvalidOperationException(
+                        $"Home's Worth a look lacks a tweak, a check not yet run or the fold: {string.Join("; ", home.Worth.Items.Select(i => i.Title))}");
+                if (!home.Waiting.Any(w => w.OffersRestart))
+                    throw new InvalidOperationException("Home's WAITING has no restart, so \"Restart now…\" isn't drawn.");
+                break;
             case Sections.Apps:
                 // Two apps ticked, so the install button says how many it installs rather than sitting greyed.
                 foreach (var app in model.Catalogue.Apps.Take(2))

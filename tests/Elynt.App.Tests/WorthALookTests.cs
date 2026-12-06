@@ -127,6 +127,15 @@ public class WorthALookTests
         Assert.False(WorthALook.Build([Tweak("gaming.a")]).HasMoreTweaks);
     }
 
+    [Fact]
+    public void With_every_proven_tweak_on_and_the_checks_run_there_is_nothing_to_suggest()
+    {
+        var list = WorthALook.Build([Tweak("gaming.on", state: TweakState.On)], driversNotChecked: false, cleanupNotRun: false);
+
+        Assert.True(list.IsEmpty);
+        Assert.False(WorthALook.Build([], cleanupNotRun: true).IsEmpty);
+    }
+
     private static readonly ChoiceGroup PowerPlan = new(
         "gaming.power-plan", "Power plan", "Which plan Windows runs.", "Windows default", [new("gaming.high-performance-plan", "High performance")]);
 

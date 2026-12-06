@@ -15,14 +15,17 @@ namespace Elynt.App.ViewModels;
 /// <param name="confirmDestructive">
 /// Asks the user, separately from flipping the switch, to confirm a change that can't be undone.
 /// </param>
-/// <param name="askToReboot">Shows the reboot prompt after a driver install that needs a restart.</param>
+/// <param name="askToRestart">
+/// Asks, with a title and what is waiting, whether to restart Windows now, and restarts on Yes: after a driver install
+/// that needs it, and from Home's "Restart now…".
+/// </param>
 /// <param name="pickGame">Asks the user for a game's .exe, or returns null when they cancel.</param>
 /// <param name="confirmWarning">
 /// Shows a tweak's warning (e.g. OneDrive's cloud-only files) and asks the user to confirm it before applying.
 /// </param>
 public sealed class MainViewModel(
     Func<TweakView, bool> confirmDestructive,
-    Action<DriverInstallResult> askToReboot,
+    Action<string, string> askToRestart,
     Func<string?> pickGame,
     Func<TweakView, bool>? confirmWarning = null) : ObservableObject
 {
@@ -613,7 +616,7 @@ public sealed class MainViewModel(
     {
         try
         {
-            return new DriversPageViewModel(await client.GetDriversAsync(), () => _client, askToReboot);
+            return new DriversPageViewModel(await client.GetDriversAsync(), () => _client, AskToRestartAfterDriver);
         }
         catch (EngineServiceException ex)
         {
@@ -621,6 +624,17 @@ public sealed class MainViewModel(
             return null;
         }
     }
+
+    private void AskToRestartAfterDriver(DriverInstallResult result) => askToRestart("Restart to finish the driver install", result.Message);
+
+    /// <summary>The restart prompt a driver install shows, for Home's "Restart now…": "Later" is the default.</summary>
+    internal void AskToRestart(string title, string waiting) => askToRestart(title, waiting);
+
+    /// <summary>Every tweak as the service last reported it, for Home's Worth a look list: nothing is read again.</summary>
+    internal IEnumerable<TweakView> TweakViews => _allTweaks.Select(t => t.View);
+
+    /// <summary>Every repair tool, follow-ups included, for Home's Repair card.</summary>
+    internal IReadOnlyList<RepairToolItemViewModel> AllRepairTools => _allRepairTools;
 
     private static async Task<GpuTuningPageViewModel?> LoadGpuAsync(EnginePipeClient client)
     {

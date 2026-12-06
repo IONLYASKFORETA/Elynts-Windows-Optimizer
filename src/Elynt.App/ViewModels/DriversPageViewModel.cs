@@ -26,6 +26,9 @@ public sealed class DriversPageViewModel(DriverReport report, Func<EnginePipeCli
     /// <summary>Whether any driver has been checked since the service connected.</summary>
     public bool Checked => Gpus.Any(g => g.UpdateFound is not null);
 
+    /// <summary>The first graphics card, whose installed driver Home's "Drivers not checked yet" names.</summary>
+    public InstalledGpu? FirstGpu { get; } = report.Gpus.FirstOrDefault();
+
     /// <summary>How many drivers had a newer one at their last check, for the Home page.</summary>
     public int UpdatesFound => Gpus.Count(g => g.UpdateFound == true);
 

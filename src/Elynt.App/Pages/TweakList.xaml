@@ -13,55 +13,6 @@
             </CollectionViewSource.GroupDescriptions>
         </CollectionViewSource>
 
-        <!-- The possible-placebo fold: a header with a chevron, and the folded rows underneath it once opened. -->
-        <Style x:Key="PlaceboFold" TargetType="Expander">
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Expander">
-                        <StackPanel>
-                            <ToggleButton IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
-                                          Content="{TemplateBinding Header}" Cursor="Hand" FocusVisualStyle="{x:Null}"
-                                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                          AutomationProperties.Name="Possible placebo">
-                                <ToggleButton.Template>
-                                    <ControlTemplate TargetType="ToggleButton">
-                                        <Border x:Name="Bg" Padding="16,12" CornerRadius="8" BorderThickness="1"
-                                                Background="Transparent" BorderBrush="{StaticResource Theme.Stroke}">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                                <ContentPresenter />
-                                                <TextBlock x:Name="Chevron" Grid.Column="1" Style="{StaticResource Text.Icon}" FontSize="12"
-                                                           Margin="12,0,0,0" Foreground="{StaticResource Theme.TextDim}" Text="&#xE70D;" />
-                                            </Grid>
-                                        </Border>
-                                        <ControlTemplate.Triggers>
-                                            <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="Bg" Property="Background" Value="{StaticResource Theme.Hover}" />
-                                            </Trigger>
-                                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                                <Setter TargetName="Bg" Property="BorderBrush" Value="{StaticResource Theme.TextDim}" />
-                                            </Trigger>
-                                            <Trigger Property="IsChecked" Value="True">
-                                                <Setter TargetName="Chevron" Property="Text" Value="&#xE70E;" />
-                                            </Trigger>
-                                        </ControlTemplate.Triggers>
-                                    </ControlTemplate>
-                                </ToggleButton.Template>
-                            </ToggleButton>
-                            <ContentPresenter x:Name="Body" Margin="0,8,0,0" Visibility="Collapsed" />
-                        </StackPanel>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsExpanded" Value="True">
-                                <Setter TargetName="Body" Property="Visibility" Value="Visible" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
     </UserControl.Resources>
 
     <!-- Pixel scrolling: with groups, item scrolling would jump a whole group at a time. -->
@@ -97,7 +48,7 @@
                                 <Setter Property="Template">
                                     <Setter.Value>
                                         <ControlTemplate TargetType="GroupItem">
-                                            <Expander Style="{StaticResource PlaceboFold}" IsExpanded="False" Margin="0,12,0,6">
+                                            <Expander Style="{StaticResource Fold}" IsExpanded="False" Margin="0,12,0,6" AutomationProperties.Name="Possible placebo">
                                                 <Expander.Header>
                                                     <StackPanel>
                                                         <TextBlock Style="{StaticResource Text.H2}" FontSize="14">
