@@ -43,4 +43,21 @@ public sealed class CleanupPageTests : IAsyncLifetime
 
         Assert.Equal(("Scan", "Scan again"), (before, page.ScanText));
     }
+
+    [Fact(Timeout = 10_000)]
+    public async Task Home_can_tell_what_a_scan_found_and_then_what_the_clean_freed()
+    {
+        var page = new CleanupPageViewModel(() => _client);
+        var before = (page.BytesToClean, page.BytesFreed);
+
+        await page.ScanAsync().WaitAsync(TestContext.Current.CancellationToken);
+        var scanned = (page.BytesToClean, page.BytesFreed);
+        await page.CleanAsync().WaitAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal((null, null), before);
+        Assert.NotNull(scanned.BytesToClean);
+        Assert.Null(scanned.BytesFreed);
+        Assert.Null(page.BytesToClean);
+        Assert.NotNull(page.BytesFreed);
+    }
 }

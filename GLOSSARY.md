@@ -93,7 +93,7 @@ _Avoid_: Advanced mode, expert mode
 
 **Home page**: the page the app opens on, first in the sidebar. From the top: the PC facts (board and CPU, GPU, memory, Windows, live temperatures; the hardware is read once per session); four tiles (tweaks on, changes waiting for a restart, findings, and changes undone outside the app); the newest result; WORTH A LOOK (proven tweaks that fit this PC and are off, new findings, and checks not yet run; never a score); WAITING (restarts, with Restart now…, driver updates and drift); and a card per section with a useful line. Each item and card opens the page that deals with it.
 
-**PC overview**: the one Engine query behind the Home page: the PC's hardware and Windows, the tweaks that are on out of those that fit this PC, pending reboots, and each section's on and total counts. Not-applicable tweaks are left out of every count.
+**PC overview**: the one Engine query behind the Home page: the PC's hardware and Windows, the tweaks that are on out of those that fit this PC, pending reboots, and each section's on and total counts. Not-applicable tweaks are left out of every count. The Engine reads the hardware once per connection and counts the tweaks again only after the change journal moves, so showing Home again is cheap.
 
 **Play session**: one measured run of a game, from its .exe starting to it closing.
 

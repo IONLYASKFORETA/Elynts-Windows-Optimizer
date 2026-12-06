@@ -11,5 +11,12 @@ public sealed class FakeHardwareInfo : IHardwareInfo
 
     public Exception? Fail { get; set; }
 
-    public HardwareSnapshot Read() => Fail is null ? Snapshot : throw Fail;
+    /// <summary>How many times the board, CPU and memory were read.</summary>
+    public int Reads { get; private set; }
+
+    public HardwareSnapshot Read()
+    {
+        Reads++;
+        return Fail is null ? Snapshot : throw Fail;
+    }
 }

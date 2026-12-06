@@ -18,6 +18,7 @@ public sealed class CleanupPageViewModel(Func<EnginePipeClient?> client) : Obser
     private string _status = "Scan to see how much space each category takes. Nothing is deleted until you press Clean.";
     private bool _weeklyEnabled;
     private bool _scheduleLoaded;
+    private long? _bytesFreed;
 
     /// <summary>The separate confirmation destructive categories need, given the warnings. "No" must be the default.</summary>
     public Func<string, bool> ConfirmDestructive { get; set; } = _ => false;
@@ -106,6 +107,8 @@ public sealed class CleanupPageViewModel(Func<EnginePipeClient?> client) : Obser
                 Categories.Add(item);
             }
             _hasScanned = true;
+            // A new scan's sizes are the news now, not what an earlier clean freed.
+            _bytesFreed = null;
             Status = "Scan done. Safe caches are ticked; shader caches and the extras that can't be undone are up to you.";
             OnPropertyChanged(nameof(TickedSummary));
             OnPropertyChanged(nameof(ScanText));
@@ -122,6 +125,12 @@ public sealed class CleanupPageViewModel(Func<EnginePipeClient?> client) : Obser
             IsBusy = false;
         }
     }
+
+    /// <summary>What the ticked categories of the last scan take, for Home, until they are cleaned; null before a scan.</summary>
+    public long? BytesToClean => _hasScanned ? Categories.Where(c => c.IsTicked).Sum(c => c.View.SizeBytes ?? 0) : null;
+
+    /// <summary>What the last clean freed, for Home; null before a clean.</summary>
+    public long? BytesFreed => _bytesFreed;
 
     public string TickedSummary
     {
@@ -177,6 +186,7 @@ public sealed class CleanupPageViewModel(Func<EnginePipeClient?> client) : Obser
                 Categories.FirstOrDefault(c => c.View.Id == outcome.CategoryId)?.ShowOutcome(outcome);
             Status = report.Message;
             _hasScanned = false;
+            _bytesFreed = report.BytesFreed;
             OnPropertyChanged(nameof(CanClean));
         }
         catch (Exception ex)
