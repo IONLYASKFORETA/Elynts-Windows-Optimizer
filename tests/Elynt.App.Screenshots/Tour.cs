@@ -122,6 +122,14 @@ internal static partial class Tour
                 await SettleAsync();
                 Shoot(window, folder, $"{name}-blocked", screen);
             }
+            // A graphics driver setting set for one game, under its per-game tweak in the driver's group, so the list and
+            // the detail pane draw the driver labels ("Next time the game starts") too.
+            if (model.IsTweakPage && model.Tweaks.FirstOrDefault(t => t.Lists(SamplePc.NvidiaForFortnite)) is { } driverSetting)
+            {
+                model.SelectedTweak = driverSetting;
+                await SettleAsync();
+                Shoot(window, folder, $"{name}-graphics-driver-for-a-game", screen);
+            }
             // A game its launcher gave no .exe for (Steam), so the editor draws its "Choose its .exe…" state too.
             if (model.HasGameSelection)
             {

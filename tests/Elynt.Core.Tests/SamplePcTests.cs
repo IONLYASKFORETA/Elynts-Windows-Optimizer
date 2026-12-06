@@ -37,6 +37,21 @@ public sealed class SamplePcTests : IDisposable
     }
 
     [Fact]
+    public void Gaming_has_NVIDIA_driver_settings_one_set_in_NVIDIAs_app_and_one_for_Fortnite_so_the_tour_draws_their_labels()
+    {
+        var tweaks = NewEngine().ListTweaks();
+
+        var setInApp = Assert.Single(tweaks, t => t.Id == SamplePc.SetInNvidiaApp);
+        Assert.Equal((TweakState.On, true, true, TakesEffect.NextGameStart), (setInApp.State, setInApp.AlreadySet, setInApp.AllGames, setInApp.TakesEffect));
+        var forGame = Assert.Single(tweaks, t => t.Id == SamplePc.NvidiaForFortnite);
+        Assert.Equal((TweakState.On, false, "Graphics driver · NVIDIA GeForce RTX 3080"), (forGame.State, forGame.AllGames, forGame.Group));
+    }
+
+    [Fact]
+    public void Drift_includes_a_driver_setting_changed_in_NVIDIAs_app() =>
+        Assert.Contains(NewEngine().CheckDrift().Drifted, d => d.TweakId == SamplePc.DriftedDriverSetting);
+
+    [Fact]
     public void Gaming_advises_Xbox_mode_on_its_16_GB_so_the_tour_draws_the_advice() =>
         Assert.Contains(NewEngine().ListAdvice(), a => a.Id == GamingTweaks.XboxModeAdvice.Id && a.Section == Sections.Gaming);
 
