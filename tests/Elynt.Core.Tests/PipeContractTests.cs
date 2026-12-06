@@ -9,6 +9,7 @@ using Elynt.Core.Games;
 using Elynt.Core.Profiles;
 using Elynt.Core.Ipc;
 using Elynt.Core.LowLevel;
+using Elynt.Core.Measuring;
 using Elynt.Core.Sensors;
 using Elynt.Core.Tuning.Cpu;
 using Elynt.Core.Startup;
@@ -519,6 +520,46 @@ public sealed class PipeContractTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ListResults_arrives_unchanged()
+    {
+        var results = await _client.ListResultsAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal("ListResults", _engine.LastCall);
+        AssertSameJson(_engine.ListResults(), results);
+    }
+
+    [Fact]
+    public async Task GetGameReport_carries_the_game_and_arrives_unchanged()
+    {
+        var report = await _client.GetGameReportAsync(@"C:\Riot Games\VALORANT\live\VALORANT.exe", TestContext.Current.CancellationToken);
+
+        Assert.Equal(@"GetGameReport C:\Riot Games\VALORANT\live\VALORANT.exe", _engine.LastCall);
+        AssertSameJson(_engine.GetGameReport(@"C:\Riot Games\VALORANT\live\VALORANT.exe"), report);
+    }
+
+    [Fact]
+    public async Task SetMeasuring_carries_one_game_or_every_game_and_the_switch()
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        var result = await _client.SetMeasuringAsync(@"C:\Riot Games\VALORANT\live\VALORANT.exe", on: false, ct);
+        Assert.Equal(@"SetMeasuring C:\Riot Games\VALORANT\live\VALORANT.exe False", _engine.LastCall);
+        AssertSameJson(_engine.SetMeasuring("x", false), result);
+
+        await _client.SetMeasuringAsync(null, on: true, ct);
+        Assert.Equal("SetMeasuring every game True", _engine.LastCall);
+    }
+
+    [Fact]
+    public async Task ClearSessions_carries_the_game_and_arrives_unchanged()
+    {
+        var result = await _client.ClearSessionsAsync(@"C:\Riot Games\VALORANT\live\VALORANT.exe", TestContext.Current.CancellationToken);
+
+        Assert.Equal(@"ClearSessions C:\Riot Games\VALORANT\live\VALORANT.exe", _engine.LastCall);
+        AssertSameJson(_engine.ClearSessions("x"), result);
+    }
+
+    [Fact]
     public async Task ListStartupItems_arrives_unchanged()
     {
         var items = await _client.ListStartupItemsAsync(TestContext.Current.CancellationToken);
@@ -807,13 +848,15 @@ public sealed class PipeContractTests : IAsyncLifetime
     public void Every_engine_command_has_a_client_method()
     {
         // Commands only the service's own hosts call (weekly cleaning; the profile run commands come from
-        // IProfileEngine): a user must not be able to trigger them over the pipe.
+        // IProfileEngine, and the session recorder's from IRecordingEngine): a user must not be able to trigger them
+        // over the pipe.
         string[] serviceOnly = [nameof(IEngine.RunWeeklyCleanupIfDueAsync)];
         var commands = typeof(IEngine).GetMethods().Select(m => m.Name.EndsWith("Async") ? m.Name : m.Name + "Async").Except(serviceOnly);
         var clientMethods = typeof(EnginePipeClient).GetMethods().Select(m => m.Name);
 
         Assert.Empty(commands.Except(clientMethods));
-        Assert.DoesNotContain(clientMethods, m => serviceOnly.Contains(m) || m is "StartProfileAsync" or "StopProfileAsync" or "RecoverTemporaryChangesAsync");
+        Assert.DoesNotContain(clientMethods, m => serviceOnly.Contains(m) ||
+            m is "StartProfileAsync" or "StopProfileAsync" or "RecoverTemporaryChangesAsync" or "MeasuredGameForAsync" or "SavePlaySessionAsync");
     }
 
     private sealed class SyncProgress(Action<InstallProgress> report) : IProgress<InstallProgress>
@@ -970,6 +1013,54 @@ public sealed class PipeContractTests : IAsyncLifetime
             new Overview.WindowsRelease(WindowsEdition.Pro, "24H2", "26100.4652"),
             TweaksOn: 12, TweaksApplicable: 58, PendingReboots: 2,
             [new Overview.SectionCount(Sections.Gaming, 5, 20), new Overview.SectionCount(Sections.Repair, 0, 0)]);
+
+        private static readonly SessionView Measured = new(
+            Guid.Parse("0b7c6a6e-3f5d-4b8e-9f00-1a2b3c4d5e6f"),
+            new DateTimeOffset(2026, 11, 20, 19, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 11, 20, 20, 5, 0, TimeSpan.Zero),
+            Failure: null, new SessionTotals(63, 221.4, 153.2, 98.7, 2.3, 18.5, 0.35), FrameDetail: true);
+
+        private static readonly SessionView Failed = new(
+            Guid.Parse("1c8d7b7f-4a6e-4c9f-8a11-2b3c4d5e6f70"),
+            new DateTimeOffset(2026, 11, 21, 19, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 11, 21, 19, 30, 0, TimeSpan.Zero),
+            "The frame capture couldn't start: access denied.", Totals: null, FrameDetail: false);
+
+        public ResultsList ListResults()
+        {
+            LastCall = "ListResults";
+            return new(MeasureEveryGame: true,
+            [
+                new(@"C:\Riot Games\VALORANT\live\VALORANT.exe", "VALORANT", 2, Failed),
+                new(@"C:\Steam\steamapps\common\Counter-Strike Global Offensive", "Counter-Strike 2", 1, Measured),
+            ]);
+        }
+
+        public GameReport GetGameReport(string gameId)
+        {
+            LastCall = $"GetGameReport {gameId}";
+            return new(gameId, "VALORANT", Measured: false, MeasureEveryGame: true, [Failed, Measured])
+            {
+                LastMeasured = new SessionDetail(Measured.Id,
+                    [new PlayBlock(221.4, 153.2, 2, 18.5, 0.93, 4.1, "Hardware: Independent Flip", 0.5, Capped: true)],
+                    new FrameTimeChart([4.5, 4.6, 12.9], 4.52)),
+            };
+        }
+
+        public MeasuringResult SetMeasuring(string? gameId, bool on)
+        {
+            LastCall = $"SetMeasuring {gameId ?? "every game"} {on}";
+            return new(true, "VALORANT isn't measured any more.");
+        }
+
+        public MeasuringResult ClearSessions(string gameId)
+        {
+            LastCall = $"ClearSessions {gameId}";
+            return new(true, "Cleared VALORANT's 2 play sessions.");
+        }
+
+        public MeasuredGame? MeasuredGameFor(string exePath) => throw new NotSupportedException("The recorder's command never goes over the pipe.");
+
+        public void SavePlaySession(PlaySession session, IReadOnlyList<float> frameTimesMs) =>
+            throw new NotSupportedException("The recorder's command never goes over the pipe.");
 
         public IReadOnlyList<SearchResult> Search(string query)
         {

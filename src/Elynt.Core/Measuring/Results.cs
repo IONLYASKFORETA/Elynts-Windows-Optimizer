@@ -1,0 +1,45 @@
+namespace Elynt.Core.Measuring;
+
+/// <summary>The Results page's list: every game with play sessions, newest played first, and the switch for all games.</summary>
+/// <param name="MeasureEveryGame">The "Measure every game I play" switch. On by default.</param>
+public sealed record ResultsList(bool MeasureEveryGame, IReadOnlyList<GameResult> Games);
+
+/// <summary>One game on the Results page: its name, how many play sessions it has and the newest of them.</summary>
+public sealed record GameResult(string GameId, string Name, int Sessions, SessionView Latest);
+
+/// <summary>A play session as the window shows it: when, and its numbers or why it couldn't be measured.</summary>
+/// <param name="Failure">Why it couldn't be measured, or null when it was.</param>
+/// <param name="Totals">Its numbers over its measured minutes, or null when no minute was measured.</param>
+/// <param name="FrameDetail">Its frame-by-frame detail is still kept (only a game's last 10 sessions keep it).</param>
+public sealed record SessionView(
+    Guid Id,
+    DateTimeOffset StartedAt,
+    DateTimeOffset EndedAt,
+    string? Failure,
+    SessionTotals? Totals,
+    bool FrameDetail);
+
+/// <summary>A game's report in the detail pane: its play sessions, its last measured one in full, and its switch.</summary>
+/// <param name="Measured">The game's own measuring switch.</param>
+/// <param name="MeasureEveryGame">The switch for every game, which must be on too for the game to be measured.</param>
+/// <param name="Sessions">Newest first.</param>
+public sealed record GameReport(string GameId, string Name, bool Measured, bool MeasureEveryGame, IReadOnlyList<SessionView> Sessions)
+{
+    /// <summary>The newest session with measured minutes, in full, or null when none has any.</summary>
+    public SessionDetail? LastMeasured { get; init; }
+}
+
+/// <summary>A measured session's minutes and, while its frame detail is kept, its frame times for the chart.</summary>
+public sealed record SessionDetail(Guid SessionId, IReadOnlyList<PlayBlock> Minutes, FrameTimeChart? FrameTimes);
+
+/// <summary>A session's frame times, thinned out for a chart that still shows every spike.</summary>
+/// <param name="SlowestMs">The session's measured frames in order, cut into equal stretches: the slowest frame time of each.</param>
+/// <param name="MedianMs">The median frame time over every measured frame.</param>
+public sealed record FrameTimeChart(IReadOnlyList<double> SlowestMs, double MedianMs);
+
+/// <summary>The answer to switching measuring or clearing a game's play sessions.</summary>
+public sealed record MeasuringResult(bool Succeeded, string Message);
+
+/// <summary>A game the account measures, as the session recorder needs it.</summary>
+/// <param name="TrackPcLatency">Also read PC latency, which only games built with NVIDIA Reflex report.</param>
+public sealed record MeasuredGame(string GameId, string Name, bool TrackPcLatency = false);
