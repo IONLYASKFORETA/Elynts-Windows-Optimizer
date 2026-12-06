@@ -281,8 +281,14 @@ public sealed unsafe class NvapiDrs : INvidiaDrs, IDisposable
         return new string(end < 0 ? text : text[..end]);
     }
 
+    /// <summary>
+    /// The NVAPI function with this id. Once the settings are known to be unavailable, every call says why: a call
+    /// looks its function up before its session, and NVAPI gives no functions out when it didn't start.
+    /// </summary>
     private nint Function(uint id)
     {
+        if (UnavailableReason is not null)
+            throw new InvalidOperationException(UnavailableReason);
         if (_functions.TryGetValue(id, out var known))
             return known;
         var function = _queryInterface == 0 ? 0 : ((delegate* unmanaged[Cdecl]<uint, nint>)_queryInterface)(id);
