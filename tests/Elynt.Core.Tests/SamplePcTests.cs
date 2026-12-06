@@ -49,6 +49,16 @@ public sealed class SamplePcTests : IDisposable
     }
 
     [Fact]
+    public void Home_has_a_restart_waiting_and_more_proven_tweaks_off_than_its_list_shows_so_the_tour_draws_the_fold()
+    {
+        var engine = NewEngine();
+
+        var off = engine.ListTweaks().Count(t => t is { Tier: EvidenceTier.Proven, Applicable: true, State: TweakState.Off, PerGame: false, Choice: null });
+        Assert.True(off >= 4, $"{off} proven tweaks are off");
+        Assert.True(engine.GetPcOverview().PendingReboots >= 1);
+    }
+
+    [Fact]
     public void Startup_and_services_have_rows()
     {
         var engine = NewEngine();

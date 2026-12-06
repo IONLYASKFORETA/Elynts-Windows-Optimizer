@@ -96,12 +96,19 @@ public sealed class ChangeJournal
     private readonly IJournalStore _store;
     private readonly List<JournalEntry> _entries;
     private readonly Lock _gate = new();
+    private long _version;
 
     public ChangeJournal(IJournalStore store)
     {
         _store = store;
         _entries = store.Load().ToList();
     }
+
+    /// <summary>
+    /// Goes up with every write to the journal, from any account's connection. A count of the tweaks that are on
+    /// (Home's) only needs redoing once this has moved, since every change the app makes is written here first.
+    /// </summary>
+    public long Version => Interlocked.Read(ref _version);
 
     /// <summary>Saves a new entry in the <see cref="EntryStatus.Applying"/> state. Call before changing anything.</summary>
     internal JournalEntry Open(string tweakId, string user, string osBuild, DateTimeOffset at, IReadOnlyList<StepRecord> steps, bool temporary = false)
@@ -119,6 +126,7 @@ public sealed class ChangeJournal
         };
         lock (_gate)
         {
+            Interlocked.Increment(ref _version);
             _entries.Add(entry);
             try
             {
@@ -180,6 +188,7 @@ public sealed class ChangeJournal
     {
         lock (_gate)
         {
+            Interlocked.Increment(ref _version);
             var before = entries.Select(e => (e.Status, e.ClosedAt, e.Temporary)).ToList();
             foreach (var entry in entries)
                 change(entry);

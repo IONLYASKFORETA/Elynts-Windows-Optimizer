@@ -8,8 +8,8 @@ using Serilog;
 namespace Elynt.App.ViewModels;
 
 /// <summary>
-/// The Home page: the PC overview from the service, live CPU and GPU temperatures while Home is on screen, what is
-/// waiting (restarts, driver updates, drift), and a card per section. Every action opens the page that deals with it.
+/// The Home page, from the top: the PC facts with live temperatures, four tiles, the newest result, what is worth a
+/// look, what is waiting, and a card per section. Every action opens the page that deals with it.
 /// </summary>
 public sealed class HomeViewModel : ObservableObject
 {
@@ -18,6 +18,9 @@ public sealed class HomeViewModel : ObservableObject
     private PcOverview? _overview;
     private SensorReport? _sensors;
     private DriftViewModel? _watchedDrift;
+    private IReadOnlyList<WorthALookItem>? _findings;
+    private IReadOnlyList<WorthALookItem> _testsNotRun = [];
+    private NewestResult? _newestResult;
     private bool _active;
     private bool _refreshing;
     private bool _readingTemperatures;
@@ -26,16 +29,20 @@ public sealed class HomeViewModel : ObservableObject
     {
         _main = main;
         _tick.Tick += async (_, _) => await RefreshTemperaturesAsync();
-        _main.PropertyChanged += (_, e) =>
+        _main.PropertyChanged += async (_, e) =>
         {
-            if (e.PropertyName == nameof(MainViewModel.IsConnected))
-                OnPropertyChanged(nameof(IsConnected));
+            if (e.PropertyName != nameof(MainViewModel.IsConnected))
+                return;
+            OnPropertyChanged(nameof(IsConnected));
+            if (_main.IsConnected)
+                await ReadCleanupScheduleAsync();
         };
     }
 
     /// <summary>
-    /// Whether Home is on screen. While it is, the temperatures refresh every few seconds; becoming active also
-    /// re-reads the overview, so the counts include what changed on other pages.
+    /// Whether Home is on screen. While it is, the temperatures refresh every few seconds. Becoming active also asks
+    /// for the overview again, which the service answers from what it already read unless a change was made since, so
+    /// the counts include what changed on other pages without reading every tweak again.
     /// </summary>
     public bool Active
     {
@@ -123,7 +130,7 @@ public sealed class HomeViewModel : ObservableObject
 
     public bool HasNoTemperatures => !HasTemperatures && !HasTemperatureNote;
 
-    // ---- Stat cards ----
+    // ---- Tiles ----
 
     public int TweaksOn => _overview?.TweaksOn ?? 0;
 
@@ -144,23 +151,92 @@ public sealed class HomeViewModel : ObservableObject
         !DriversChecked ? "drivers not checked yet" :
         DriverUpdates == 1 ? "driver update found at the last check" : "driver updates found at the last check";
 
+    /// <summary>
+    /// The PC checks' findings, each as a Worth a look item, or null until the PC checks have run. The PC checks page
+    /// fills this in: from then on the third tile counts findings instead of driver updates, and each finding is listed
+    /// first under Worth a look.
+    /// </summary>
+    public IReadOnlyList<WorthALookItem>? Findings
+    {
+        get => _findings;
+        set
+        {
+            if (!Set(ref _findings, value))
+                return;
+            OnPropertyChanged(nameof(FindingsCount));
+            OnPropertyChanged(nameof(FindingsCaption));
+            OnPropertyChanged(nameof(ShowsFindings));
+            OnPropertyChanged(nameof(ShowsDriversTile));
+            OnPropertyChanged(nameof(Worth));
+        }
+    }
+
+    /// <summary>The third tile counts findings once the PC checks have run; until then it shows the drivers.</summary>
+    public bool ShowsFindings => Findings is not null;
+
+    public bool ShowsDriversTile => !ShowsFindings;
+
+    public int FindingsCount => Findings?.Count ?? 0;
+
+    public string FindingsCaption => FindingsCount == 1 ? "finding on PC checks" : "findings on PC checks";
+
     /// <summary>Changes something else undid (a Windows update, an app's own update), from the drift check at sign-in.</summary>
     public int DriftFound => _main.Drift?.Items.Count ?? 0;
 
     public string DriftCaption => DriftFound == 1 ? "change undone outside the app" : "changes undone outside the app";
 
+    // ---- Newest result ----
+
+    /// <summary>The newest result, or null until there is one. The Results page fills this in; the card shows only then.</summary>
+    public NewestResult? NewestResult
+    {
+        get => _newestResult;
+        set
+        {
+            if (Set(ref _newestResult, value))
+                OnPropertyChanged(nameof(HasNewestResult));
+        }
+    }
+
+    public bool HasNewestResult => NewestResult is not null;
+
+    // ---- Worth a look ----
+
+    /// <summary>
+    /// The PC checks' tests not yet run, as Worth a look items, listed after the checks Home runs itself (drivers,
+    /// cleanup). The PC checks page fills this in; empty until then.
+    /// </summary>
+    public IReadOnlyList<WorthALookItem> TestsNotRun
+    {
+        get => _testsNotRun;
+        set
+        {
+            if (Set(ref _testsNotRun, value))
+                OnPropertyChanged(nameof(Worth));
+        }
+    }
+
+    /// <summary>What is worth doing next, from what the window already loaded. A list, never a score or a count.</summary>
+    public WorthALookList Worth => _overview is null
+        ? WorthALookList.Empty
+        : WorthALook.Build(
+            _main.TweakViews,
+            driversNotChecked: _main.Drivers is { HasProblem: false, Checked: false },
+            gpu: _main.Drivers?.FirstGpu,
+            cleanupNotRun: _main.Cleanup is { BytesToClean: null, BytesFreed: null, WeeklyEnabled: false },
+            findings: Findings,
+            testsNotRun: TestsNotRun);
+
     // ---- Waiting ----
 
-    /// <summary>What needs the user, each opening the page that deals with it.</summary>
+    /// <summary>What needs the user: a restart to finish changes, or a page that deals with it.</summary>
     public IReadOnlyList<WaitingItem> Waiting
     {
         get
         {
             var waiting = new List<WaitingItem>();
             if (RestartsWaiting > 0)
-                waiting.Add(new(RestartsWaiting == 1
-                    ? "1 change takes effect after a restart"
-                    : $"{RestartsWaiting} changes take effect after a restart", MainViewModel.UndoHistory));
+                waiting.Add(new(RestartText, null));
             if (DriverUpdates > 0)
                 waiting.Add(new(DriverUpdates == 1 ? "A newer driver is available" : $"{DriverUpdates} newer drivers are available", Sections.Drivers));
             if (DriftFound > 0)
@@ -171,34 +247,65 @@ public sealed class HomeViewModel : ObservableObject
         }
     }
 
+    private string RestartText => RestartsWaiting == 1
+        ? "1 change takes effect after a restart"
+        : $"{RestartsWaiting} changes take effect after a restart";
+
     public bool HasWaiting => Waiting.Count > 0;
 
     public bool NothingWaiting => !HasWaiting;
 
     // ---- Sections ----
 
-    /// <summary>A card per section with how much of it is on. Empty until the overview arrives.</summary>
+    /// <summary>A card per section with a useful line, in sidebar order. Empty until the overview arrives.</summary>
     public IReadOnlyList<SectionCard> SectionCards =>
-        _overview?.Sections.Select(s => new SectionCard(s.Section, s.On, s.Total)).ToList() ?? [];
+        _overview is null ? [] : ViewModels.SectionCards.Of(_overview.Sections, Tools());
+
+    /// <summary>What each page of tools last loaded, for its card: nothing here reads the PC again.</summary>
+    private ToolFacts Tools()
+    {
+        var repairs = _main.AllRepairTools;
+        var installed = _main.AppsManager?.InstalledApps;
+        var startup = _main.Startup.Items;
+        var gpus = _main.Gpu?.Gpus;
+        return new ToolFacts
+        {
+            RepairTools = repairs.Count(t => !t.View.IsFollowUp),
+            RepairRunning = repairs.FirstOrDefault(t => t.IsRunning)?.Name,
+            // Every PC has some app installed, so an empty list hasn't been read yet.
+            AppUpdates = installed is { Count: > 0 } ? installed.Count(a => a.CanUpdate) : null,
+            StartupItemsOn = startup.Count > 0 ? startup.Count(i => i.IsOn) : null,
+            Drivers = _main.Drivers is { } drivers ? new DriverFacts(drivers.HasProblem, drivers.Checked, drivers.UpdatesFound) : null,
+            BytesToClean = _main.Cleanup.BytesToClean,
+            BytesFreed = _main.Cleanup.BytesFreed,
+            WeeklyCleanup = _main.Cleanup.WeeklyEnabled,
+            TunableGpus = gpus?.Count ?? 0,
+            GpusAtDefaults = gpus?.All(g => g.AtDefaults) ?? true,
+            CpuTuning = _main.Cpu?.Available == true,
+        };
+    }
 
     // ---- Actions ----
 
     public void Open(string page) => _main.SelectedPage = page;
 
-    /// <summary>Opens Cleanup and starts its scan, as its own Scan button does.</summary>
-    public async Task CleanUpAsync()
+    /// <summary>A Worth a look item's button: opens its page with its row selected, then starts what the page's own button would.</summary>
+    public async Task OpenAsync(WorthALookItem item)
     {
-        Open(Sections.Cleanup);
-        await _main.Cleanup.ScanAsync();
+        _main.Open(item.Opens);
+        switch (item.Starts)
+        {
+            case WorthALookStart.DriverCheck when _main.Drivers is { } drivers:
+                await drivers.CheckAllAsync();
+                break;
+            case WorthALookStart.CleanupScan:
+                await _main.Cleanup.ScanAsync();
+                break;
+        }
     }
 
-    /// <summary>Opens Drivers and checks every driver, as each one's own check button does.</summary>
-    public async Task CheckDriversAsync()
-    {
-        Open(Sections.Drivers);
-        if (_main.Drivers is { } drivers)
-            await drivers.CheckAllAsync();
-    }
+    /// <summary>"Restart now…": the driver install's restart prompt, which asks first and has "Later" as the default.</summary>
+    public void RestartNow() => _main.AskToRestart("Restart to finish your changes", $"{RestartText}.");
 
     /// <summary>Forgets the service's figures when the connection drops, so nothing old shows as current.</summary>
     public void Clear()
@@ -208,7 +315,7 @@ public sealed class HomeViewModel : ObservableObject
         OnPropertyChanged(string.Empty);
     }
 
-    /// <summary>Reads the overview and the temperatures, and re-reads the driver and drift results.</summary>
+    /// <summary>Asks for the overview and the temperatures, and re-reads what the other pages last loaded.</summary>
     public async Task RefreshAsync()
     {
         WatchDrift();
@@ -232,6 +339,14 @@ public sealed class HomeViewModel : ObservableObject
         }
         OnPropertyChanged(string.Empty);
         await RefreshTemperaturesAsync();
+    }
+
+    /// <summary>Whether weekly cleaning is on decides whether Cleanup is worth a look, so it is read once on connecting.</summary>
+    private async Task ReadCleanupScheduleAsync()
+    {
+        await _main.Cleanup.OnShownAsync();
+        OnPropertyChanged(nameof(Worth));
+        OnPropertyChanged(nameof(SectionCards));
     }
 
     private async Task RefreshTemperaturesAsync()
@@ -281,14 +396,19 @@ public sealed class HomeViewModel : ObservableObject
     /// <summary>One line of the This PC card: a part and what it is, or a temperature.</summary>
     public sealed record Spec(string Label, string Value);
 
-    /// <summary>Something waiting for the user, and the page that deals with it.</summary>
-    public sealed record WaitingItem(string Text, string Page);
-
-    /// <summary>A section's card: its on count out of those that fit this PC, and a meter. A section of tools has no count.</summary>
-    public sealed record SectionCard(string Section, int On, int Total)
+    /// <summary>Something waiting for the user.</summary>
+    /// <param name="Page">The page that deals with it, or null for changes waiting for a restart, which offer "Restart now…".</param>
+    public sealed record WaitingItem(string Text, string? Page)
     {
-        public string Status => Total == 0 ? "Tools" : $"{On} of {Total} on";
+        public bool OffersRestart => Page is null;
 
-        public double Fraction => Total == 0 ? 0 : (double)On / Total;
+        public bool OpensPage => Page is not null;
     }
 }
+
+/// <summary>The newest result for Home's card: the game, its verdict and one line, with "Open Results".</summary>
+/// <param name="Game">The game, or "This PC".</param>
+/// <param name="Verdict">The verdict's words, such as "Better".</param>
+/// <param name="Line">One line on what changed, such as "1% lows 141 → 153 fps after 3 changes, over 23 play sessions."</param>
+/// <param name="Opens">The Results page, with the game selected.</param>
+public sealed record NewestResult(string Game, string Verdict, string Line, PageTarget Opens);
