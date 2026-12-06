@@ -501,6 +501,14 @@ public sealed class PipeContractTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ListAdvice_arrives_unchanged()
+    {
+        var advice = await _client.ListAdviceAsync(TestContext.Current.CancellationToken);
+
+        AssertSameJson(_engine.ListAdvice(), advice);
+    }
+
+    [Fact]
     public async Task GetPcOverview_arrives_unchanged()
     {
         var overview = await _client.GetPcOverviewAsync(TestContext.Current.CancellationToken);
@@ -953,6 +961,9 @@ public sealed class PipeContractTests : IAsyncLifetime
             [new BiosReadout(BiosReadoutIds.Pbo, "Precision Boost Overdrive", ReadoutState.Unknown, "Can't tell.")],
             [new BiosGuide("bios.guide.x", "Turn on EXPO", "Faster memory.", ["Press Delete."], [new Source("A source", "https://example.com")])],
             [new StabilityTool("OCCT", "https://www.ocbase.com/", "Memory test.")]);
+
+        public IReadOnlyList<AdviceView> ListAdvice() =>
+            [new("gaming.xbox-mode", Sections.Gaming, "Try Xbox mode", "Turn it on from the Xbox app.", [new Source("A source", "https://example.com")])];
 
         public Overview.PcOverview GetPcOverview() => new(
             new Overview.PcHardware("ASUSTeK COMPUTER INC. ROG STRIX B650E-F GAMING WIFI", "AMD Ryzen 7 7800X3D 8-Core Processor",

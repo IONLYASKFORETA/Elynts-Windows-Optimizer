@@ -42,6 +42,72 @@ public sealed partial class WindowsPowerPlans : IPowerPlans
             SetActive(plan);
     }
 
+    /// <summary>Where Windows keeps the power slider's position for each power source (not documented by Microsoft).</summary>
+    private const string PowerSchemes = @"SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes";
+
+    private static string ModeValue(PowerSource source) =>
+        source == PowerSource.Ac ? "ActiveOverlayAcPowerScheme" : "ActiveOverlayDcPowerScheme";
+
+    /// <summary>
+    /// The current power source's mode comes from powrprof's PowerGetActualOverlayScheme, the other one's from the
+    /// registry value Windows keeps it in. Neither is documented by Microsoft: checked on a real PC before stable.
+    /// </summary>
+    public Guid GetMode(PowerSource source)
+    {
+        if (source == CurrentSource())
+        {
+            var error = PowerGetActualOverlayScheme(out var mode);
+            if (error != 0)
+                throw new InvalidOperationException($"Windows didn't say which power mode is set (error {error}).");
+            return mode;
+        }
+        using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(PowerSchemes);
+        return Guid.TryParse(key?.GetValue(ModeValue(source)) as string, out var stored) ? stored : PowerModes.Balanced;
+    }
+
+    /// <summary>
+    /// Sets the current power source's mode through PowerSetActiveOverlayScheme, as the Settings slider does, so it
+    /// takes effect at once; the other source's is written where Windows keeps it, for when the PC switches source.
+    /// </summary>
+    public void SetMode(PowerSource source, Guid mode)
+    {
+        if (source == CurrentSource())
+        {
+            var error = PowerSetActiveOverlayScheme(mode);
+            if (error != 0)
+                throw new InvalidOperationException($"Windows refused to set the power mode to {PowerModes.Name(mode)} (error {error}).");
+            return;
+        }
+        using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(PowerSchemes, writable: true)
+            ?? throw new InvalidOperationException("This PC has no power mode settings.");
+        key.SetValue(ModeValue(source), mode.ToString(), Microsoft.Win32.RegistryValueKind.String);
+    }
+
+    /// <summary>On battery only when Windows says the charger is unplugged; a desktop, or an unknown state, counts as plugged in.</summary>
+    private static PowerSource CurrentSource() =>
+        GetSystemPowerStatus(out var status) && status.ACLineStatus == 0 ? PowerSource.Dc : PowerSource.Ac;
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct SystemPowerStatus
+    {
+        public byte ACLineStatus;
+        public byte BatteryFlag;
+        public byte BatteryLifePercent;
+        public byte SystemStatusFlag;
+        public int BatteryLifeTime;
+        public int BatteryFullLifeTime;
+    }
+
+    [System.Runtime.InteropServices.LibraryImport("kernel32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static partial bool GetSystemPowerStatus(out SystemPowerStatus status);
+
+    [System.Runtime.InteropServices.LibraryImport("powrprof.dll")]
+    private static partial uint PowerGetActualOverlayScheme(out Guid overlay);
+
+    [System.Runtime.InteropServices.LibraryImport("powrprof.dll")]
+    private static partial uint PowerSetActiveOverlayScheme(Guid overlay);
+
     [GeneratedRegex(@"0x[0-9a-fA-F]{8}\b")]
     private static partial Regex HexNumber();
 

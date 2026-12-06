@@ -23,6 +23,15 @@ public interface IPowerPlans
 
     /// <summary>Sets a setting's value index on <paramref name="plan"/>; takes effect at once when the plan is active.</summary>
     void SetSetting(Guid plan, Guid subgroup, Guid setting, PowerSource source, uint value);
+
+    /// <summary>
+    /// The power mode (Settings > System > Power &amp; battery > Power mode) Windows lays over the Balanced plan, plugged
+    /// in or on battery: one of <see cref="PowerModes"/>.
+    /// </summary>
+    Guid GetMode(PowerSource source);
+
+    /// <summary>Sets the power mode plugged in or on battery; the one for the PC's current power source takes effect at once.</summary>
+    void SetMode(PowerSource source, Guid mode);
 }
 
 /// <summary>Well-known power plan GUIDs.</summary>

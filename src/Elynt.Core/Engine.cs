@@ -55,6 +55,9 @@ public sealed record TweakView(
 
     public RiskFlags Risks { get; init; } = RiskFlags.None;
 
+    /// <summary>What the tweak is for when it isn't speed (a picture setting, a fix), shown as a label.</summary>
+    public TweakPurpose Purpose { get; init; } = TweakPurpose.Speed;
+
     public IReadOnlyList<AntiCheatConflict> AntiCheat { get; init; } = [];
 
     /// <summary>Installed games the tweak's anti-cheat conflicts would affect. Shown as a warning; never blocks.</summary>
@@ -697,6 +700,7 @@ public sealed partial class Engine(
         DestructiveWarning = tweak.DestructiveWarning,
         ApplyWarning = tweak.ApplyWarning,
         Risks = tweak.Risks,
+        Purpose = tweak.Purpose,
         AntiCheat = tweak.AntiCheat,
         AffectedGames = affected,
         AntiCheatWarning = Games.AntiCheatWarning.For(affected),
