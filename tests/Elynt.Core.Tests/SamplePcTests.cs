@@ -119,6 +119,18 @@ public sealed class SamplePcTests : IDisposable
     }
 
     [Fact]
+    public void The_undo_history_has_changes_from_today_yesterday_and_an_earlier_day()
+    {
+        var today = DateTime.Today;
+
+        var days = NewEngine().ListHistory().Select(c => c.ChangedAt.LocalDateTime.Date).ToHashSet();
+
+        Assert.Contains(today, days);
+        Assert.Contains(today.AddDays(-1), days);
+        Assert.Contains(days, d => d < today.AddDays(-1));
+    }
+
+    [Fact]
     public void Drift_has_two_rows_one_of_them_a_startup_item_switched_back_on()
     {
         var drifted = NewEngine().CheckDrift().Drifted;

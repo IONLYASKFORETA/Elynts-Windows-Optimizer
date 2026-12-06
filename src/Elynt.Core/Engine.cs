@@ -53,6 +53,9 @@ public sealed record TweakView(
     /// <summary>What the user must read and confirm before applying, for a tweak undo can still put back.</summary>
     public string? ApplyWarning { get; init; }
 
+    /// <summary>For a tweak that asks first: the words on its confirm button, naming what it does ("Remove apps").</summary>
+    public string? ConfirmButton { get; init; }
+
     public RiskFlags Risks { get; init; } = RiskFlags.None;
 
     /// <summary>What the tweak is for when it isn't speed (a picture setting, a fix), shown as a label.</summary>
@@ -79,6 +82,9 @@ public sealed record TweakView(
     /// being on), or null when it can. Unlike <see cref="NotApplicableReason"/>, the user can clear it and try again.
     /// </summary>
     public string? BlockedReason { get; init; }
+
+    /// <summary>The same as <see cref="BlockedReason"/>, with its steps apart, for the window to show as a numbered list.</summary>
+    public ApplyBlock? BlockGuide { get; init; }
 
     public bool Blocked => BlockedReason is not null;
 
@@ -521,7 +527,7 @@ public sealed partial class Engine(
         if (tweak.Guard?.Blocking(system) is { } blocked)
         {
             _log.LogInformation("Refused {Tweak}: blocked until the user clears it", tweak.Id);
-            return Failed(tweak, $"{blocked} Nothing was changed.");
+            return Failed(tweak, $"{blocked.Text} Nothing was changed.");
         }
 
         return null;
@@ -678,6 +684,7 @@ public sealed partial class Engine(
         var affected = AffectedGames(tweak);
         var state = SafeDetect(tweak);
         var change = History.Newest(tweak.Id);
+        var block = Blocking(tweak);
         return new(
         tweak.Id,
         tweak.Section,
@@ -699,6 +706,7 @@ public sealed partial class Engine(
         Reversibility = tweak.Reversibility,
         DestructiveWarning = tweak.DestructiveWarning,
         ApplyWarning = tweak.ApplyWarning,
+        ConfirmButton = tweak.ConfirmButton,
         Risks = tweak.Risks,
         Purpose = tweak.Purpose,
         AntiCheat = tweak.AntiCheat,
@@ -707,7 +715,8 @@ public sealed partial class Engine(
         PendingReboot = tweak.Risks.HasFlag(RiskFlags.NeedsReboot) &&
                         History.LastChangedAt(tweak.Id) > system.System.BootTime,
         NotApplicableReason = WhyNotApplicable(tweak),
-        BlockedReason = Blocking(tweak),
+        BlockedReason = block?.Text,
+        BlockGuide = block,
         Warnings = tweak.HardwareNotes
             .Where(note => (system.System.Hardware & note.When) == note.When)
             .Select(note => note.Text)
@@ -719,7 +728,7 @@ public sealed partial class Engine(
     }
 
     /// <summary>A transient block on a tweak (e.g. Tamper Protection on), read safely so a UI list never throws.</summary>
-    private string? Blocking(TweakDefinition tweak)
+    private ApplyBlock? Blocking(TweakDefinition tweak)
     {
         try
         {

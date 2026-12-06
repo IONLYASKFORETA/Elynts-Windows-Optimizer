@@ -114,6 +114,14 @@ internal static partial class Tour
                 await SettleAsync();
                 Shoot(window, folder, $"{name}-pick-one", screen);
             }
+            // A tweak blocked until the user does something by hand (Defender while Tamper Protection is on), so the
+            // detail pane draws the numbered steps and the link to a repair tool.
+            if (model.IsTweakPage && model.Tweaks.FirstOrDefault(t => t.HasBlockSteps) is { } blocked)
+            {
+                model.SelectedTweak = blocked;
+                await SettleAsync();
+                Shoot(window, folder, $"{name}-blocked", screen);
+            }
             // A game its launcher gave no .exe for (Steam), so the editor draws its "Choose its .exe…" state too.
             if (model.HasGameSelection)
             {
@@ -263,7 +271,7 @@ internal static partial class Tour
                 break;
             case MainViewModel.UndoHistory:
                 // Undo the change Windows set back, which is refused, so a row shows why.
-                var drifted = model.History.FirstOrDefault(h => h.Change.TweakId == SamplePc.Drifted && h.CanUndo)
+                var drifted = model.History.All.FirstOrDefault(h => h.Change.TweakId == SamplePc.Drifted && h.CanUndo)
                     ?? throw new InvalidOperationException("The sample PC's drifted change isn't in the Undo history.");
                 await model.UndoAsync(drifted);
                 if (drifted.Message is null)

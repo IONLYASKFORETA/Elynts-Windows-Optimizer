@@ -883,6 +883,12 @@ public sealed class PipeContractTests : IAsyncLifetime
             Group = "Telemetry",
             Reversibility = Reversibility.Destructive,
             DestructiveWarning = "Gone for good.",
+            ConfirmButton = "Remove it",
+            BlockedReason = "Clear it first. 1) Open it. If it opens blank, fix that first with \"Fix it\" in this app's Repair section. Then try again.",
+            BlockGuide = new ApplyBlock(
+                "Clear it first.",
+                [new GuideStep("Open it.") { Fix = new RepairLink("If it opens blank, fix that first", "repair.fix-it", "Fix it") }],
+                "Then try again."),
             Risks = RiskFlags.SecurityRisk | RiskFlags.NeedsReboot,
             AntiCheat = [new AntiCheatConflict(AntiCheat.FaceIt, AntiCheatSeverity.WontLaunch, "VBS required")],
             AffectedGames = [new GameConflict("Counter-Strike 2", AntiCheat.FaceIt, AntiCheatSeverity.WontLaunch, "VBS required")],

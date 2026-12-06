@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using Elynt.App.Theme;
 using Elynt.Core;
 using Elynt.Core.Apps;
@@ -120,8 +121,8 @@ public sealed class MainViewModel(
 
     public ObservableCollection<TweakItemViewModel> Tweaks { get; } = [];
 
-    /// <summary>The Undo history page: every change the app made for this user, newest first.</summary>
-    public ObservableCollection<HistoryItemViewModel> History { get; } = [];
+    /// <summary>The Undo history page: every change the app made for this user, newest first, by day, with its filter.</summary>
+    public HistoryListViewModel History { get; } = new();
 
     /// <summary>The Apps page's Catalogue tab: the app catalogue, its filter, what is installed and the install count.</summary>
     public AppCatalogueViewModel Catalogue { get; } = new();
@@ -259,8 +260,6 @@ public sealed class MainViewModel(
         return count.Total == 0 ? "None of these tweaks fit this PC." : count.Text;
     }
 
-    public bool IsHistoryEmpty => History.Count == 0;
-
     /// <summary>The answer to the last restore everything, shown above the history.</summary>
     public string? HistoryMessage
     {
@@ -278,7 +277,7 @@ public sealed class MainViewModel(
         }
     }
 
-    public bool CanRestoreEverything => IsConnected && !IsRestoring && History.Any(h => h.Change.CanUndo);
+    public bool CanRestoreEverything => IsConnected && !IsRestoring && History.All.Any(h => h.Change.CanUndo);
 
     public TweakItemViewModel? SelectedTweak
     {
@@ -775,10 +774,9 @@ public sealed class MainViewModel(
     private async Task LoadHistoryAsync(EnginePipeClient client)
     {
         var history = await client.ListHistoryAsync();
-        History.Clear();
-        foreach (var change in history)
-            History.Add(new HistoryItemViewModel(change));
-        OnPropertyChanged(nameof(IsHistoryEmpty));
+        // The last drift check's finds, so their rows say they were changed outside the app.
+        var changedOutside = Drift?.Items.Select(d => d.Item.TweakId).ToHashSet() ?? [];
+        History.Show(history, changedOutside, DateTimeOffset.Now, CultureInfo.CurrentCulture);
         OnPropertyChanged(nameof(CanRestoreEverything));
     }
 

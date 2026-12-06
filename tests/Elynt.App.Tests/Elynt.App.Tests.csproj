@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <Compile Include="..\..\src\Elynt.App\Confirmation.cs" Link="App\Confirmation.cs" />
+    <Compile Include="..\..\src\Elynt.App\TrayNoteSettings.cs" Link="App\TrayNoteSettings.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\ObservableObject.cs" Link="App\ViewModels\ObservableObject.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\TweakItemViewModel.cs" Link="App\ViewModels\TweakItemViewModel.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\ChoiceOptionViewModel.cs" Link="App\ViewModels\ChoiceOptionViewModel.cs" />
@@ -34,6 +35,8 @@
     <Compile Include="..\..\src\Elynt.App\ViewModels\PageNotesViewModel.cs" Link="App\ViewModels\PageNotesViewModel.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\WorthALook.cs" Link="App\ViewModels\WorthALook.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\SectionCards.cs" Link="App\ViewModels\SectionCards.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\HistoryItemViewModel.cs" Link="App\ViewModels\HistoryItemViewModel.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\HistoryListViewModel.cs" Link="App\ViewModels\HistoryListViewModel.cs" />
   </ItemGroup>
 
   <ItemGroup>
