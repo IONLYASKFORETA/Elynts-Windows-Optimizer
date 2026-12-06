@@ -19,6 +19,12 @@ public sealed class AppUpdater
     public static string? InstalledChannel =>
         VelopackLocator.IsCurrentSet ? VelopackLocator.Current.Channel : null;
 
+    /// <summary>This copy's version, as Settings' About card shows it.</summary>
+    public static string VersionText =>
+        VelopackLocator.IsCurrentSet && VelopackLocator.Current.CurrentlyInstalledVersion is { } version
+            ? $"Version {version}"
+            : "A developer build, run from the source code";
+
     public ReleaseChannel Channel { get; private set; } = UpdateFeed.Choose(UserSettings.Load().UpdateChannel, InstalledChannel);
 
     public string? ReadyVersion => _ready?.TargetFullRelease.Version.ToString();

@@ -263,7 +263,7 @@ internal static partial class Tour
                 break;
             case MainViewModel.UndoHistory:
                 // Undo the change Windows set back, which is refused, so a row shows why.
-                var drifted = model.History.FirstOrDefault(h => h.Change.TweakId == SamplePc.Drifted && h.CanUndo)
+                var drifted = model.History.All.FirstOrDefault(h => h.Change.TweakId == SamplePc.Drifted && h.CanUndo)
                     ?? throw new InvalidOperationException("The sample PC's drifted change isn't in the Undo history.");
                 await model.UndoAsync(drifted);
                 if (drifted.Message is null)

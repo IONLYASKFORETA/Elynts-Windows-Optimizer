@@ -1,8 +1,6 @@
-using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
-using Elynt.Core.Diagnostics;
 
 namespace Elynt.App.Pages;
 
@@ -21,14 +19,7 @@ public partial class RepairPage : UserControl
     /// <summary>Copies the newest app, service and repair logs, so a friend can paste them into a bug report.</summary>
     private void CopyAppLog(object sender, RoutedEventArgs e)
     {
-        var serviceLogs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "ElyntOptimizer", "logs");
-        var report = BugReport.Build(
-        [
-            new("App log", AppLog.Folder, "app-*.log"),
-            new("Service log", serviceLogs, "service-*.log"),
-            new("Latest repair log", Path.Combine(serviceLogs, "repair"), "repair-*.log"),
-        ]);
-        Clipboard.SetText(report);
+        Clipboard.SetText(AppLog.BugReport());
         AppLogStatus.Text = "Copied. Paste it into a message to Aden.";
     }
 }

@@ -1,5 +1,3 @@
-using System.IO;
-using System.Text.Json;
 using System.Windows.Threading;
 using Elynt.App.ViewModels;
 using Elynt.Core.Drift;
@@ -10,51 +8,6 @@ using Serilog;
 using Forms = System.Windows.Forms;
 
 namespace Elynt.App;
-
-/// <summary>Which kinds of tray note the user wants. Each kind can be turned off; saved per user.</summary>
-public sealed class TrayNoteSettings
-{
-    private static readonly string FilePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ElyntOptimizer", "tray-notes.json");
-
-    /// <summary>A note when an app adds itself to startup.</summary>
-    public bool NewStartupItems { get; set; } = true;
-
-    /// <summary>A note when something else (usually a Windows update or an app's own update) undid changes the app made.</summary>
-    public bool Drift { get; set; } = true;
-
-    /// <summary>Quiet notes when a per-game profile is applied, undone or skipped.</summary>
-    public bool Profiles { get; set; } = true;
-
-    /// <summary>The one copy the tray and the pages share.</summary>
-    public static TrayNoteSettings Current { get; } = Load();
-
-    private static TrayNoteSettings Load()
-    {
-        try
-        {
-            return File.Exists(FilePath) ? JsonSerializer.Deserialize<TrayNoteSettings>(File.ReadAllText(FilePath)) ?? new() : new();
-        }
-        catch (Exception ex)
-        {
-            Log.Warning(ex, "Couldn't read the tray note settings; using the defaults");
-            return new();
-        }
-    }
-
-    public void Save()
-    {
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(this));
-        }
-        catch (Exception ex)
-        {
-            Log.Warning(ex, "Couldn't save the tray note settings");
-        }
-    }
-}
 
 /// <summary>
 /// The tray icon and its notes. Every minute it asks the service which startup items were added since the last look
@@ -123,7 +76,7 @@ public sealed class TrayNotes : IDisposable
             return;
         }
 
-        var shown = notes.Where(n => TrayNoteSettings.Current.Profiles || n.Kind == ProfileNoteKind.Problem).ToList();
+        var shown = notes.Where(n => TrayNoteSettings.Current.Profiles.IsOn || n.Kind == ProfileNoteKind.Problem).ToList();
         if (shown.Count == 0)
             return;
         // A profile note has nothing to click, so an earlier note's click action mustn't fire on it.
@@ -139,7 +92,7 @@ public sealed class TrayNotes : IDisposable
     public async Task CheckAsync()
     {
         var added = await _startup.CheckNewAsync();
-        if (added.Count == 0 || !TrayNoteSettings.Current.NewStartupItems)
+        if (added.Count == 0 || !TrayNoteSettings.Current.NewStartupItems.IsOn)
             return;
 
         _shown = added;
@@ -158,7 +111,7 @@ public sealed class TrayNotes : IDisposable
     /// </summary>
     public void ShowDrift(DriftReport report, Action openDrift)
     {
-        if (!TrayNoteSettings.Current.Drift)
+        if (!TrayNoteSettings.Current.Drift.IsOn)
             return;
         if (report.Drifted.Count > 0)
         {

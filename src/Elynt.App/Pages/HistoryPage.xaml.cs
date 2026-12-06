@@ -7,7 +7,16 @@ namespace Elynt.App.Pages;
 /// <summary>The Undo history, with drift above it. Its DataContext is the window's <see cref="MainViewModel"/>.</summary>
 public partial class HistoryPage : UserControl
 {
-    public HistoryPage() => InitializeComponent();
+    // About what the title, the search and the table's header take, so the list below keeps at least 30% of the page.
+    private const double TitleSearchAndHeader = 210;
+
+    public HistoryPage()
+    {
+        InitializeComponent();
+        // The list owns its scrolling (that is what keeps months of changes quick), so what sits above it scrolls on
+        // its own and never takes the list's room.
+        SizeChanged += (_, e) => AboveList.MaxHeight = Math.Max(100, e.NewSize.Height * 0.7 - TitleSearchAndHeader);
+    }
 
     private MainViewModel Model => (MainViewModel)DataContext;
 
