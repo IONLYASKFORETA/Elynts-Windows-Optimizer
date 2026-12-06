@@ -21,7 +21,7 @@ namespace Elynt.Core.Tests;
 /// a restart, one that Windows set by itself, so it is already set and its switch is locked, and one that can't be
 /// undone), a power plan chosen in the app and a monthly update delay another tool set, so both pick-one rows have an
 /// option on. Every list the app shows has at least two rows and every state a page handles has an example (drift, an
-/// undone change, a driver backup), so the tour draws each row template and a binding error in any of them fails CI.
+/// undone change, changes on three days, a driver backup), so the tour draws each row template and a binding error in any of them fails CI.
 /// Nothing is real.
 /// <see cref="SamplePcTests"/> keeps it that way.
 /// </summary>
@@ -90,6 +90,7 @@ public static class SamplePc
         foreach (var app in AppRemovalTweaks.Preinstalled.Prepend(AppRemovalTweaks.Copilot))
             apps.Provision(app.PackageName);
         var (gpuTuning, cpuTuning) = Tuning();
+        var clock = new EarlierClock();
         var engine = new Engine(
             Catalogue.Default,
             new SystemAdapters(
@@ -109,6 +110,7 @@ public static class SamplePc
                 Games: Games(),
                 Cleanup: Cleanup())
             {
+                Clock = clock,
                 Boot = new FakeBootConfig(),
                 Power = new FakePowerPlans(),
                 Services = Services(),
@@ -137,10 +139,16 @@ public static class SamplePc
             gpuTuning: gpuTuning,
             cpuTuning: cpuTuning);
 
-        foreach (var id in AlreadyOn)
+        // Changes from four days ago, yesterday and today, so the Undo history groups its rows under each day.
+        clock.Back = TimeSpan.FromDays(4);
+        foreach (var id in AlreadyOn.Take(2))
             Check(engine.Apply(id).Succeeded, $"turning on {id}");
+        clock.Back = TimeSpan.FromDays(1);
         Check(engine.Apply(Undone).Succeeded && engine.UndoTweak(Undone).Succeeded, $"turning {Undone} on and off");
         Check(engine.Apply(Destructive, new ApplyOptions(ConfirmDestructive: true)).Succeeded, $"confirming and applying {Destructive}");
+        clock.Back = TimeSpan.Zero;
+        foreach (var id in AlreadyOn.Skip(2))
+            Check(engine.Apply(id).Succeeded, $"turning on {id}");
         // What a Windows update does: writes its own value over each of the tweak's registry values.
         foreach (var step in Catalogue.Default.Get(Drifted).Steps.OfType<RegistryValueStep>())
             registry.SetValue(step.Location, RegistryValue.DWord(0));
@@ -177,6 +185,14 @@ public static class SamplePc
     {
         if (!succeeded)
             throw new InvalidOperationException($"The sample PC failed at {what}.");
+    }
+
+    /// <summary>The real time, moved back while NewEngine writes the earlier days' changes.</summary>
+    private sealed class EarlierClock : TimeProvider
+    {
+        public TimeSpan Back { get; set; }
+
+        public override DateTimeOffset GetUtcNow() => System.GetUtcNow() - Back;
     }
 
     /// <summary>
