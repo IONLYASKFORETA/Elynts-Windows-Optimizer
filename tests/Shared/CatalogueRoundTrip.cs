@@ -37,7 +37,7 @@ public static class CatalogueRoundTrip
     }
 }
 
-/// <summary>Everything a tweak touches: registry values, boot settings, power plans and power modes.</summary>
+/// <summary>Everything a tweak touches: registry values, boot settings, power plans, power modes and driver settings.</summary>
 public static class SystemSnapshot
 {
     public static IReadOnlyList<string> Take(SystemAdapters system, TweakDefinition tweak)
@@ -72,6 +72,10 @@ public static class SystemSnapshot
                     break;
                 case ScanExclusionTarget exclusion:
                     lines.Add($"scan exclusion {exclusion.Folder}: {(system.ScanExclusions!.Contains(exclusion.Folder) ? "present" : "absent")}");
+                    break;
+                case DriverSettingTarget driver:
+                    var settings = system.DriverSettings.Single(s => s.Vendor == driver.Vendor);
+                    lines.Add($"{driver.Vendor} driver setting {driver.Setting:X8} for {driver.Game ?? "all games"}: {settings.Read(driver.Setting, driver.Game)}");
                     break;
             }
         }

@@ -61,6 +61,12 @@ public sealed record TweakView(
     /// <summary>What the tweak is for when it isn't speed (a picture setting, a fix), shown as a label.</summary>
     public TweakPurpose Purpose { get; init; } = TweakPurpose.Speed;
 
+    /// <summary>When the change reaches games, where that isn't straight away (a graphics driver setting), shown as a label.</summary>
+    public TakesEffect TakesEffect { get; init; } = TakesEffect.Usual;
+
+    /// <summary>A driver setting for every game at once, as opposed to its per-game rows, shown as a label.</summary>
+    public bool AllGames { get; init; }
+
     public IReadOnlyList<AntiCheatConflict> AntiCheat { get; init; } = [];
 
     /// <summary>Installed games the tweak's anti-cheat conflicts would affect. Shown as a warning; never blocks.</summary>
@@ -660,6 +666,7 @@ public sealed partial class Engine(
     private string? WhyNotApplicable(TweakDefinition tweak) =>
         UnsupportedReason(tweak.Id) ??
         tweak.Applicability.WhyNot(system.System) ??
+        WhyNoDriverSettings(tweak) ??
         tweak.Steps.Select(step => step.WhyNotHere(system)).FirstOrDefault(reason => reason is not null);
 
     /// <summary>For the list: a setting that can't be read right now (e.g. bcdedit failing) shows as off, not as an error.</summary>
@@ -702,13 +709,15 @@ public sealed partial class Engine(
         // Read from the journal, not from CanUndo: what matters is whether the app made a change of its own here.
         AlreadySet = state == TweakState.On && change is null,
         Summary = tweak.Summary,
-        Group = tweak.Group,
+        Group = tweak.DriverVendor is { } vendor ? DriverGroup(vendor) : tweak.Group,
         Reversibility = tweak.Reversibility,
         DestructiveWarning = tweak.DestructiveWarning,
         ApplyWarning = tweak.ApplyWarning,
         ConfirmButton = tweak.ConfirmButton,
         Risks = tweak.Risks,
         Purpose = tweak.Purpose,
+        TakesEffect = tweak.TakesEffect,
+        AllGames = tweak.DriverVendor is not null && !tweak.PerGame && !tweak.Id.Contains(PerGameTweak.Separator),
         AntiCheat = tweak.AntiCheat,
         AffectedGames = affected,
         AntiCheatWarning = Games.AntiCheatWarning.For(affected),

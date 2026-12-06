@@ -1,3 +1,4 @@
+using Elynt.Core.Drivers;
 using Elynt.Core.Journal;
 using Elynt.Core.Power;
 using Elynt.Core.Tweaks;
@@ -16,6 +17,7 @@ public class EngineTests
     private readonly InMemoryJournalStore _store = new();
     private readonly FakeRemovableApps _apps = new();
     private readonly FakeOptionalFeatures _features = new();
+    private readonly FakeNvidiaDrs _drs = new();
     private FakeSystemInfo _system = new();
 
     private Engine NewEngine() => NewEngineWith(_store);
@@ -38,8 +40,12 @@ public class EngineTests
         var tweak = Catalogue.Default.Get(tweakId);
         _system = FakeSystemInfo.Fitting(tweak.Applicability);
         Seed(tweak, start);
+        var driver = _drs.Describe();
 
         CatalogueRoundTrip.Run(NewEngine(), Adapters(), tweak);
+
+        // The whole driver settings database, profiles the app made included.
+        Assert.Equal(driver, _drs.Describe());
     }
 
     [Fact]
@@ -248,6 +254,7 @@ public class EngineTests
         ScanExclusions = _exclusions,
         // Tamper Protection off, so the Defender-off tweak's round trip can run; on a real PC the user clears it by hand.
         DefenderState = new FakeDefenderState { TamperProtectionOn = false },
+        DriverSettings = [new NvidiaDriverSettings(_drs)],
     };
 
     private Engine NewEngineWith(IJournalStore store) => new(Catalogue.Default, Adapters(), new ChangeJournal(store), "S-1-5-21-test");
@@ -291,6 +298,18 @@ public class EngineTests
             {
                 _power.SetMode(PowerSource.Ac, PowerModes.BestPowerEfficiency);
                 _power.SetMode(PowerSource.Dc, PowerModes.Balanced);
+            }
+            // A driver setting starts in each form undo puts back: a value set in the NVIDIA app, no value of its own
+            // (for a game, on a profile the user made, or with no profile at all), and NVIDIA's own value.
+            if (target is DriverSettingTarget driver)
+            {
+                var another = driver.Setting == NvidiaDrsSettings.FrameRateLimiter ? NvidiaDrsSettings.PrerenderLimit : NvidiaDrsSettings.FrameRateLimiter;
+                if (start == StartingState.OtherValue)
+                    _drs.SetInNvidiaApp(driver.Setting, driver.Value + 1, driver.Game);
+                if (start == StartingState.ValuesAbsent && driver.Game is not null)
+                    _drs.SetInNvidiaApp(another, 3, driver.Game);
+                if (start == StartingState.DifferentType)
+                    _drs.Predefine(driver.Setting, driver.Value + 2, driver.Game);
             }
         }
 

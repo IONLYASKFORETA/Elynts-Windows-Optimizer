@@ -25,6 +25,18 @@ public enum TweakPurpose
     Fix,
 }
 
+/// <summary>
+/// When a change reaches what it changes, where that isn't straight away (or after a restart, which
+/// <see cref="RiskFlags.NeedsReboot"/> says). It shows as a label.
+/// </summary>
+public enum TakesEffect
+{
+    /// <summary>Straight away, or after a restart for a tweak that needs one: the usual case, shown with no label.</summary>
+    Usual,
+    /// <summary>A game picks it up the next time it starts, as the graphics driver reads its settings then.</summary>
+    NextGameStart,
+}
+
 /// <summary>Risks shown on every tweak they apply to. Anti-cheat conflicts are listed separately, by anti-cheat.</summary>
 [Flags]
 public enum RiskFlags

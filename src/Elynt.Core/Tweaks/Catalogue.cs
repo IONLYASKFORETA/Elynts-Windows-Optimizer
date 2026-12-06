@@ -24,10 +24,10 @@ public sealed class Catalogue
     }
 
     public static Catalogue Default { get; } =
-        new([.. GamingTweaks.All, .. PlaceboTweaks.All, .. DebloatTweaks.All, .. SecurityTweaks.All, .. WindowsUpdateTweaks.All,
-             .. CleanupTweaks.All, .. AppRemovalTweaks.All],
-            [.. GamingTweaks.PerGame, .. SecurityTweaks.PerGame],
-            [GamingTweaks.PowerPlanChoice, WindowsUpdateTweaks.UpdateDelayChoice]);
+        new([.. GamingTweaks.All, .. GpuDriverTweaks.All, .. PlaceboTweaks.All, .. DebloatTweaks.All, .. SecurityTweaks.All,
+             .. WindowsUpdateTweaks.All, .. CleanupTweaks.All, .. AppRemovalTweaks.All],
+            [.. GamingTweaks.PerGame, .. GpuDriverTweaks.PerGame, .. SecurityTweaks.PerGame],
+            [GamingTweaks.PowerPlanChoice, .. GpuDriverTweaks.Choices, WindowsUpdateTweaks.UpdateDelayChoice]);
 
     public IReadOnlyList<TweakDefinition> Tweaks { get; }
 
