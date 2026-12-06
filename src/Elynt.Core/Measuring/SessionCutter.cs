@@ -77,7 +77,7 @@ internal sealed class SessionCutter
         var averageMs = blockMs / frames.Count;
         var shown = ShownFps(frames);
         var stutters = frames.Count(f => f.FrameTimeMs > StutterFactor * averageMs);
-        var lags = frames.Where(f => f.ClickToPhotonMs is not null).Select(f => f.ClickToPhotonMs!.Value).ToList();
+        var lags = frames.Where(f => f.InputLagMs is not null).Select(f => f.InputLagMs!.Value).ToList();
         var gpu = frames.Where(f => f.GpuBusyMs is not null && f.FrameTimeMs > 0).Select(f => f.GpuBusyMs!.Value / f.FrameTimeMs).ToList();
         var cpu = frames.Where(f => f.CpuBusyMs is not null).Select(f => f.CpuBusyMs!.Value).ToList();
         var median = Median(frames.Select(f => f.FrameTimeMs));

@@ -73,6 +73,10 @@ try
     builder.Services.AddSingleton<ProfileNotes>();
     builder.Services.AddSingleton<WindowsProcesses>();
     builder.Services.AddSingleton<WindowsTimerResolution>();
+    builder.Services.AddSingleton<Elynt.Core.Measuring.ISessionStore>(new Elynt.Core.Measuring.JsonFileSessionStore(ServicePaths.Sessions));
+    builder.Services.AddSingleton<Elynt.Core.Measuring.IFrameCapture>(sp => new PresentMonCapture(
+        new Elynt.Core.Measuring.PresentMonTool(ServicePaths.BundledPresentMon, ServicePaths.PresentMon),
+        sp.GetRequiredService<ILogger<PresentMonCapture>>()));
     // Before the pipe: temporary changes left behind by a crash or reboot are undone before any command arrives.
     builder.Services.AddSingleton<ProfileHost>();
     builder.Services.AddHostedService(sp => sp.GetRequiredService<ProfileHost>());

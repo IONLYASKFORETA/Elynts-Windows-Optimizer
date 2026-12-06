@@ -129,7 +129,7 @@ public sealed class ResultsTests : IDisposable
     {
         PlayAfterWarmUp(Valorant,
             // Minute 1: 5,870 frames over exactly 60 s, as a frame cap paces them, with the graphics card as the limit.
-            Frames(5800, 10, f => f with { GpuBusyMs = 9.5, CpuBusyMs = 4 }).Select((f, i) => i % 50 == 0 ? f with { ClickToPhotonMs = 20 } : f)
+            Frames(5800, 10, f => f with { GpuBusyMs = 9.5, CpuBusyMs = 4 }).Select((f, i) => i % 50 == 0 ? f with { InputLagMs = 20 } : f)
                 .Select((f, i) => i < 100 ? f with { PresentMode = "Composed: Flip" } : f)
                 .Select((f, i) => i % 2 == 1 ? f with { FrameType = "NVIDIA_DLSS_FG" } : f),
             // 60 frames at 40 FPS: just over 1% of the minute's frames, so the 1% lows are 40 FPS.

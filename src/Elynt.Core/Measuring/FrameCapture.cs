@@ -5,9 +5,9 @@ namespace Elynt.Core.Measuring;
 /// <param name="DisplayedTimeMs">How long the frame stayed on screen, or null when it was never shown (or the capture can't tell).</param>
 /// <param name="GpuBusyMs">Time the graphics card spent working for the game on this frame, when the capture can tell.</param>
 /// <param name="CpuBusyMs">Time the CPU spent on the frame before handing it over.</param>
-/// <param name="ClickToPhotonMs">
-/// The capture's estimate from the earliest mouse click that fed this frame to the frame being shown: estimated input
-/// lag. Null when no click fed it.
+/// <param name="InputLagMs">
+/// Input lag: the PC latency a game built with NVIDIA Reflex reports, when it was read, else the capture's estimate
+/// from the earliest mouse click that fed this frame to the frame being shown. Null when neither applies.
 /// </param>
 /// <param name="PresentMode">How the frame reached the screen, e.g. "Hardware: Independent Flip".</param>
 /// <param name="FrameType">
@@ -23,7 +23,7 @@ public sealed record FrameRow(
     double? DisplayedTimeMs = null,
     double? GpuBusyMs = null,
     double? CpuBusyMs = null,
-    double? ClickToPhotonMs = null,
+    double? InputLagMs = null,
     string PresentMode = "",
     string? FrameType = null,
     bool ShaderCompile = false);
