@@ -12,7 +12,7 @@ public partial interface IEngine
     /// <summary>
     /// Detects every change the app made and lists those something else (usually a Windows update, or an app's own
     /// update) undid, including removed apps that came back and startup items switched back on. Full when the Windows
-    /// build changed since the last check, quick otherwise. With automatic re-apply on, instant changes (startup
+    /// build or a graphics driver changed since the last check, quick otherwise. With automatic re-apply on, instant changes (startup
     /// switches among them) are put back during the check.
     /// </summary>
     DriftReport CheckDrift();
@@ -43,8 +43,8 @@ public sealed partial class Engine
     private static readonly string AppVersion = typeof(Engine).Assembly.GetName().Version?.ToString() ?? "0";
 
     /// <summary>
-    /// Detects every applied change. The first check, and the first after the Windows build changed, is a full
-    /// check: marks from other builds or app versions are dropped, and every change is re-checked against this build
+    /// Detects every applied change. The first check, and the first after the Windows build or a graphics driver
+    /// changed, is a full check: marks from other builds or app versions are dropped, and every change is re-checked against this build
     /// and PC (applicability and whether its target still exists) before drift is looked for. A quick check only
     /// reads whether each change is still in place, and re-checks fit just for the ones that aren't.
     /// </summary>
@@ -52,8 +52,10 @@ public sealed partial class Engine
     {
         var state = _drift.Load(user);
         var build = system.System.OsBuild;
-        var kind = state.LastBuild == build ? DriftCheckKind.Quick : DriftCheckKind.Full;
-        _drift.Save(user, state with { LastBuild = build, Unsupported = CurrentMarks(state) });
+        // A graphics driver install can keep or reset the driver's own settings, so it gets a full check too.
+        var graphicsDrivers = GraphicsDrivers() ?? state.LastGraphicsDrivers;
+        var kind = state.LastBuild == build && state.LastGraphicsDrivers == graphicsDrivers ? DriftCheckKind.Quick : DriftCheckKind.Full;
+        _drift.Save(user, state with { LastBuild = build, LastGraphicsDrivers = graphicsDrivers, Unsupported = CurrentMarks(state) });
 
         var drifted = new List<DriftItem>();
         var reapplied = new List<DriftItem>();

@@ -67,3 +67,9 @@ public sealed record UpdatePauseTarget(string ValueName, int Days) : ChangeTarge
 
 /// <summary>Stops Microsoft Defender scanning one folder.</summary>
 public sealed record ScanExclusionTarget(string Folder) : ChangeTarget;
+
+/// <summary>
+/// Sets one graphics driver setting of a GPU vendor's driver, for all games (<paramref name="Game"/> null) or on one
+/// game's driver profile, by its full .exe path.
+/// </summary>
+public sealed record DriverSettingTarget(Drivers.GpuVendor Vendor, uint Setting, uint Value, string? Game) : ChangeTarget;

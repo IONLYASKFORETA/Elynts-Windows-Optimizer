@@ -619,7 +619,8 @@ public sealed class MainViewModel(
     {
         try
         {
-            return new DriversPageViewModel(await client.GetDriversAsync(), () => _client, AskToRestartAfterDriver);
+            return new DriversPageViewModel(await client.GetDriversAsync(), () => _client, AskToRestartAfterDriver,
+                async () => { if (Drift is { } drift) await drift.CheckAsync(); });
         }
         catch (EngineServiceException ex)
         {

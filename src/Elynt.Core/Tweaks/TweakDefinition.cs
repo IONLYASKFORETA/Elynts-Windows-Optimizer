@@ -73,6 +73,15 @@ public sealed record TweakDefinition(
     /// <summary>What the tweak is for when it isn't speed (a picture setting, a fix), shown as a label.</summary>
     public TweakPurpose Purpose { get; init; } = TweakPurpose.Speed;
 
+    /// <summary>When the change reaches games, where that isn't straight away (a graphics driver setting), shown as a label.</summary>
+    public TakesEffect TakesEffect { get; init; } = TakesEffect.Usual;
+
+    /// <summary>
+    /// For a driver setting: the GPU vendor whose graphics driver holds it. Its row sits under "Graphics driver" with
+    /// that vendor's GPU named, one group per vendor, and it shows only on PCs where that driver's settings can be read.
+    /// </summary>
+    public Drivers.GpuVendor? DriverVendor { get; init; }
+
     /// <summary>Anti-cheats that object to this tweak. The app warns and never blocks.</summary>
     public IReadOnlyList<AntiCheatConflict> AntiCheat { get; init; } = [];
 

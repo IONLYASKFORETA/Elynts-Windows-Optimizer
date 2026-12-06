@@ -63,6 +63,7 @@ public sealed class RealRegistryRoundTripTests : IDisposable
         var perGameCopy = tweakId.Contains('|');
         var view = engine.ListTweaks().SingleOrDefault(t => t.Id == (perGameCopy ? tweakId[..tweakId.IndexOf('|')] : tweakId));
         Assert.SkipWhen(perGameCopy && view is { Applicable: false }, $"Doesn't apply to this machine: {view?.NotApplicableReason}");
+        Assert.SkipWhen(perGameCopy && view is null, "Its per-game tweak is hidden on this machine because it doesn't apply here.");
         if (perGameCopy)
             view = null;
         Assert.SkipWhen(view is null && !perGameCopy, "Hidden on this machine because it doesn't apply here.");

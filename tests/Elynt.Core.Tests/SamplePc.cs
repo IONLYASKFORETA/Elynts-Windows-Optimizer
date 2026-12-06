@@ -72,6 +72,15 @@ public static class SamplePc
     /// </summary>
     public const string UpdateDelaySetElsewhere = "update.defer-quality-7";
 
+    /// <summary>Already set for every game in NVIDIA's own app, so Gaming's graphics driver group has a locked switch.</summary>
+    public static readonly string SetInNvidiaApp = GpuDriverTweaks.NvidiaHighestRefreshRate.Id;
+
+    /// <summary>Low Latency Mode set for Fortnite alone, so its row sits under the per-game tweak with its labels.</summary>
+    public static readonly string NvidiaForFortnite = GpuDriverTweaks.NvidiaLowLatencyForGame.IdFor(Fortnite);
+
+    /// <summary>On, then switched off again in NVIDIA's own app, so drift lists a driver setting.</summary>
+    public static readonly string DriftedDriverSetting = GpuDriverTweaks.NvidiaThreadedOptimizationOn.Id;
+
     /// <summary>The query the tour types into Apps' winget search.</summary>
     public const string AppSearch = "player";
 
@@ -91,6 +100,7 @@ public static class SamplePc
             apps.Provision(app.PackageName);
         var (gpuTuning, cpuTuning) = Tuning();
         var clock = new EarlierClock();
+        var nvidia = new FakeNvidiaDrs();
         var engine = new Engine(
             Catalogue.Default,
             new SystemAdapters(
@@ -121,6 +131,7 @@ public static class SamplePc
                 Apps = apps,
                 Features = new FakeOptionalFeatures(),
                 DriverCleaning = DriverCleaning(scratch),
+                DriverSettings = [new NvidiaDriverSettings(nvidia)],
                 // No PawnIO, so the CPU's own temperature is missing and Home says how to get it.
                 Sensors =
                 [
@@ -164,6 +175,13 @@ public static class SamplePc
         // What another tweak tool left behind: the delay's own policy values, written straight to the registry.
         foreach (var step in Catalogue.Default.Get(UpdateDelaySetElsewhere).Steps.OfType<RegistryValueStep>())
             registry.SetValue(step.Location, step.Desired);
+        // What the owner set in NVIDIA's own app: one setting for every game, and one the app set it switched back.
+        foreach (var step in Catalogue.Default.Get(SetInNvidiaApp).Steps.OfType<DriverSettingStep>())
+            nvidia.SetInNvidiaApp(step.Setting, step.Value);
+        Check(engine.Apply(NvidiaForFortnite).Succeeded, $"turning on {NvidiaForFortnite}");
+        Check(engine.Apply(DriftedDriverSetting).Succeeded, $"turning on {DriftedDriverSetting}");
+        foreach (var step in Catalogue.Default.Get(DriftedDriverSetting).Steps.OfType<DriverSettingStep>())
+            nvidia.SetInNvidiaApp(step.Setting, step.Value + 1);
 
         // A service the app changed, so its row on the Services tab shows Undo.
         Check(engine.SetServiceStart("SysMain", ServiceStart.Manual).Succeeded, "setting SysMain to Manual");

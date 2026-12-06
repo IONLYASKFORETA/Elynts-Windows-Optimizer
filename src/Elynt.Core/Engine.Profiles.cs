@@ -259,6 +259,9 @@ public sealed partial class Engine
             return $"'{tweak.Name}' is in Security. Defender and other Security changes are never part of a profile, so security never switches on its own.";
         if (tweak.Risks.HasFlag(RiskFlags.NeedsReboot))
             return $"'{tweak.Name}' needs a reboot, so it can't be switched on and off with a game.";
+        if (tweak.TakesEffect == TakesEffect.NextGameStart)
+            return $"'{tweak.Name}' takes effect the next time a game starts, and a profile only comes on once its game is " +
+                   "running, so it can't be part of a profile. Set it for the game on the Gaming page instead.";
         if (tweak.PerGame || !tweak.ProfileEligible)
             return $"'{tweak.Name}' doesn't take effect instantly, so it can't be part of a profile.";
         return null;
