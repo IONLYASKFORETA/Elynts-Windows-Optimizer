@@ -61,6 +61,13 @@ public sealed record TweakDefinition(
     /// </summary>
     public string? ApplyWarning { get; init; }
 
+    /// <summary>
+    /// For a tweak that asks first (destructive, or with an <see cref="ApplyWarning"/>): the words on the button that
+    /// goes ahead, naming what it does ("Remove apps"), as Windows asks of a dialog. Every catalogue tweak that asks first
+    /// has them (a catalogue test checks).
+    /// </summary>
+    public string? ConfirmButton { get; init; }
+
     public RiskFlags Risks { get; init; } = RiskFlags.None;
 
     /// <summary>What the tweak is for when it isn't speed (a picture setting, a fix), shown as a label.</summary>

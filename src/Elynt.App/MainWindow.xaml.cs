@@ -137,66 +137,48 @@ public partial class MainWindow : Window
     private async void Retry(object sender, RoutedEventArgs e) => await _model.ConnectAsync();
 
     private bool ConfirmNotReviewed(IReadOnlyList<string> names) =>
-        ConfirmDialog.Ask(
-            this,
+        ConfirmDialog.Ask(this, new Question(
+            "Install apps nobody has reviewed?",
             $"These apps aren't in the reviewed catalogue:\n\n{string.Join("\n", names)}\n\n" +
-            "Nobody has checked that they are free, safe or install silently. Install them only if you trust the publisher.\n\nInstall anyway?",
-            "Not reviewed",
-            ConfirmButtons.YesNo,
-            ConfirmRisk.Ordinary) == ConfirmAnswer.Yes;
+            "Nobody has checked that they are free, safe or install silently. Install them only if you trust the publisher.",
+            "Install anyway"));
 
     private bool ConfirmUninstall(string name, string note) =>
-        ConfirmDialog.Ask(this, $"Uninstall {name}?\n\n{note}".TrimEnd(), "Uninstall",
-            ConfirmButtons.OkCancel, ConfirmRisk.Destructive) == ConfirmAnswer.Ok;
+        ConfirmDialog.Ask(this, new Question($"Uninstall {name}?", note.Trim(), "Uninstall", ConfirmRisk.Destructive));
 
-    /// <summary>The separate confirmation a destructive tweak needs. "No" is the default button.</summary>
-    private bool ConfirmDestructive(TweakView tweak) => DestructiveTweakDialog(tweak).Ask() == ConfirmAnswer.Yes;
+    /// <summary>The separate confirmation a destructive tweak needs. "Cancel" is the default button.</summary>
+    private bool ConfirmDestructive(TweakView tweak) => DestructiveTweakDialog(tweak).Ask();
 
     /// <summary>The dialog <see cref="ConfirmDestructive"/> asks with, not yet shown. The screenshot tour shows it too.</summary>
-    public ConfirmDialog DestructiveTweakDialog(TweakView tweak) =>
-        new(
-            this,
-            $"{tweak.Name}\n\nThis can't be undone. {tweak.DestructiveWarning}\n\nDo it anyway?",
-            "This can't be undone",
-            ConfirmButtons.YesNo,
-            ConfirmRisk.Destructive);
+    public ConfirmDialog DestructiveTweakDialog(TweakView tweak) => new(this, Question.Destructive(tweak));
 
-    /// <summary>The warning a tweak needs read before it is applied (OneDrive, the Store). "No" is the default button.</summary>
-    private bool ConfirmWarning(TweakView tweak) =>
-        ConfirmDialog.Ask(
-            this,
-            $"{tweak.Name}\n\n{tweak.ApplyWarning}\n\nGo ahead?",
-            "Before you go on",
-            ConfirmButtons.YesNo,
-            ConfirmRisk.Ordinary) == ConfirmAnswer.Yes;
+    /// <summary>The warning a tweak needs read before it is applied (OneDrive, the Store). "Cancel" is the default button.</summary>
+    private bool ConfirmWarning(TweakView tweak) => ConfirmDialog.Ask(this, Question.Warning(tweak));
 
-    /// <summary>Drivers can stop Windows from starting, so changing one is asked about first. "No" is the default.</summary>
+    /// <summary>Drivers can stop Windows from starting, so changing one is asked about first. "Cancel" is the default.</summary>
     private bool ConfirmDriverChange(ServiceItemViewModel item, Elynt.Core.Tweaks.ServiceStart start) =>
-        ConfirmDialog.Ask(
-            this,
-            $"{item.Title} is a driver. Setting it to {start} can stop Windows from starting if it is needed for your hardware.\n\n" +
-            "The previous configuration is saved and can be put back from the Services page or the Undo history.\n\nChange it anyway?",
-            "Change a driver",
-            ConfirmButtons.YesNo,
-            ConfirmRisk.Destructive) == ConfirmAnswer.Yes;
+        ConfirmDialog.Ask(this, new Question(
+            $"Set the {item.Title} driver to {start}?",
+            "Changing how a driver starts can stop Windows from starting if your hardware needs it.\n\n" +
+            "The previous configuration is saved and can be put back from the Services page or the Undo history.",
+            $"Set to {start}",
+            ConfirmRisk.Destructive));
 
-    /// <summary>The separate confirmation deleting a startup item needs. "No" is the default button.</summary>
+    /// <summary>The separate confirmation deleting a startup item needs. "Cancel" is the default button.</summary>
     private bool ConfirmDeleteStartupItem(StartupItemView item) =>
-        ConfirmDialog.Ask(
-            this,
-            $"Delete {item.Name} from startup?\n\n{item.Location}\n\nThis can't be undone. Turning it off instead stops it starting and can be undone.\n\nDelete it anyway?",
-            "This can't be undone",
-            ConfirmButtons.YesNo,
-            ConfirmRisk.Destructive) == ConfirmAnswer.Yes;
+        ConfirmDialog.Ask(this, new Question(
+            $"Delete {item.Name} from startup?",
+            $"{item.Location}\n\nThis can't be undone. Turning it off instead stops it starting and can be undone.",
+            "Delete it",
+            ConfirmRisk.Destructive));
 
-    /// <summary>The separate confirmation destructive cleanup categories need. "No" is the default button.</summary>
+    /// <summary>The separate confirmation destructive cleanup categories need. "Cancel" is the default button.</summary>
     private bool ConfirmDestructiveCleanup(string warnings) =>
-        ConfirmDialog.Ask(
-            this,
-            $"These can't be undone:\n\n{warnings}\n\nClean them anyway?",
-            "This can't be undone",
-            ConfirmButtons.YesNo,
-            ConfirmRisk.Destructive) == ConfirmAnswer.Yes;
+        ConfirmDialog.Ask(this, new Question(
+            "Clean these for good?",
+            $"Cleaning these can't be undone:\n\n{warnings}",
+            "Clean them",
+            ConfirmRisk.Destructive));
 
     private void ShowDrift()
     {
@@ -205,12 +187,12 @@ public partial class MainWindow : Window
     }
 
     private bool ConfirmDestructiveReapply(string names) =>
-        ConfirmDialog.Ask(
-            this,
-            $"These were undone outside the app, and putting them back can't be undone:\n\n{names}\n\nRe-apply them too? Choose No to re-apply only the rest.",
-            "This can't be undone",
-            ConfirmButtons.YesNo,
-            ConfirmRisk.Destructive) == ConfirmAnswer.Yes;
+        ConfirmDialog.Ask(this, new Question(
+            "Re-apply changes that can't be undone?",
+            $"These were undone outside the app, and putting them back can't be undone:\n\n{names}\n\nThe rest are re-applied either way.",
+            "Re-apply them too",
+            ConfirmRisk.Destructive,
+            Safe: "Only the rest"));
 
     private void ShowFromTray()
     {
@@ -226,13 +208,9 @@ public partial class MainWindow : Window
     /// </summary>
     private void AskToRestart(string title, string waiting)
     {
-        var answer = ConfirmDialog.Ask(
-            this,
-            $"{waiting}\n\nRestart now? Save your work in other apps first.",
-            title,
-            ConfirmButtons.YesNo,
-            ConfirmRisk.Ordinary);
-        if (answer == ConfirmAnswer.Yes)
+        var restart = ConfirmDialog.Ask(this, new Question(
+            title, $"{waiting}\n\nSave your work in other apps first.", "Restart now", Safe: "Later"));
+        if (restart)
             Process.Start(new ProcessStartInfo("shutdown.exe", "/r /t 0") { UseShellExecute = false, CreateNoWindow = true });
     }
 

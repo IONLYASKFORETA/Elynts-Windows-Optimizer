@@ -32,13 +32,12 @@ public partial class HistoryPage : UserControl
 
     private async void RestoreEverything(object sender, RoutedEventArgs e)
     {
-        var answer = ConfirmDialog.Ask(
-            Window.GetWindow(this),
-            "Undo every change the app made that is still in place, newest first?\n\nAnything something else has changed since is left alone and listed. Changes that can't be undone are left as they are.",
+        var restore = ConfirmDialog.Ask(Window.GetWindow(this), new Question(
+            "Undo every change still in place?",
+            "The app undoes them newest first. Anything something else has changed since is left alone and listed, and changes that can't be undone are left as they are.",
             "Restore everything",
-            ConfirmButtons.OkCancel,
-            ConfirmRisk.Destructive);
-        if (answer == ConfirmAnswer.Ok)
+            ConfirmRisk.Destructive));
+        if (restore)
             await Model.RestoreEverythingAsync();
     }
 }

@@ -55,6 +55,34 @@ public class TweakSummaryTests
         Assert.InRange(summary.Length, 1, 120);
     }
 
+    [Fact]
+    public void A_tweak_that_asks_first_is_listed_with_the_words_for_its_confirm_button()
+    {
+        var tweak = LabelTests.TestTweak("test.asks-first") with
+        {
+            ApplyWarning = "Files only in the cloud stop being reachable from File Explorer.",
+            ConfirmButton = "Uninstall it",
+        };
+
+        var view = Assert.Single(EngineFor(new Catalogue([tweak])).ListTweaks());
+
+        Assert.Equal("Uninstall it", view.ConfirmButton);
+    }
+
+    [Theory]
+    [MemberData(nameof(EveryCatalogueTweak))]
+    public void Every_catalogue_tweak_that_asks_first_names_what_its_confirm_button_does(string id)
+    {
+        Assert.True(Catalogue.Default.TryGet(id, out var tweak));
+        if (tweak.Reversibility != Reversibility.Destructive && tweak.ApplyWarning is null)
+            return;
+
+        // A few words naming the action ("Remove apps"), never "Yes" or "OK".
+        Assert.False(string.IsNullOrWhiteSpace(tweak.ConfirmButton), $"{id} asks first but doesn't name its button.");
+        Assert.DoesNotContain(tweak.ConfirmButton, new[] { "Yes", "OK", "Ok", "Continue" });
+        Assert.InRange(tweak.ConfirmButton.Length, 1, 24);
+    }
+
     public static TheoryData<string, string> DebloatGroups() => new()
     {
         { "privacy.diagnostic-data-minimum", "Telemetry" },

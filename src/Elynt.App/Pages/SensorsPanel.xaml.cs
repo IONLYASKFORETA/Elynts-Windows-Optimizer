@@ -18,12 +18,10 @@ public partial class SensorsPanel : UserControl
     {
         if (Model is not { } model)
             return;
-        var accepted = ConfirmDialog.Ask(
-            Window.GetWindow(this),
-            $"Install the PawnIO driver?\n\n{model.FaceitWarning}\n\nYou can remove it any time with \"Uninstall driver\".",
-            "Turn on PawnIO",
-            ConfirmButtons.YesNo,
-            ConfirmRisk.Ordinary) == ConfirmAnswer.Yes;
+        var accepted = ConfirmDialog.Ask(Window.GetWindow(this), new Question(
+            "Install the PawnIO driver?",
+            $"{model.FaceitWarning}\n\nYou can remove it any time with \"Uninstall driver\".".TrimStart(),
+            "Install PawnIO"));
         if (accepted)
             await model.InstallAsync();
     }

@@ -53,6 +53,9 @@ public sealed record TweakView(
     /// <summary>What the user must read and confirm before applying, for a tweak undo can still put back.</summary>
     public string? ApplyWarning { get; init; }
 
+    /// <summary>For a tweak that asks first: the words on its confirm button, naming what it does ("Remove apps").</summary>
+    public string? ConfirmButton { get; init; }
+
     public RiskFlags Risks { get; init; } = RiskFlags.None;
 
     /// <summary>What the tweak is for when it isn't speed (a picture setting, a fix), shown as a label.</summary>
@@ -699,6 +702,7 @@ public sealed partial class Engine(
         Reversibility = tweak.Reversibility,
         DestructiveWarning = tweak.DestructiveWarning,
         ApplyWarning = tweak.ApplyWarning,
+        ConfirmButton = tweak.ConfirmButton,
         Risks = tweak.Risks,
         Purpose = tweak.Purpose,
         AntiCheat = tweak.AntiCheat,

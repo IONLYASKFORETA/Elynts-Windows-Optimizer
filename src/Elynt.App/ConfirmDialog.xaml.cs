@@ -1,28 +1,38 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Elynt.App.Theme;
 
 namespace Elynt.App;
 
 /// <summary>
-/// The app's own dialog, in place of Windows' message boxes: the same title, wording, buttons and answers, drawn in
-/// the app's look. The safe choice is the default button and has the keyboard focus; Escape or closing the dialog
-/// answers it too. Shown modally over its owner, centred on it, with no taskbar entry of its own.
+/// The app's own dialog, in place of Windows' message boxes: a question whose title asks it and whose buttons say
+/// what they do, drawn in the app's look. The safe choice is the default button and has the keyboard focus; Escape or
+/// closing the dialog answers it too. Shown modally over its owner, centred on it, with no taskbar entry of its own.
 /// </summary>
 public partial class ConfirmDialog : Window
 {
     private readonly Confirmation _confirmation;
 
     /// <param name="owner">The window it is shown over, or null when there is none yet (it is then centred on the screen).</param>
-    public ConfirmDialog(Window? owner, string message, string title, ConfirmButtons buttons, ConfirmRisk risk = ConfirmRisk.Ordinary)
+    public ConfirmDialog(Window? owner, Question question)
+        : this(owner, question.Title, question.Message, new Confirmation(question))
     {
-        _confirmation = new Confirmation(buttons, risk);
+    }
+
+    private ConfirmDialog(Window? owner, string title, string message, Confirmation confirmation)
+    {
+        _confirmation = confirmation;
         InitializeComponent();
         Title = title;
         TitleText.Text = title;
         MessageText.Text = message;
+        // A question the title says all of has no message to show.
+        MessageArea.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         // A long message scrolls rather than pushing the buttons off the screen.
         MaxHeight = SystemParameters.WorkArea.Height * 0.8;
+        // Windows 11's rounded corners, which a window without Windows' own frame doesn't get by itself.
+        SourceInitialized += (_, _) => TitleBar.RoundCorners(this);
         if (owner is { IsVisible: true })
         {
             Owner = owner;
@@ -74,21 +84,20 @@ public partial class ConfirmDialog : Window
         };
     }
 
-    /// <summary>The button pressed, or the safe choice when the dialog was closed any other way.</summary>
-    public ConfirmAnswer Answer => _confirmation.Answer;
+    /// <summary>Whether the go-ahead button was pressed; false when the safe one was, or the dialog was closed any other way.</summary>
+    public bool GoesAhead => _confirmation.GoesAhead;
 
-    /// <summary>Shows the dialog modally and returns the answer.</summary>
-    public ConfirmAnswer Ask()
+    /// <summary>Shows the dialog modally and returns whether the user went ahead.</summary>
+    public bool Ask()
     {
         ShowDialog();
-        return Answer;
+        return GoesAhead;
     }
 
-    /// <summary>Asks a question over <paramref name="owner"/> and returns the answer.</summary>
-    public static ConfirmAnswer Ask(Window? owner, string message, string title, ConfirmButtons buttons, ConfirmRisk risk) =>
-        new ConfirmDialog(owner, message, title, buttons, risk).Ask();
+    /// <summary>Asks a question over <paramref name="owner"/> and returns whether the user went ahead.</summary>
+    public static bool Ask(Window? owner, Question question) => new ConfirmDialog(owner, question).Ask();
 
     /// <summary>Shows a note with a single OK over <paramref name="owner"/>.</summary>
     public static void Tell(Window? owner, string message, string title) =>
-        new ConfirmDialog(owner, message, title, ConfirmButtons.Ok).Ask();
+        new ConfirmDialog(owner, title, message, Confirmation.Note()).Ask();
 }
