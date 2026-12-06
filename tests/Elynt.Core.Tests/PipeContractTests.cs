@@ -897,6 +897,8 @@ public sealed class PipeContractTests : IAsyncLifetime
             NotApplicableReason = "Needs an AMD CPU.",
             AlreadySet = true,
             ProfileEligible = true,
+            TakesEffect = TakesEffect.NextGameStart,
+            AllGames = true,
             Choice = new ChoiceGroup("some.choice", "Some choice", "Picks one thing.", "Windows default",
                 [new ChoiceOption("some.tweak", "This one"), new ChoiceOption("other.tweak", "That one")]),
         };

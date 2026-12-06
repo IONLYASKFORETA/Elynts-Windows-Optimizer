@@ -159,6 +159,13 @@
                         <Border Style="{StaticResource ReversibilityPill}">
                             <TextBlock Text="{Binding ReversibilityText}" TextWrapping="Wrap" />
                         </Border>
+                        <!-- A graphics driver setting: "Next time the game starts", and "All games" for its all-games row. -->
+                        <Border Style="{StaticResource Pill}" Visibility="{Binding HasTakesEffect, Converter={StaticResource Visible}}">
+                            <TextBlock Text="{Binding TakesEffectText}" TextWrapping="Wrap" Foreground="{StaticResource Theme.Text}" />
+                        </Border>
+                        <Border Style="{StaticResource Pill}" Visibility="{Binding HasGamesText, Converter={StaticResource Visible}}">
+                            <TextBlock Text="{Binding GamesText}" TextWrapping="Wrap" Foreground="{StaticResource Theme.Text}" />
+                        </Border>
                         <Border Style="{StaticResource Pill}" Visibility="{Binding IsChoice, Converter={StaticResource Visible}}">
                             <TextBlock Text="Pick one" TextWrapping="Wrap" Foreground="{StaticResource Theme.TextDim}" />
                         </Border>
