@@ -32,6 +32,7 @@
     <Compile Include="..\..\src\Elynt.App\ViewModels\PageTarget.cs" Link="App\ViewModels\PageTarget.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\SidebarSearchViewModel.cs" Link="App\ViewModels\SidebarSearchViewModel.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\WorthALook.cs" Link="App\ViewModels\WorthALook.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\SectionCards.cs" Link="App\ViewModels\SectionCards.cs" />
   </ItemGroup>
 
   <ItemGroup>
