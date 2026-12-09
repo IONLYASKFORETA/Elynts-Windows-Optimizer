@@ -13,8 +13,9 @@ namespace Elynt.App.ViewModels;
 /// <summary>
 /// The Per-game profiles page, games first: the games found on this PC, each marked when it has a profile, and the
 /// profile editor for the selected game, which the detail pane shows. The editor holds instant changes (the power plan,
-/// Game Mode and the like), background apps to close, the game's priority, the timer resolution and GPU/CPU tuning;
-/// the service applies them when the game starts. Anti-cheat warnings for the game show while editing.
+/// Game Mode and the like), background apps to close or lower, the game's priority, Efficiency mode and cores (where the
+/// processor offers a choice), the timer resolution and GPU/CPU tuning; the service applies them when the game starts.
+/// Anti-cheat warnings for the game show while editing.
 /// </summary>
 /// <param name="client">The current connection to the service, or null while disconnected.</param>
 public sealed class ProfilesPageViewModel(Func<EnginePipeClient?> client) : ObservableObject
@@ -25,6 +26,10 @@ public sealed class ProfilesPageViewModel(Func<EnginePipeClient?> client) : Obse
     private string? _chosenExe;
     private PriorityChoice _priority = PriorityChoice.All[0];
     private bool _raiseTimerResolution;
+    private bool _lowerBackgroundPriority;
+    private bool _keepOutOfEfficiencyMode;
+    private bool _keepOnCores;
+    private CoreChoice _coreChoice;
     private string? _message;
     private string? _gamesMessage;
     private IReadOnlyList<GpuProfileTuning> _gpuTuning = [];
@@ -128,6 +133,49 @@ public sealed class ProfilesPageViewModel(Func<EnginePipeClient?> client) : Obse
         set => Set(ref _raiseTimerResolution, value);
     }
 
+    /// <summary>Apps running beside the game go to Below normal priority while it runs: gentler than closing them.</summary>
+    public bool LowerBackgroundPriority
+    {
+        get => _lowerBackgroundPriority;
+        set => Set(ref _lowerBackgroundPriority, value);
+    }
+
+    public bool KeepOutOfEfficiencyMode
+    {
+        get => _keepOutOfEfficiencyMode;
+        set => Set(ref _keepOutOfEfficiencyMode, value);
+    }
+
+    /// <summary>Whether this PC's processor offers a choice of cores (V-Cache or P-cores), so the editor shows its tick box.</summary>
+    public bool HasCoreOption => _coreChoice != CoreChoice.AllCores;
+
+    /// <summary>The core choice's tick box words; P-cores say they are possible placebo.</summary>
+    public string CoreOptionLabel => _coreChoice switch
+    {
+        CoreChoice.VCache => "Keep the game on the V-Cache cores",
+        CoreChoice.PCores => "Keep the game on the P-cores (possible placebo)",
+        _ => "",
+    };
+
+    /// <summary>When the core choice helps, shown as its tick box's tooltip.</summary>
+    public string CoreOptionNote => _coreChoice switch
+    {
+        CoreChoice.VCache =>
+            "Keeps the game on the half of the processor with the 3D V-Cache while it runs. Only for a game AMD's own " +
+            "steering misses: with its chipset driver, Game Bar and the Balanced plan, Windows usually does this already.",
+        CoreChoice.PCores =>
+            "Keeps the game on the P-cores while it runs. Windows already favours them for the game in front, so this may " +
+            "change nothing; Intel's free Application Optimization app is Intel's own fix for the games it lists.",
+        _ => "",
+    };
+
+    /// <summary>The game is kept on the offered cores while it runs.</summary>
+    public bool KeepOnCores
+    {
+        get => _keepOnCores;
+        set => Set(ref _keepOnCores, value);
+    }
+
     /// <summary>GPU settings while the game runs, taken from the Overclocking page.</summary>
     public string GpuTuningSummary => _gpuTuning.Count == 0
         ? "None: the GPU stays as it is."
@@ -178,6 +226,10 @@ public sealed class ProfilesPageViewModel(Func<EnginePipeClient?> client) : Obse
             Tweaks.Clear();
             foreach (var tweak in eligible.Where(t => t.Choice is null))
                 Tweaks.Add(new ProfileTweakChoice(tweak.Id, tweak.Name, tweak.WhatItDoes));
+            _coreChoice = await engine.ProfileCoreChoiceAsync();
+            OnPropertyChanged(nameof(HasCoreOption));
+            OnPropertyChanged(nameof(CoreOptionLabel));
+            OnPropertyChanged(nameof(CoreOptionNote));
 
             _saved = await engine.ListProfilesAsync();
             var games = await engine.ListGamesAsync();
@@ -366,6 +418,9 @@ public sealed class ProfilesPageViewModel(Func<EnginePipeClient?> client) : Obse
         RaiseTimerResolution = RaiseTimerResolution,
         GpuTuning = _gpuTuning,
         CpuTuning = _cpuTuning,
+        LowerBackgroundPriority = LowerBackgroundPriority,
+        KeepOutOfEfficiencyMode = KeepOutOfEfficiencyMode,
+        Cores = KeepOnCores ? _coreChoice : CoreChoice.AllCores,
     };
 
     public async Task DeleteAsync()
@@ -406,6 +461,9 @@ public sealed class ProfilesPageViewModel(Func<EnginePipeClient?> client) : Obse
             AppsToClose.Add(new AppToClose(app));
         Priority = PriorityChoice.All.First(p => p.Value == profile?.Priority);
         RaiseTimerResolution = profile?.RaiseTimerResolution == true;
+        LowerBackgroundPriority = profile?.LowerBackgroundPriority == true;
+        KeepOutOfEfficiencyMode = profile?.KeepOutOfEfficiencyMode == true;
+        KeepOnCores = profile is { Cores: not CoreChoice.AllCores } && profile.Cores == _coreChoice;
         _gpuTuning = profile?.GpuTuning ?? [];
         _cpuTuning = profile?.CpuTuning;
         OnPropertyChanged(nameof(GpuTuningSummary));
