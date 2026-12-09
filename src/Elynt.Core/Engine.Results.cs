@@ -26,6 +26,13 @@ public partial interface IEngine : IRecordingEngine
 
     /// <summary>Deletes every play session of a game, with its frame detail.</summary>
     MeasuringResult ClearSessions(string gameId);
+
+    /// <summary>
+    /// Streams the live readout of a game being played, for a second screen: its newest readout at once, then each one
+    /// as it comes, until the game closes or <paramref name="cancellation"/> stops it. Answers at once, and unsucceeded,
+    /// when the game isn't being played. Nothing is drawn over the game.
+    /// </summary>
+    Task<MeasuringResult> WatchLiveAsync(string gameId, IProgress<LiveReadout>? readouts = null, CancellationToken cancellation = default);
 }
 
 /// <summary>Play sessions: recording them as games run, and the Results page's commands.</summary>
@@ -38,6 +45,9 @@ public sealed partial class Engine
     private const int ChartPoints = 300;
 
     private readonly ISessionStore _sessions = sessions ?? new InMemorySessionStore();
+
+    /// <summary>The game being measured right now, shared with the session recorder.</summary>
+    private readonly LiveFeed _live = live ?? new LiveFeed();
 
     /// <summary>
     /// Mixed into each before-and-after's bootstrap with its sessions' start times: fixed, unless a test swaps the
@@ -82,6 +92,7 @@ public sealed partial class Engine
     public ResultsList ListResults()
     {
         var book = _sessions.Load(user);
+        var playing = _live.Playing(user);
         var games = book.Sessions
             .GroupBy(s => s.GameId, StringComparer.OrdinalIgnoreCase)
             .Select(sessions => (Latest: sessions.MaxBy(s => s.StartedAt)!, Count: sessions.Count()))
@@ -93,10 +104,14 @@ public sealed partial class Engine
                 {
                     Newest = compared.Newest,
                     StartedAgain = compared.StartedAgain,
+                    Playing = playing is not null && SameGame(game.Latest.GameId, playing.GameId),
                 };
             })
             .ToList();
-        return new ResultsList(book.Settings.EveryGame, games);
+        // The game being played comes first, with a row of its own while its first play session is still running.
+        if (playing is not null && !games.Any(g => g.Playing))
+            games.Add(new GameResult(playing.GameId, playing.Name, 0, Latest: null) { Playing = true });
+        return new ResultsList(book.Settings.EveryGame, [.. games.OrderByDescending(g => g.Playing)]);
     }
 
     public GameReport GetGameReport(string gameId)
@@ -196,9 +211,13 @@ public sealed partial class Engine
             : $"{name} isn't measured any more. Its play sessions so far stay until you clear them.");
     }
 
-    /// <summary>The game's name as its newest session has it, else the name of its .exe or folder.</summary>
-    private static string NameOf(SessionBook book, string gameId) =>
+    /// <summary>
+    /// The game's name as its newest session has it, or as the session recorder has it while its first session runs,
+    /// else the name of its .exe or folder.
+    /// </summary>
+    private string NameOf(SessionBook book, string gameId) =>
         book.Sessions.Where(s => SameGame(s.GameId, gameId)).MaxBy(s => s.StartedAt)?.Game
+        ?? (_live.Playing(user) is { } playing && SameGame(playing.GameId, gameId) ? playing.Name : null)
         ?? Path.GetFileNameWithoutExtension(WinPath.FileName(gameId));
 
     public MeasuringResult ClearSessions(string gameId)
@@ -214,6 +233,16 @@ public sealed partial class Engine
         return new(true, cleared.Count == 1
             ? $"Cleared {game}'s play session. Its next play starts a new one."
             : $"Cleared {game}'s {cleared.Count} play sessions. Its next play starts afresh.");
+    }
+
+    public async Task<MeasuringResult> WatchLiveAsync(string gameId, IProgress<LiveReadout>? readouts = null, CancellationToken cancellation = default)
+    {
+        using var watch = _live.Watch(user, gameId);
+        if (watch is null)
+            return new(false, $"{NameOf(_sessions.Load(user), gameId)} isn't running now, so there is nothing live to show.");
+        await foreach (var readout in watch.Readouts.ReadAllAsync(cancellation))
+            readouts?.Report(readout);
+        return new(true, $"{watch.Game} has closed, so its live readout has ended.");
     }
 
     private static SessionView View(PlaySession session) =>

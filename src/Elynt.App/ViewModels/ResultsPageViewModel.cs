@@ -276,19 +276,20 @@ public sealed class ResultsPageViewModel(Func<EnginePipeClient?> client, TimePro
             { StartedAgain: { } update } => Restarted(update, today, zone),
             _ => game.Latest switch
             {
+                null => "Its first play session: the numbers show here once you close the game.",
                 { Failure: { } failure } => $"Couldn't measure the last session: {failure}",
                 { Totals: { } totals } => $"{Fps(totals.AverageFps)} average · {Fps(totals.P1Fps)} 1% lows · {Length(TimeSpan.FromMinutes(totals.Minutes))} measured",
                 _ => "The last session was too short to measure: the first 2 minutes are left out.",
             },
         };
 
-        /// <summary>When its last session started.</summary>
-        public string When => ResultsPageViewModel.When(game.Latest.StartedAt, today, zone);
+        /// <summary>When its last session started, or nothing while its first is still being played.</summary>
+        public string When => game.Latest is { } latest ? ResultsPageViewModel.When(latest.StartedAt, today, zone) : "";
 
-        public bool LastFailed => game.Latest.Failure is not null;
+        public bool LastFailed => game.Latest?.Failure is not null;
 
         /// <summary>The last session was GPU-bound. Shown only on a row without a verdict, whose pill says enough.</summary>
-        public bool GpuBound => !HasPill && game.Latest.Totals?.GpuBound == true;
+        public bool GpuBound => !HasPill && game.Latest?.Totals?.GpuBound == true;
     }
 }
 

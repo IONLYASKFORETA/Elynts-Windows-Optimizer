@@ -11,6 +11,9 @@ public sealed record SetMeasuringRequest(string? GameId, bool On) : EngineReques
 
 public sealed record ClearSessionsRequest(string GameId) : EngineRequest;
 
+/// <summary>A stream: a <see cref="LiveReadoutEvent"/> per readout while the game runs, then how it ended.</summary>
+public sealed record WatchLiveRequest(string GameId) : EngineRequest;
+
 /// <summary>The Results page's side of the UI's client.</summary>
 public sealed partial class EnginePipeClient
 {
@@ -26,4 +29,14 @@ public sealed partial class EnginePipeClient
 
     public async Task<MeasuringResult> ClearSessionsAsync(string gameId, CancellationToken cancellation = default) =>
         (await SendAsync(new ClearSessionsRequest(gameId), cancellation)).Measuring ?? throw Missing("measuring result");
+
+    /// <summary>
+    /// Follows a running game's live readout: <paramref name="readouts"/> gets its newest readout at once, then each one
+    /// as it comes, until the game closes. Cancelling <paramref name="cancellation"/> stops it, in the service too. A
+    /// stream, so it goes over a connection of its own and other commands keep answering meanwhile.
+    /// </summary>
+    public async Task<MeasuringResult> WatchLiveAsync(string gameId, IProgress<LiveReadout>? readouts = null, CancellationToken cancellation = default) =>
+        (await SendAsync(new WatchLiveRequest(gameId), cancellation,
+            e => { if (e is LiveReadoutEvent live) readouts?.Report(live.Readout); })).Measuring
+        ?? throw Missing("live readout's end");
 }

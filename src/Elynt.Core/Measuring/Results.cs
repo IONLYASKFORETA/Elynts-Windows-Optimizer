@@ -10,13 +10,17 @@ public sealed record ResultsList(bool MeasureEveryGame, IReadOnlyList<GameResult
 /// One game on the Results page: its name, how many play sessions it has, the newest of them, and its newest
 /// before-and-after.
 /// </summary>
-public sealed record GameResult(string GameId, string Name, int Sessions, SessionView Latest)
+/// <param name="Latest">Its newest play session, or null while its first one is still being played.</param>
+public sealed record GameResult(string GameId, string Name, int Sessions, SessionView? Latest)
 {
     /// <summary>The newest before-and-after since the last update, or null when there is none.</summary>
     public Comparison? Newest { get; init; }
 
     /// <summary>The update that started the game's comparison again, or null when none has.</summary>
     public StartedAgain? StartedAgain { get; init; }
+
+    /// <summary>The game is running and being measured now: its row says "Playing now", and its report shows it live.</summary>
+    public bool Playing { get; init; }
 }
 
 /// <summary>A play session as the window shows it: when, and its numbers or why it couldn't be measured.</summary>

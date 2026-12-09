@@ -99,6 +99,7 @@ namespace Elynt.Core.Ipc;
 [JsonDerivedType(typeof(GetGameReportRequest), "getGameReport")]
 [JsonDerivedType(typeof(SetMeasuringRequest), "setMeasuring")]
 [JsonDerivedType(typeof(ClearSessionsRequest), "clearSessions")]
+[JsonDerivedType(typeof(WatchLiveRequest), "watchLive")]
 [JsonDerivedType(typeof(ListChecksRequest), "listChecks")]
 [JsonDerivedType(typeof(DismissCheckRequest), "dismissCheck")]
 [JsonDerivedType(typeof(ShowCheckAgainRequest), "showCheckAgain")]
@@ -230,6 +231,7 @@ public sealed record SetCpuAutoApplyRequest(bool On) : EngineRequest;
 [JsonDerivedType(typeof(RepairProgressEvent), "repairProgress")]
 [JsonDerivedType(typeof(CleanupProgressEvent), "cleanupProgress")]
 [JsonDerivedType(typeof(DriverInstallProgressEvent), "driverInstallProgress")]
+[JsonDerivedType(typeof(LiveReadoutEvent), "liveReadout")]
 public abstract record EngineEvent;
 
 public sealed record InstallProgressEvent(InstallProgress Progress) : EngineEvent;
@@ -238,6 +240,9 @@ public sealed record RepairProgressEvent(RepairProgress Progress) : EngineEvent;
 
 public sealed record CleanupProgressEvent(CleanupProgress Progress) : EngineEvent;
 public sealed record DriverInstallProgressEvent(DriverInstallProgress Progress) : EngineEvent;
+
+/// <summary>A running game's newest live readout, streamed while the window watches it (<see cref="WatchLiveRequest"/>).</summary>
+public sealed record LiveReadoutEvent(LiveReadout Readout) : EngineEvent;
 
 /// <summary>
 /// One line from the service. <see cref="Error"/> is set only when the service itself failed. A line carrying
@@ -405,6 +410,8 @@ public static class EngineProtocol
         GetGameReportRequest report => new(GameReport: engine.GetGameReport(report.GameId)),
         SetMeasuringRequest set => new(Measuring: engine.SetMeasuring(set.GameId, set.On)),
         ClearSessionsRequest clear => new(Measuring: engine.ClearSessions(clear.GameId)),
+        WatchLiveRequest watch => new(Measuring: await engine.WatchLiveAsync(
+            watch.GameId, Relay<LiveReadout>(r => new LiveReadoutEvent(r), sendEvent), cancellation)),
         ListChecksRequest list => new(Checks: engine.ListChecks(list.Desktop)),
         DismissCheckRequest dismiss => new(CheckResult: engine.DismissCheck(dismiss.Key)),
         ShowCheckAgainRequest show => new(CheckResult: engine.ShowCheckAgain(show.Key)),
@@ -421,6 +428,13 @@ public static class EngineProtocol
         request is RunRepairRequest or InstallDriverRequest or ScanCleanupRequest or CleanRequest
             or InstallPawnIoRequest or UninstallPawnIoRequest or CleanDriversRequest or RestoreDriversRequest
             or RunCpuStressTestRequest;
+
+    /// <summary>
+    /// Whether the command is a stream: it sends events for as long as something lasts (a game's live readout, until the
+    /// game closes) and changes nothing. It runs outside both lanes, so it never waits for a command or holds one up,
+    /// the window sends it over a connection of its own, and the service stops it once the window stops listening.
+    /// </summary>
+    public static bool IsStream(EngineRequest request) => request is WatchLiveRequest;
 
     /// <summary>Whether nothing else may run alongside the command, not even a long-running one (an app install, update or uninstall queue).</summary>
     public static bool IsExclusive(EngineRequest request) =>

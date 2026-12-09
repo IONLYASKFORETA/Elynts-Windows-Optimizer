@@ -38,14 +38,16 @@ public sealed class SessionRecorder : IDisposable
     private readonly TimeProvider _clock;
     private readonly ILogger _log;
     private readonly CommandLane _lane;
+    private readonly LiveFeed? _live;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, (IRecordingEngine Engine, DateTimeOffset Made)> _engines = [];
     private Recording? _active;
 
     /// <param name="lane">The lane pipe commands take turns in, so saving a session never interleaves with clearing one.</param>
+    /// <param name="live">Where the game being measured shows live, for Results' "Playing now" and the live readout.</param>
     public SessionRecorder(
         IProcessEvents events, IFrameCapture capture, Func<string, IRecordingEngine> engineFor, TimeProvider? clock = null,
-        ILogger? logger = null, CommandLane? lane = null)
+        ILogger? logger = null, CommandLane? lane = null, LiveFeed? live = null)
     {
         _events = events;
         _capture = capture;
@@ -53,6 +55,7 @@ public sealed class SessionRecorder : IDisposable
         _clock = clock ?? TimeProvider.System;
         _log = logger ?? NullLogger.Instance;
         _lane = lane ?? new CommandLane();
+        _live = live;
         _events.Started += OnStarted;
         _events.Exited += OnExited;
     }
@@ -71,14 +74,19 @@ public sealed class SessionRecorder : IDisposable
 
                 var recording = new Recording(process, engine, game, _clock.GetUtcNow());
                 _active = recording;
+                // Before the capture starts, so its first frames already reach the live readout.
+                recording.Live = _live?.Begin(process.User, game);
                 try
                 {
-                    recording.Capture = _capture.Start(process.ProcessId, game.TrackPcLatency, recording.Cutter.Add);
+                    recording.Capture = _capture.Start(process.ProcessId, game.TrackPcLatency, recording.Add);
                 }
                 catch (Exception ex)
                 {
                     _log.LogWarning(ex, "Couldn't start measuring {Game}", process.ExePath);
                     recording.CantStart = $"The frame capture couldn't start: {ex.Message}";
+                    // With no frames there is nothing live to show, so the game isn't "Playing now".
+                    recording.Live?.Dispose();
+                    recording.Live = null;
                 }
             }
             catch (Exception ex)
@@ -105,6 +113,11 @@ public sealed class SessionRecorder : IDisposable
         catch (Exception ex)
         {
             _log.LogError(ex, "Saving the play session of {Game} failed", recording.Process.ExePath);
+        }
+        finally
+        {
+            // Once the session is kept, so a window that reloads Results when the readout ends finds it there.
+            recording.Live?.Dispose();
         }
     }
 
@@ -163,6 +176,7 @@ public sealed class SessionRecorder : IDisposable
         {
             // The service is stopping mid-game: the session ends unrecorded.
             _active?.Capture?.Dispose();
+            _active?.Live?.Dispose();
             _active = null;
         }
     }
@@ -176,5 +190,13 @@ public sealed class SessionRecorder : IDisposable
         public SessionCutter Cutter { get; } = new();
         public IFrameRecording? Capture { get; set; }
         public string? CantStart { get; set; }
+        public LiveGame? Live { get; set; }
+
+        /// <summary>One frame from the capture, for the session and the live readout.</summary>
+        public void Add(FrameRow frame)
+        {
+            Cutter.Add(frame);
+            Live?.Add(frame);
+        }
     }
 }

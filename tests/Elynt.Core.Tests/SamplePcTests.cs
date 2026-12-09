@@ -142,9 +142,9 @@ public sealed class SamplePcTests : IDisposable
         var results = engine.ListResults();
         Assert.True(results.MeasureEveryGame);
         Assert.True(results.Games.Count >= 2);
-        var failed = Assert.Single(results.Games, g => g.Latest.Failure is not null);
-        Assert.Equal(SamplePc.StoppedCapture, failed.Latest.Failure);
-        var bound = Assert.Single(results.Games, g => g.Latest.Totals?.GpuBound == true);
+        var failed = Assert.Single(results.Games, g => g.Latest?.Failure is not null);
+        Assert.Equal(SamplePc.StoppedCapture, failed.Latest!.Failure);
+        var bound = Assert.Single(results.Games, g => g.Latest?.Totals?.GpuBound == true);
 
         // Each game's report has a session list of two or more and a last measured session with its chart.
         foreach (var game in new[] { failed, bound })

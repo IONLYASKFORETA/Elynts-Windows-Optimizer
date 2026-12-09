@@ -10,6 +10,7 @@ namespace Elynt.Core.Tests.Measuring;
 public sealed class FakeFrameCapture : IFrameCapture
 {
     private readonly Queue<Script> _scripts = new();
+    private Action<FrameRow>? _playing;
 
     /// <summary>Every start asked for: the process and whether PC latency was to be read.</summary>
     public List<(int ProcessId, bool TrackPcLatency)> Starts { get; } = [];
@@ -20,9 +21,18 @@ public sealed class FakeFrameCapture : IFrameCapture
     /// <summary>The next capture can't start, for this reason.</summary>
     public void FailNext(string reason) => _scripts.Enqueue(new([], null, reason));
 
+    /// <summary>The game started last plays these frames too, now: a game still running, frame by frame.</summary>
+    public void Play(IEnumerable<FrameRow> frames)
+    {
+        var playing = _playing ?? throw new InvalidOperationException("No capture has started.");
+        foreach (var row in frames)
+            playing(row);
+    }
+
     public IFrameRecording Start(int processId, bool trackPcLatency, Action<FrameRow> frame)
     {
         Starts.Add((processId, trackPcLatency));
+        _playing = frame;
         var script = _scripts.Count > 0 ? _scripts.Dequeue() : new Script([], null, null);
         if (script.CantStart is { } reason)
             throw new InvalidOperationException(reason);
