@@ -19,6 +19,7 @@ public class EngineTests
     private readonly FakeOptionalFeatures _features = new();
     private readonly FakeNvidiaDrs _drs = new();
     private readonly FakeIntel3dFeatures _intel = new();
+    private readonly FakeAdlx3dSettings _amd = new();
     private FakeSystemInfo _system = new();
 
     private Engine NewEngine() => NewEngineWith(_store);
@@ -43,12 +44,14 @@ public class EngineTests
         Seed(tweak, start);
         var nvidia = _drs.Describe();
         var intel = _intel.Describe();
+        var amd = _amd.Describe();
 
         CatalogueRoundTrip.Run(NewEngine(), Adapters(), tweak);
 
         // Each driver's whole settings, profiles the app made and games' own settings included.
         Assert.Equal(nvidia, _drs.Describe());
         Assert.Equal(intel, _intel.Describe());
+        Assert.Equal(amd, _amd.Describe());
     }
 
     [Fact]
@@ -257,7 +260,7 @@ public class EngineTests
         ScanExclusions = _exclusions,
         // Tamper Protection off, so the Defender-off tweak's round trip can run; on a real PC the user clears it by hand.
         DefenderState = new FakeDefenderState { TamperProtectionOn = false },
-        DriverSettings = [new NvidiaDriverSettings(_drs), new IntelDriverSettings(_intel)],
+        DriverSettings = [new NvidiaDriverSettings(_drs), new IntelDriverSettings(_intel), new AmdDriverSettings(_amd)],
     };
 
     private Engine NewEngineWith(IJournalStore store) => new(Catalogue.Default, Adapters(), new ChangeJournal(store), "S-1-5-21-test");
@@ -294,6 +297,44 @@ public class EngineTests
         }
     }
 
+    /// <summary>
+    /// An AMD setting starts in each form undo puts back: on in AMD Software with another value of its own (or, with
+    /// none, a setting that clashes with it on), with the driver's defaults, with every setting in its clash group on,
+    /// and off with another value of its own.
+    /// </summary>
+    private void SeedAmd(DriverSettingTarget amd, StartingState start)
+    {
+        var clashes = new AmdDriverSettings(_amd).Clashes(amd.Setting);
+        switch (start)
+        {
+            case StartingState.OtherValue when amd.Setting == AmdAdlxSettings.AntiLag:
+                _amd.SetInAmdSoftware(amd.Setting, enabled: true, AmdAdlxSettings.AntiLagNextLevel);
+                break;
+            case StartingState.OtherValue when amd.Setting == AmdAdlxSettings.FrameRateTargetControl:
+                _amd.SetInAmdSoftware(amd.Setting, enabled: true, 90);
+                break;
+            case StartingState.OtherValue when amd.Setting == AmdAdlxSettings.WaitForVerticalRefresh:
+                _amd.SetInAmdSoftware(amd.Setting, enabled: true, AmdAdlxSettings.VsyncOnUnlessAppSpecifies);
+                break;
+            case StartingState.OtherValue:
+                _amd.SetInAmdSoftware(clashes[0], enabled: true, ClashingOn(clashes[0]));
+                break;
+            case StartingState.KeysAbsent:
+                foreach (var other in clashes)
+                    _amd.SetInAmdSoftware(other, enabled: true, ClashingOn(other));
+                break;
+            case StartingState.DifferentType when amd.Setting == AmdAdlxSettings.AntiLag:
+                _amd.SetInAmdSoftware(amd.Setting, enabled: false, AmdAdlxSettings.AntiLagNextLevel);
+                break;
+            case StartingState.DifferentType when amd.Setting == AmdAdlxSettings.FrameRateTargetControl:
+                _amd.SetInAmdSoftware(amd.Setting, enabled: false, 90);
+                break;
+        }
+
+        // A setting that clashes, turned on as AMD Software turns it on: VSync by its mode.
+        int ClashingOn(uint other) => other == AmdAdlxSettings.WaitForVerticalRefresh ? AmdAdlxSettings.VsyncAlwaysOn : _amd.Get(other)!.Value;
+    }
+
     private void Seed(TweakDefinition tweak, StartingState start)
     {
         // Apps a tweak removes start out installed, so there is something to remove and reinstall.
@@ -326,6 +367,8 @@ public class EngineTests
             // (for a game, on a profile the user made, or with no profile at all), and NVIDIA's own value.
             if (target is DriverSettingTarget { Vendor: GpuVendor.Intel } intel)
                 SeedIntel(intel, start);
+            if (target is DriverSettingTarget { Vendor: GpuVendor.Amd } amd)
+                SeedAmd(amd, start);
             if (target is DriverSettingTarget { Vendor: GpuVendor.Nvidia } driver)
             {
                 var another = driver.Setting == NvidiaDrsSettings.FrameRateLimiter ? NvidiaDrsSettings.PrerenderLimit : NvidiaDrsSettings.FrameRateLimiter;

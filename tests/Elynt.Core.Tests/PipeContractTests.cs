@@ -496,6 +496,7 @@ public sealed class PipeContractTests : IAsyncLifetime
 
         Assert.True((await _client.SetAutoReapplyAsync(true, token)).AutoReapply);
         Assert.True((await _client.GetDriftSettingsAsync(token)).AutoReapply);
+        Assert.Equal(StubEngine.DriverChanges, await _client.DriverSettingsChangesAsync(token));
     }
 
     [Fact(Timeout = 10_000)]
@@ -1753,6 +1754,11 @@ public sealed class PipeContractTests : IAsyncLifetime
         private Drift.DriftSettings _driftSettings = new(false);
 
         public Drift.DriftReport CheckDrift() => DriftFound;
+
+        /// <summary>A count the service could have reached, more than a whole number holds.</summary>
+        public const long DriverChanges = 5_000_000_000;
+
+        public long DriverSettingsChanges() => DriverChanges;
 
         public Drift.ReapplyResult ReapplyDrift(IReadOnlyList<string>? tweakIds, bool confirmDestructive = false)
         {

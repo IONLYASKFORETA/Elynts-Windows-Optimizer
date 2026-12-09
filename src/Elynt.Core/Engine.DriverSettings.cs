@@ -1,4 +1,5 @@
 using Elynt.Core.Drivers;
+using Elynt.Core.Journal;
 using Elynt.Core.Tweaks;
 using Microsoft.Extensions.Logging;
 
@@ -41,6 +42,103 @@ public sealed partial class Engine
     private bool ChangesLive(TweakDefinition tweak) =>
         tweak.DriverVendor is not null && tweak.Steps.Count > 0 &&
         tweak.Steps.All(step => step is DriverSettingStep driver && driver.ChangesLive(system));
+
+    /// <summary>
+    /// Makes a change through the Undo history. A driver setting whose clash group holds another of the app's changes,
+    /// still in place, would have the driver switch that one off (AMD's Anti-Lag when Chill goes on). That change is
+    /// undone first, so the drift check never takes it for a change made outside the app and neither undo refuses
+    /// later, and it is put back if this change fails.
+    /// </summary>
+    private ChangeOutcome MakeOverClashes(TweakDefinition tweak, ChangeWording wording, bool temporary, JournalEntry? replacing)
+    {
+        var undone = new List<TweakDefinition>();
+        foreach (var other in ClashingChanges(tweak))
+        {
+            var result = UndoTweak(other.Id, ChangeWording.Tweak);
+            if (!result.Succeeded)
+            {
+                PutBack(undone);
+                return new(false, $"{wording.CouldNot}, because the app's change for {other.Name} couldn't be undone first. {result.Message}");
+            }
+            undone.Add(other);
+        }
+
+        var made = History.Make(tweak, wording, temporary, replacing);
+        if (undone.Count == 0)
+            return made;
+        if (!made.Succeeded)
+        {
+            PutBack(undone);
+            return made;
+        }
+        var names = string.Join(" and ", undone.Select(other => $"\"{other.Name}\""));
+        return made with
+        {
+            Message = $"{made.Message} The graphics driver switches off {names} with this, so the app undid its change for {(undone.Count == 1 ? "it" : "them")} first.",
+        };
+    }
+
+    /// <summary>The app's changes undone for a clash go back on when the change they made way for fails.</summary>
+    private void PutBack(IReadOnlyList<TweakDefinition> undone)
+    {
+        foreach (var other in undone)
+            ApplyTweak(other, ApplyOptions.Default with { ConfirmWarning = true });
+    }
+
+    /// <summary>
+    /// The app's own changes, still in place, that this driver setting change would have the driver switch off: a
+    /// setting in its clash group that the app turned on. Never throws: a driver that can't be read here fails the
+    /// change itself, with its own reason.
+    /// </summary>
+    private List<TweakDefinition> ClashingChanges(TweakDefinition tweak)
+    {
+        var found = new List<TweakDefinition>();
+        try
+        {
+            foreach (var step in tweak.Steps.OfType<DriverSettingStep>())
+            {
+                if (DriverSettingStep.WhyNoSettings(system, step.Vendor) is not null)
+                    continue;
+                var settings = DriverSettingStep.Settings(system, step.Vendor);
+                var clashes = settings.Clashes(step.Setting);
+                if (clashes.Count == 0)
+                    continue;
+                foreach (var id in History.WithChanges())
+                {
+                    if (id == tweak.Id || History.Newest(id) is not { Status: EntryStatus.Applied } entry ||
+                        History.Resolve(id, entry) is not { } other || found.Contains(other))
+                        continue;
+                    var switchedOff = other.Steps.OfType<DriverSettingStep>().Any(theirs =>
+                        theirs.Vendor == step.Vendor && theirs.Game == step.Game && clashes.Contains(theirs.Setting) &&
+                        settings.Read(theirs.Setting, theirs.Game) is var now &&
+                        settings.AfterClash(theirs.Setting, now, step.Setting, step.Value) != now);
+                    if (switchedOff && Detect(other) == TweakState.On)
+                        found.Add(other);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Couldn't read the driver settings that clash with {Tweak}", tweak.Id);
+        }
+        return found;
+    }
+
+    public long DriverSettingsChanges() => system.DriverSettings.Sum(ChangesReported);
+
+    /// <summary>The changes one driver has reported, or none when it can't say. Never throws.</summary>
+    private long ChangesReported(IDriverSettings settings)
+    {
+        try
+        {
+            return settings.ChangesReported;
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Couldn't read how many changes {Vendor}'s driver reported", settings.Vendor);
+            return 0;
+        }
+    }
 
     /// <summary>One game's instance of a per-game tweak, whose value stays on that game until it is undone.</summary>
     private static bool IsOneGames(TweakDefinition tweak) => tweak.Id.Contains(PerGameTweak.Separator);

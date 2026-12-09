@@ -76,6 +76,9 @@ public static class SystemSnapshot
                 case DriverSettingTarget driver:
                     var settings = system.DriverSettings.Single(s => s.Vendor == driver.Vendor);
                     lines.Add($"{driver.Vendor} driver setting {driver.Setting:X8} for {driver.Game ?? "all games"}: {settings.Read(driver.Setting, driver.Game)}");
+                    // A clash group snapshots whole: undo puts back every setting the driver switched off with it.
+                    foreach (var other in settings.Clashes(driver.Setting))
+                        lines.Add($"{driver.Vendor} driver setting {other:X8}, which clashes with it, for {driver.Game ?? "all games"}: {settings.Read(other, driver.Game)}");
                     break;
             }
         }
