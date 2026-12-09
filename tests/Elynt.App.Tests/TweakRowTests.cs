@@ -62,6 +62,7 @@ public class TweakRowTests
     [InlineData(TweakPurpose.Picture, "Picture setting")]
     [InlineData(TweakPurpose.Fix, "Fix")]
     [InlineData(TweakPurpose.Battery, "Battery setting")]
+    [InlineData(TweakPurpose.PowerAndHeat, "Power and heat setting")]
     public void A_tweak_for_the_picture_or_a_fix_rather_than_speed_says_so_among_its_labels(TweakPurpose purpose, string label)
     {
         var row = Row(Tweak(TweakState.Off) with { Purpose = purpose });
