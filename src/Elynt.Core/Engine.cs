@@ -696,6 +696,7 @@ public sealed partial class Engine(
         var state = SafeDetect(tweak);
         var change = History.Newest(tweak.Id);
         var block = Blocking(tweak);
+        var live = ChangesLive(tweak);
         return new(
         tweak.Id,
         tweak.Section,
@@ -720,8 +721,8 @@ public sealed partial class Engine(
         ConfirmButton = tweak.ConfirmButton,
         Risks = tweak.Risks,
         Purpose = tweak.Purpose,
-        TakesEffect = tweak.TakesEffect,
-        AllGames = tweak.DriverVendor is not null && !tweak.PerGame && !tweak.Id.Contains(PerGameTweak.Separator),
+        TakesEffect = live ? TakesEffect.Usual : tweak.TakesEffect,
+        AllGames = tweak.DriverVendor is not null && !tweak.PerGame && !IsOneGames(tweak),
         AntiCheat = tweak.AntiCheat,
         AffectedGames = affected,
         AntiCheatWarning = Games.AntiCheatWarning.For(affected),
@@ -734,7 +735,7 @@ public sealed partial class Engine(
             .Where(note => (system.System.Hardware & note.When) == note.When)
             .Select(note => note.Text)
             .ToList(),
-        ProfileEligible = tweak.ProfileEligible,
+        ProfileEligible = tweak.ProfileEligible || (live && !IsOneGames(tweak)),
         PerGame = tweak.PerGame,
         Choice = catalogue.ChoiceOf(tweak.Id),
     };

@@ -18,6 +18,7 @@ public class EngineTests
     private readonly FakeRemovableApps _apps = new();
     private readonly FakeOptionalFeatures _features = new();
     private readonly FakeNvidiaDrs _drs = new();
+    private readonly FakeIntel3dFeatures _intel = new();
     private FakeSystemInfo _system = new();
 
     private Engine NewEngine() => NewEngineWith(_store);
@@ -40,12 +41,14 @@ public class EngineTests
         var tweak = Catalogue.Default.Get(tweakId);
         _system = FakeSystemInfo.Fitting(tweak.Applicability);
         Seed(tweak, start);
-        var driver = _drs.Describe();
+        var nvidia = _drs.Describe();
+        var intel = _intel.Describe();
 
         CatalogueRoundTrip.Run(NewEngine(), Adapters(), tweak);
 
-        // The whole driver settings database, profiles the app made included.
-        Assert.Equal(driver, _drs.Describe());
+        // Each driver's whole settings, profiles the app made and games' own settings included.
+        Assert.Equal(nvidia, _drs.Describe());
+        Assert.Equal(intel, _intel.Describe());
     }
 
     [Fact]
@@ -254,7 +257,7 @@ public class EngineTests
         ScanExclusions = _exclusions,
         // Tamper Protection off, so the Defender-off tweak's round trip can run; on a real PC the user clears it by hand.
         DefenderState = new FakeDefenderState { TamperProtectionOn = false },
-        DriverSettings = [new NvidiaDriverSettings(_drs)],
+        DriverSettings = [new NvidiaDriverSettings(_drs), new IntelDriverSettings(_intel)],
     };
 
     private Engine NewEngineWith(IJournalStore store) => new(Catalogue.Default, Adapters(), new ChangeJournal(store), "S-1-5-21-test");
@@ -269,6 +272,25 @@ public class EngineTests
         KeysAbsent,
         /// <summary>The values exist with a different type than the tweak writes.</summary>
         DifferentType,
+    }
+
+    /// <summary>
+    /// An Intel setting starts in each form undo puts back: another value set in Intel Graphics Software, a game on
+    /// the settings for all games, a game on its own settings with another of its values set, and a game back on the
+    /// settings for all games with an old value of its own left over.
+    /// </summary>
+    private void SeedIntel(DriverSettingTarget intel, StartingState start)
+    {
+        var another = intel.Setting == IntelIgclSettings.FrameLimit ? IntelIgclSettings.LowLatency : IntelIgclSettings.FrameLimit;
+        if (start == StartingState.OtherValue)
+            _intel.SetInIntelApp(intel.Setting, intel.Value + 1, intel.Game);
+        if (start == StartingState.ValuesAbsent && intel.Game is not null)
+            _intel.SetInIntelApp(another, 3, intel.Game);
+        if (start == StartingState.DifferentType && intel.Game is not null)
+        {
+            _intel.SetInIntelApp(intel.Setting, intel.Value + 2, intel.Game);
+            _intel.UseGlobalInIntelApp(intel.Game);
+        }
     }
 
     private void Seed(TweakDefinition tweak, StartingState start)
@@ -301,7 +323,9 @@ public class EngineTests
             }
             // A driver setting starts in each form undo puts back: a value set in the NVIDIA app, no value of its own
             // (for a game, on a profile the user made, or with no profile at all), and NVIDIA's own value.
-            if (target is DriverSettingTarget driver)
+            if (target is DriverSettingTarget { Vendor: GpuVendor.Intel } intel)
+                SeedIntel(intel, start);
+            if (target is DriverSettingTarget { Vendor: GpuVendor.Nvidia } driver)
             {
                 var another = driver.Setting == NvidiaDrsSettings.FrameRateLimiter ? NvidiaDrsSettings.PrerenderLimit : NvidiaDrsSettings.FrameRateLimiter;
                 if (start == StartingState.OtherValue)

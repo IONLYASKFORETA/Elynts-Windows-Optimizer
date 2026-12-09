@@ -253,16 +253,18 @@ public sealed partial class Engine
         return WhyNotTuningInProfile(profile);
     }
 
-    private static string? WhyNotInProfile(TweakDefinition tweak)
+    private string? WhyNotInProfile(TweakDefinition tweak)
     {
+        // A driver setting is instant when its driver says a change reaches a running game: asked now, not when saved.
+        var live = ChangesLive(tweak) && !IsOneGames(tweak);
         if (tweak.Section == Sections.Security)
             return $"'{tweak.Name}' is in Security. Defender and other Security changes are never part of a profile, so security never switches on its own.";
         if (tweak.Risks.HasFlag(RiskFlags.NeedsReboot))
             return $"'{tweak.Name}' needs a reboot, so it can't be switched on and off with a game.";
-        if (tweak.TakesEffect == TakesEffect.NextGameStart)
+        if (tweak.TakesEffect == TakesEffect.NextGameStart && !live)
             return $"'{tweak.Name}' takes effect the next time a game starts, and a profile only comes on once its game is " +
                    "running, so it can't be part of a profile. Set it for the game on the Gaming page instead.";
-        if (tweak.PerGame || !tweak.ProfileEligible)
+        if (tweak.PerGame || !(tweak.ProfileEligible || live))
             return $"'{tweak.Name}' doesn't take effect instantly, so it can't be part of a profile.";
         return null;
     }
