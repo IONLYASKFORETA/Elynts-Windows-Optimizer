@@ -60,6 +60,9 @@ internal static class ServicePaths
     /// </summary>
     public static string PlayChecks { get; } = Path.Combine(Root, "play-checks.json");
 
+    /// <summary>The last result of each test the user starts on PC checks. Whole-PC, like the findings.</summary>
+    public static string CheckTests { get; } = Path.Combine(Root, "check-tests.json");
+
     /// <summary>Play sessions, one folder per user SID: every session's numbers, and frame times for each game's last 10.</summary>
     public static string Sessions { get; } = Path.Combine(Root, "sessions");
 

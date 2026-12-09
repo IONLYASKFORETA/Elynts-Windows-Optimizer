@@ -117,7 +117,10 @@ public sealed partial class Engine
                 row.View.State == CheckState.Found && dismissed.TryGetValue(row.View.Key, out var at) && at == row.Fingerprint
                     ? row.View with { State = CheckState.Dismissed }
                     : row.View)],
-            _checkedAt);
+            _checkedAt)
+        {
+            Tests = _testResults.Load(),
+        };
     }
 
     private CheckView View(CheckDefinition check, CheckOutcome outcome) => new(

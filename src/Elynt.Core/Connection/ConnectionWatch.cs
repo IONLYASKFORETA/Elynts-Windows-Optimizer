@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Sockets;
 using Microsoft.Extensions.Logging;
 
 namespace Elynt.Core.Connection;
@@ -24,7 +23,7 @@ public sealed class ConnectionWatch : IDisposable
     public static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(1);
 
     /// <summary>Each target's numbers are over this many of its newest probes.</summary>
-    public const int Probes = 100;
+    public const int Probes = PingSeries.Kept;
 
     /// <summary>
     /// Packets the busiest address needs in <see cref="FindEvery"/> to count as the server: 10 a second, under the
@@ -41,20 +40,11 @@ public sealed class ConnectionWatch : IDisposable
     /// <summary>A traceroute stops after this many hops in a row with no answer: nothing further along will answer.</summary>
     private const int SilentHops = 5;
 
-    /// <summary>
-    /// A target spikes when its jitter (95th-percentile ping minus the lowest) reaches this, enough to feel in a fast
-    /// game. A router on a cable stays near 0.
-    /// </summary>
+    /// <summary>Downstream timing spikes when its jitter (95th-percentile gap minus the median) reaches this.</summary>
     private const double SpikeMs = 10;
-
-    /// <summary>A target spikes when this share of its probes is lost.</summary>
-    private const double LossPercent = 2;
 
     /// <summary>The diagnosis waits for this many probes to the server, or seconds of its packets.</summary>
     private const int DiagnoseAfter = 10;
-
-    /// <summary>A target that hasn't answered any of this many probes doesn't answer ping, and is left alone.</summary>
-    private const int SilentAfter = 5;
 
     /// <summary>Downstream timing is over this much of the game's newest packets from its server.</summary>
     private static readonly TimeSpan DownstreamOver = TimeSpan.FromSeconds(100);
@@ -77,13 +67,13 @@ public sealed class ConnectionWatch : IDisposable
     private ITimer? _timer;
     private INetworkCapture? _capture;
     private long _ticks;
-    private Target? _router;
-    private Target? _isp;
-    private Target? _server;
+    private PingSeries? _router;
+    private PingSeries? _isp;
+    private PingSeries? _server;
     private List<DateTimeOffset> _arrivals = [];
     private bool _traced;
     private IPAddress? _lastHop;
-    private Target? _lastRouter;
+    private PingSeries? _lastRouter;
     private bool _stopped;
     private bool _pingFailed;
 
@@ -106,7 +96,7 @@ public sealed class ConnectionWatch : IDisposable
     {
         var watch = new ConnectionWatch(processId, SteamDatagramRelay.Plays(exePath), network, log, live);
         if (network.Interfaces.DefaultGateway() is { } gateway)
-            watch._router = new Target(gateway);
+            watch._router = new PingSeries(gateway);
         watch._capture = network.Events.Start(watch.OnPacket);
         watch._timer = clock.CreateTimer(_ => watch.Tick(), null, ProbeEvery, ProbeEvery);
         return watch;
@@ -176,10 +166,10 @@ public sealed class ConnectionWatch : IDisposable
         if (found is not null)
             _ = TraceAsync(found);
 
-        Target[] targets;
+        PingSeries[] targets;
         lock (_gate)
         {
-            targets = [.. new[] { _router, _isp, FarEnd() }.OfType<Target>().Where(t => !t.Silent)];
+            targets = [.. new[] { _router, _isp, FarEnd() }.OfType<PingSeries>().Where(t => !t.Silent)];
             ForgetOldArrivals();
         }
         foreach (var target in targets)
@@ -203,7 +193,7 @@ public sealed class ConnectionWatch : IDisposable
         if (busiest.Value is null || busiest.Value.Packets < ServerPackets || busiest.Key.Equals(_server?.Address))
             return null;
         _log.LogInformation("The game's server is now {Server}", busiest.Key);
-        _server = new Target(busiest.Key);
+        _server = new PingSeries(busiest.Key);
         _arrivals = busiest.Value.Received;
         (_traced, _lastHop, _lastRouter) = (false, null, null);
         return busiest.Key;
@@ -213,14 +203,14 @@ public sealed class ConnectionWatch : IDisposable
     /// Where the server's pings go: the server, or once it doesn't answer, the last router before it (when the
     /// traceroute found one past the ISP); null when neither answers, so nothing more is sent. Under the lock.
     /// </summary>
-    private Target? FarEnd()
+    private PingSeries? FarEnd()
     {
         if (_server is not { Silent: true })
             return _server;
         if (_lastRouter is null && _lastHop is not null)
         {
             _log.LogInformation("The game's server {Server} doesn't answer ping, so the last router before it, {Router}, is pinged", _server.Address, _lastHop);
-            _lastRouter = new Target(_lastHop);
+            _lastRouter = new PingSeries(_lastHop);
         }
         return _lastRouter;
     }
@@ -262,16 +252,16 @@ public sealed class ConnectionWatch : IDisposable
         {
             if (_stopped || !server.Equals(_server?.Address))
                 return;
-            var isp = hops.FirstOrDefault(h => (IsInternet(h) || IsSharedByCarrier(h)) && !h.Equals(_router?.Address));
+            var isp = hops.FirstOrDefault(h => PingSeries.IsIspHop(h, _router?.Address));
             if (!Equals(isp, _isp?.Address))
-                _isp = isp is null ? null : new Target(isp);
+                _isp = isp is null ? null : new PingSeries(isp);
             var pastIsp = isp is null ? -1 : hops.IndexOf(isp);
             _lastHop = hops.Skip(pastIsp + 1).LastOrDefault(h => !h.Equals(server) && !h.Equals(_router?.Address));
             _traced = true;
         }
     }
 
-    private async Task ProbeAsync(Target target)
+    private async Task ProbeAsync(PingSeries target)
     {
         var answer = await PingAsync(target.Address, Ttl);
         if (_stopping.IsCancellationRequested)
@@ -329,8 +319,7 @@ public sealed class ConnectionWatch : IDisposable
         };
     }
 
-    private static PingTarget View(Target? target) =>
-        new(target?.Address.ToString(), target?.Numbers()) { Silent = target?.Silent == true };
+    private static PingTarget View(PingSeries? target) => target?.View() ?? new PingTarget(null, null);
 
     /// <summary>
     /// Jitter and stalls from the gaps between the server's packets, sorted by Windows' own times, since buffers from
@@ -343,16 +332,14 @@ public sealed class ConnectionWatch : IDisposable
         var gaps = times.Zip(times.Skip(1), (a, b) => (b - a).TotalMilliseconds).Where(g => g < QuietMs).Order().ToList();
         if (gaps.Count == 0)
             return null;
-        var middle = gaps.Count / 2;
-        var median = gaps.Count % 2 == 1 ? gaps[middle] : (gaps[middle - 1] + gaps[middle]) / 2;
-        var p95 = gaps[(int)Math.Ceiling(gaps.Count * 0.95) - 1];
-        return new DownstreamTiming(p95 - median, gaps.Count(g => g >= StallMs), times.Count);
+        var median = PingSeries.Median(gaps);
+        return new DownstreamTiming(PingSeries.Percentile(gaps, 0.95) - median, gaps.Count(g => g >= StallMs), times.Count);
     }
 
     /// <summary>The seconds the server's kept packets cover. Under the lock.</summary>
     private double Span() => _arrivals.Count < 2 ? 0 : (_arrivals.Max() - _arrivals.Min()).TotalSeconds;
 
-    private static bool Spikes(PingNumbers? numbers) => numbers is not null && (numbers.JitterMs >= SpikeMs || numbers.LossPercent >= LossPercent);
+    private static bool Spikes(PingNumbers? numbers) => PingSeries.Spikes(numbers);
 
     private static string Words(ConnectionProblem problem, bool relay) => problem switch
     {
@@ -367,30 +354,9 @@ public sealed class ConnectionWatch : IDisposable
         _ => "Still measuring: the diagnosis needs 10 seconds of pings to the server.",
     };
 
-    /// <summary>An IPv4 address carried in IPv6 is read as IPv4.</summary>
-    private static IPAddress Plain(IPAddress address) => address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
+    private static IPAddress Plain(IPAddress address) => PingSeries.Plain(address);
 
-    /// <summary>
-    /// An address out on the internet: not this PC, the home network, a link-local or multicast address, or a carrier's
-    /// shared range, none of which is a game server.
-    /// </summary>
-    private static bool IsInternet(IPAddress address)
-    {
-        if (IPAddress.IsLoopback(address) || address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any))
-            return false;
-        if (address.AddressFamily == AddressFamily.InterNetworkV6)
-            return !(address.IsIPv6LinkLocal || address.IsIPv6SiteLocal || address.IsIPv6UniqueLocal || address.IsIPv6Multicast);
-        var b = address.GetAddressBytes();
-        return !(b[0] is 0 or 10 or 127 or >= 224
-            || (b[0] == 169 && b[1] == 254)
-            || (b[0] == 172 && b[1] is >= 16 and <= 31)
-            || (b[0] == 192 && b[1] == 168)
-            || IsSharedByCarrier(address));
-    }
-
-    /// <summary>A carrier-grade NAT address (100.64.0.0/10): the ISP's side of double NAT.</summary>
-    private static bool IsSharedByCarrier(IPAddress address) =>
-        address.AddressFamily == AddressFamily.InterNetwork && address.GetAddressBytes() is [100, >= 64 and <= 127, ..];
+    private static bool IsInternet(IPAddress address) => PingSeries.IsInternet(address);
 
     /// <summary>One internet address the game swapped packets with since the last look for its server.</summary>
     private sealed class Window
@@ -399,43 +365,5 @@ public sealed class ConnectionWatch : IDisposable
 
         /// <summary>When Windows saw each packet the game received from it.</summary>
         public List<DateTimeOffset> Received { get; } = [];
-    }
-
-    /// <summary>One address the check pings, and its newest probes.</summary>
-    private sealed class Target(IPAddress address)
-    {
-        private readonly Queue<double?> _probes = new();
-        private bool _answered;
-
-        public IPAddress Address { get; } = address;
-
-        /// <summary>How many probes it has been sent and answered or lost.</summary>
-        public int Count { get; private set; }
-
-        /// <summary>It hasn't answered any of its first probes: it doesn't answer ping.</summary>
-        public bool Silent => !_answered && Count >= SilentAfter;
-
-        /// <summary>A probe's round trip, or null when it was lost. Only the newest 100 are kept.</summary>
-        public void Add(double? roundTripMs)
-        {
-            Count++;
-            _answered |= roundTripMs is not null;
-            _probes.Enqueue(roundTripMs);
-            if (_probes.Count > Probes)
-                _probes.Dequeue();
-        }
-
-        /// <summary>Median, jitter (95th percentile minus the lowest) and loss over the newest probes; null with no answer.</summary>
-        public PingNumbers? Numbers()
-        {
-            var answered = _probes.OfType<double>().Order().ToList();
-            if (answered.Count == 0)
-                return null;
-            var middle = answered.Count / 2;
-            var median = answered.Count % 2 == 1 ? answered[middle] : (answered[middle - 1] + answered[middle]) / 2;
-            var p95 = answered[(int)Math.Ceiling(answered.Count * 0.95) - 1];
-            var loss = (_probes.Count - answered.Count) * 100.0 / _probes.Count;
-            return new PingNumbers(median, p95 - answered[0], loss, _probes.Count);
-        }
     }
 }

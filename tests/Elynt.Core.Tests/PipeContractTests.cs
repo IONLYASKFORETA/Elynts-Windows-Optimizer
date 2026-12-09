@@ -295,7 +295,10 @@ public sealed class PipeContractTests : IAsyncLifetime
 
     /// <summary>The long jobs the window used to send on its one connection, making every other click wait (the 2026-10-30 bug).</summary>
     public static TheoryData<string> LongJobs =>
-        ["driver install", "CPU stress test", "PawnIO install", "PawnIO uninstall", "driver clean", "driver restore"];
+    [
+        "driver install", "CPU stress test", "PawnIO install", "PawnIO uninstall", "driver clean", "driver restore",
+        "Check my connection", "bufferbloat test",
+    ];
 
     private static Task StartLongJob(EnginePipeClient client, string job, CancellationToken cancellation) => job switch
     {
@@ -305,6 +308,8 @@ public sealed class PipeContractTests : IAsyncLifetime
         "PawnIO uninstall" => client.UninstallPawnIoAsync(cancellation),
         "driver clean" => client.CleanDriversAsync(new DriverCleanRequest(GpuVendor.Nvidia, DriverCleanMethod.Pnputil, Confirmed: false), cancellation),
         "driver restore" => client.RestoreDriversAsync("20261016-120000-Nvidia", cancellation),
+        "Check my connection" => client.RunConnectionTestAsync(null, cancellation),
+        "bufferbloat test" => client.RunBufferbloatTestAsync(null, cancellation),
         _ => throw new ArgumentOutOfRangeException(nameof(job), job, null),
     };
 
@@ -450,7 +455,11 @@ public sealed class PipeContractTests : IAsyncLifetime
     [Fact]
     public void Progress_from_every_command_travels_in_the_one_event_envelope()
     {
-        EngineEvent[] events = [new InstallProgressEvent(StubEngine.InstallSteps[0]), new RepairProgressEvent(StubEngine.RepairSteps[1])];
+        EngineEvent[] events =
+        [
+            new InstallProgressEvent(StubEngine.InstallSteps[0]), new RepairProgressEvent(StubEngine.RepairSteps[1]),
+            new TestProgressEvent(StubEngine.TestSteps[1]),
+        ];
 
         var lines = events.Select(e => EngineProtocol.Serialize(new EngineResponse(Event: e))).ToList();
         var back = lines.Select(EngineProtocol.Deserialize<EngineResponse>).ToList();
@@ -460,12 +469,19 @@ public sealed class PipeContractTests : IAsyncLifetime
         Assert.Contains("\"event\":\"repairProgress\"", lines[1]);
         AssertSameJson(StubEngine.InstallSteps[0], Assert.IsType<InstallProgressEvent>(back[0].Event).Progress);
         AssertSameJson(StubEngine.RepairSteps[1], Assert.IsType<RepairProgressEvent>(back[1].Event).Progress);
+        Assert.Contains("\"event\":\"testProgress\"", lines[2]);
+        AssertSameJson(StubEngine.TestSteps[1], Assert.IsType<TestProgressEvent>(back[2].Event).Progress);
         Assert.False(EngineProtocol.Deserialize<EngineResponse>(EngineProtocol.Serialize(new EngineResponse(Install: StubEngine.Report))).IsEvent);
     }
 
     private sealed class Collect(List<RepairProgress> into) : IProgress<RepairProgress>
     {
         public void Report(RepairProgress value) => into.Add(value);
+    }
+
+    private sealed class CollectTests(List<TestProgress> into) : IProgress<TestProgress>
+    {
+        public void Report(TestProgress value) => into.Add(value);
     }
 
     [Fact(Timeout = 10_000)]
@@ -721,6 +737,31 @@ public sealed class PipeContractTests : IAsyncLifetime
         Assert.Equal("ListChecks", _engine.LastCall);
         AssertSameJson(desktop, _engine.LastDesktop);
         AssertSameJson(_engine.ListChecks(desktop), checks);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task The_connection_tests_stream_their_progress_then_their_result_unchanged()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var progress = new List<TestProgress>();
+
+        var bufferbloat = await _client.RunBufferbloatTestAsync(new CollectTests(progress), ct);
+
+        Assert.Equal("RunBufferbloatTest", _engine.LastCall);
+        AssertSameJson(StubEngine.TestSteps, progress);
+        AssertSameJson(StubEngine.BufferbloatTested, bufferbloat);
+        progress.Clear();
+        var connection = await _client.RunConnectionTestAsync(new CollectTests(progress), ct);
+        Assert.Equal("RunConnectionTest", _engine.LastCall);
+        Assert.Equal(TestIds.Connection, Assert.Single(progress).TestId);
+        AssertSameJson(StubEngine.ConnectionTested, connection);
+    }
+
+    [Fact]
+    public void The_connection_tests_run_in_the_long_running_lane()
+    {
+        Assert.True(EngineProtocol.IsLongRunning(new RunConnectionTestRequest()));
+        Assert.True(EngineProtocol.IsLongRunning(new RunBufferbloatTestRequest()));
     }
 
     [Fact(Timeout = 10_000)]
@@ -1360,7 +1401,8 @@ public sealed class PipeContractTests : IAsyncLifetime
         {
             LastCall = "ListChecks";
             LastDesktop = desktop;
-            return Checks;
+            // With both tests' last results, so they cross the pipe too.
+            return Checks with { Tests = new TestResults(ConnectionTested, BufferbloatTested) };
         }
 
         public CheckCommandResult DismissCheck(string key)
@@ -1373,6 +1415,51 @@ public sealed class PipeContractTests : IAsyncLifetime
         {
             LastCall = $"ShowCheckAgain {key}";
             return new(true, "Shown again.", Checks);
+        }
+
+        public static readonly IReadOnlyList<TestProgress> TestSteps =
+        [
+            new(TestIds.Bufferbloat, "Measuring your line while it's quiet.", 10, 0),
+            new(TestIds.Bufferbloat, "Run a speed test now", 60, 0.14) { UserActs = true },
+        ];
+
+        public static readonly ConnectionTestResult ConnectionTested = new(
+            new DateTimeOffset(2026, 12, 9, 18, 0, 0, TimeSpan.Zero),
+            new PingTarget("192.168.1.1", new PingNumbers(1.2, 0.4, 0, 10)),
+            new PingTarget("198.51.100.1", null) { Silent = true },
+            ConnectionProblem.CantTell, "Your router is steady.");
+
+        public static readonly BufferbloatResult BufferbloatTested = new(
+            new DateTimeOffset(2026, 12, 9, 18, 5, 0, TimeSpan.Zero), BufferbloatGrade.Bufferbloat, "Your ping rose 61 ms.")
+        {
+            Isp = "198.51.100.1",
+            IdleMs = 9.5,
+            BusyMs = 70.5,
+            IncreaseMs = 61,
+            RouterIdleMs = 1,
+            RouterBusyMs = 2.5,
+            SmartQueue = "The fix is on your router.",
+        };
+
+        public async Task<ConnectionTestResult> RunConnectionTestAsync(IProgress<TestProgress>? progress = null, CancellationToken cancellation = default)
+        {
+            LastCall = "RunConnectionTest";
+            LongJobStarted.TrySetResult();
+            progress?.Report(TestSteps[0] with { TestId = TestIds.Connection });
+            if (HoldLongJob is not null)
+                await HoldLongJob.Task.WaitAsync(cancellation);
+            return ConnectionTested;
+        }
+
+        public async Task<BufferbloatResult> RunBufferbloatTestAsync(IProgress<TestProgress>? progress = null, CancellationToken cancellation = default)
+        {
+            LastCall = "RunBufferbloatTest";
+            LongJobStarted.TrySetResult();
+            foreach (var step in TestSteps)
+                progress?.Report(step);
+            if (HoldLongJob is not null)
+                await HoldLongJob.Task.WaitAsync(cancellation);
+            return BufferbloatTested;
         }
 
         public MeasuredGame? MeasuredGameFor(string exePath) => throw new NotSupportedException("The recorder's command never goes over the pipe.");

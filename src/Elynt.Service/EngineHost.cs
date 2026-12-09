@@ -44,6 +44,7 @@ internal sealed class EngineHost(
     AdlxGpuTuning adlx,
     IgclGpuTuning igcl,
     IPlayCheckStore playChecks,
+    Elynt.Core.Connection.NetworkAdapters network,
     ILoggerFactory loggers) : BackgroundService
 {
     private readonly ISystemInfo _systemInfo = new WindowsSystemInfo();
@@ -106,6 +107,7 @@ internal sealed class EngineHost(
     // passes on a real PC, so NVIDIA cards say can't tell for Resizable BAR.
     private readonly IReadOnlyList<IGpuLinks> _gpuLinks = [new NvidiaGpuLinks(nvml), adlx, igcl];
     private readonly IDismissalStore _checkDismissals = new JsonFileDismissalStore(ServicePaths.Checks);
+    private readonly ITestResultStore _testResults = new JsonFileTestResultStore(ServicePaths.CheckTests);
     private bool _firstPipe = true;
 
     // One "check and install now" for the whole PC, so any app window can follow its progress.
@@ -184,6 +186,8 @@ internal sealed class EngineHost(
                 Qos = _qos,
                 Disks = _disks,
                 GpuLinks = _gpuLinks,
+                // The play sessions' network adapters, for Check my connection, the bufferbloat test and the Wi-Fi check.
+                Network = network,
                 Services = _services,
                 Devices = _devices,
                 PnpDevices = _pnpDevices,
@@ -214,6 +218,7 @@ internal sealed class EngineHost(
             sessions: sessions,
             checkDismissals: _checkDismissals,
             live: live,
-            playChecks: playChecks);
+            playChecks: playChecks,
+            testResults: _testResults);
     }
 }

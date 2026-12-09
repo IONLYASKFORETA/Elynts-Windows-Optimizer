@@ -23,6 +23,7 @@ public sealed class CheckCatalogue(IReadOnlyList<CheckDefinition> checks)
         public const string Memory = "Memory";
         public const string Storage = "Storage";
         public const string Power = "Power";
+        public const string Network = "Network";
     }
 
     private static readonly Source QueryDisplayConfig = new(
@@ -594,6 +595,76 @@ public sealed class CheckCatalogue(IReadOnlyList<CheckDefinition> checks)
             : new("", CheckState.Ok, "Power plan not capped", "The processor may run at its full speed while plugged in.", read, "ok");
     }
 
+    public static CheckDefinition WifiOrCable { get; } = new(
+        Id: "network.wifi-or-cable",
+        Name: "Wi-Fi or a cable",
+        Area: Areas.Network,
+        Reads: "Which network adapter carries internet traffic, and whether the PC has an Ethernet port, plugged in or not.",
+        RunsIn: CheckRunsIn.Service,
+        Cost: new(
+            "Online games: Wi-Fi shares the air with every device nearby, so devices take turns and lost frames are sent again, " +
+            "which adds uneven delay (lag spikes) and loss. A cable has none of this. No measured range fits every home, so no " +
+            "number is shown."),
+        Evidence:
+            "Read from Windows' list of network adapters: the one Windows sends internet traffic through, and any physical " +
+            "Ethernet port. Virtual adapters that also call themselves Ethernet (Hyper-V, VPNs, Docker, Bluetooth) don't " +
+            "count, and nothing asks Windows for Wi-Fi details that need location permission. Riot's connection guide puts a " +
+            "cable among the first steps, and RTINGS measured that Wi-Fi adds latency and variation a gaming router doesn't " +
+            "remove (measured tests, not peer-reviewed). A good Wi-Fi 6 or 7 setup can still be fine.",
+        Sources:
+        [
+            new("Riot Games: Troubleshoot your PC's connection", "https://support.riotgames.com/en-us/riot/performance/troubleshoot-pc-connection"),
+            new("RTINGS: Wireless latency", "https://www.rtings.com/router/learn/research/wireless-latency"),
+            new("Microsoft: MIB_IF_ROW2", "https://learn.microsoft.com/en-us/windows/win32/api/netioapi/ns-netioapi-mib_if_row2"),
+        ],
+        Fix: new(CheckFixKind.Advice,
+            "If you play online, plug a network cable from this PC's Ethernet port into your router: Windows switches to " +
+            "the cable by itself. If you play on Wi-Fi on purpose, press This is on purpose."),
+        Judge: JudgeWifiOrCable);
+
+    private static IEnumerable<CheckOutcome> JudgeWifiOrCable(CheckReading reading)
+    {
+        if (reading.NetworkAdapters is not { } adapters)
+            yield break;
+        var ports = adapters.Where(a => a is { Physical: true, Medium: Connection.NetworkMedium.Ethernet }).ToList();
+        var route = adapters.FirstOrDefault(a => a.CarriesInternet);
+        // Behind a VPN or a virtual switch, internet traffic leaves through a virtual adapter that runs over a physical
+        // one: the connected one, a cable before Wi-Fi. Wi-Fi is Wi-Fi whatever its flags say.
+        var link = route is { Physical: true } or { Medium: Connection.NetworkMedium.WiFi } ? route
+            : route is null ? null
+            : adapters.Where(a => a is { Physical: true, Connected: true }).OrderBy(a => a.Medium == Connection.NetworkMedium.Ethernet ? 0 : 1).FirstOrDefault();
+        var through = route is null ? "" : link is null || link == route
+            ? $"Internet traffic leaves through {route.Name}{Kind(route)}."
+            : $"Internet traffic leaves through {route.Name}, which runs over {link.Name}{Kind(link)}.";
+        var portWords = ports.Count == 0
+            ? "This PC has no Ethernet port."
+            : string.Join(" ", ports.Select(p => $"{p.Name} is an Ethernet port, {(p.Connected ? "plugged in" : "not plugged in")}."));
+        var read = $"{through} {portWords}".Trim();
+
+        if (route is null)
+            yield return new("", CheckState.CantTell, "Can't tell how this PC connects",
+                "No network adapter carries internet traffic now, so the PC seems to be offline.", read, "offline");
+        else if (link?.Medium == Connection.NetworkMedium.Ethernet)
+            yield return new("", CheckState.Ok, "Playing on Ethernet", "A cable: the steadiest way to connect for online games.", read, "ok");
+        else if (link?.Medium != Connection.NetworkMedium.WiFi)
+            yield return new("", CheckState.CantTell, "Can't tell whether this PC is on Wi-Fi or a cable",
+                $"Internet traffic goes through {route.Name}, and Windows doesn't say what it runs over.", read, "unknown");
+        else if (ports.Count == 0)
+            yield return new("", CheckState.Ok, "On Wi-Fi, with no Ethernet port", "This PC has no Ethernet port, so Wi-Fi is the way it connects.", read, "ok");
+        else
+            // Holds while the same ports are there, plugged in or not.
+            yield return new("", CheckState.Found, "This PC plays on Wi-Fi but has an Ethernet port",
+                "A cable to the router gives steadier ping than Wi-Fi in online games.", read,
+                $"wifi|{string.Join("|", ports.Select(p => p.Name).Order(StringComparer.Ordinal))}");
+    }
+
+    private static string Kind(Connection.NetworkAdapterReading adapter) => adapter.Medium switch
+    {
+        Connection.NetworkMedium.WiFi => ", a Wi-Fi adapter",
+        Connection.NetworkMedium.Ethernet => ", an Ethernet port",
+        _ => "",
+    };
+
     /// <summary>The volume a folder is on: the one with the longest root the folder starts with.</summary>
     private static Volume? VolumeOf(IReadOnlyList<Volume> volumes, string folder) => volumes
         .Where(volume => folder.StartsWith(volume.Root, StringComparison.OrdinalIgnoreCase))
@@ -609,6 +680,6 @@ public sealed class CheckCatalogue(IReadOnlyList<CheckDefinition> checks)
     public static CheckCatalogue Default { get; } = new(
     [
         RefreshRate, MonitorCable, VariableRefreshRate, ResizableBar, PcieSlot, PlayChecks.GpuThrottling, PlayChecks.CpuThrottling,
-        Memory, GameOnHardDrive, FreeSpace, PowerPlanCap,
+        Memory, GameOnHardDrive, FreeSpace, PowerPlanCap, WifiOrCable,
     ]);
 }
