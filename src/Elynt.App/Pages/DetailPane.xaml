@@ -1,5 +1,5 @@
 <!-- Detail pane: what the selected tweak or repair tool does, the evidence, the exact change and how to undo it; or the
-     selected game's profile editor, or its play sessions' report on Results. -->
+     selected game's profile editor, its play sessions' report on Results, or the selected PC check. -->
 <UserControl x:Class="Elynt.App.Pages.DetailPane"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -361,6 +361,10 @@
                 <!-- The selected game's report, on Results. As above, Visibility reads the window's model. -->
                 <local:ResultsReport DataContext="{Binding Results}"
                                      Visibility="{Binding DataContext.HasResultSelection, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Visible}}" />
+
+                <!-- The selected PC check, on PC checks. As above, Visibility reads the window's model. -->
+                <local:CheckDetail DataContext="{Binding PcChecks}"
+                                   Visibility="{Binding DataContext.HasCheckSelection, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Visible}}" />
             </Grid>
         </ScrollViewer>
     </Border>

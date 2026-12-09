@@ -1,13 +1,16 @@
 using Elynt.Core.Apps;
 using Elynt.Core.Bios;
+using Elynt.Core.Checks;
 using Elynt.Core.Drivers;
 using Elynt.Core.Journal;
 using Elynt.Core.Measuring;
 using Elynt.Core.Profiles;
 using Elynt.Core.Registry;
+using Elynt.Core.Power;
 using Elynt.Core.Sensors;
 using Elynt.Core.Services;
 using Elynt.Core.Startup;
+using Elynt.Core.Tests.Checks;
 using Elynt.Core.Tests.Measuring;
 using Elynt.Core.Tests.Profiles;
 using Elynt.Core.Tests.Services;
@@ -24,7 +27,8 @@ namespace Elynt.Core.Tests;
 /// a restart, one that Windows set by itself, so it is already set and its switch is locked, and one that can't be
 /// undone), a power plan chosen in the app and a monthly update delay another tool set, so both pick-one rows have an
 /// option on. Every list the app shows has at least two rows and every state a page handles has an example (drift, an
-/// undone change, changes on three days, a driver backup), so the tour draws each row template and a binding error in any of them fails CI.
+/// undone change, changes on three days, a driver backup, PC checks in every state), so the tour draws each row template
+/// and a binding error in any of them fails CI.
 /// Nothing is real.
 /// <see cref="SamplePcTests"/> keeps it that way.
 /// </summary>
@@ -104,6 +108,7 @@ public static class SamplePc
         var (gpuTuning, cpuTuning) = Tuning();
         var clock = new EarlierClock();
         var nvidia = new FakeNvidiaDrs();
+        var power = new FakePowerPlans();
         var engine = new Engine(
             Catalogue.Default,
             new SystemAdapters(
@@ -125,7 +130,8 @@ public static class SamplePc
             {
                 Clock = clock,
                 Boot = new FakeBootConfig(),
-                Power = new FakePowerPlans(),
+                Power = power,
+                Disks = Disks(),
                 Services = Services(),
                 Startup = Startup(),
                 PnpDevices = new FakeDevices(),
@@ -175,6 +181,9 @@ public static class SamplePc
         foreach (var step in Catalogue.Default.Get(SetByWindows).Steps.OfType<RegistryListItemStep>())
             registry.SetValue(step.Location, RegistryValue.String("SwapEffectUpgradeEnable=1;AutoHDREnable=1;"));
         Check(engine.Choose(GamingTweaks.PowerPlanChoice.Id, ChosenPowerPlan).Succeeded, $"choosing {ChosenPowerPlan}");
+        // Every plan lets the processor reach full speed, as Windows' own plans do, so the power check is OK.
+        foreach (var plan in power.Plans)
+            power.SetSetting(plan, PowerSettings.ProcessorSubgroup, PowerSettings.MaxProcessorState, PowerSource.Ac, 100);
         // What another tweak tool left behind: the delay's own policy values, written straight to the registry.
         foreach (var step in Catalogue.Default.Get(UpdateDelaySetElsewhere).Steps.OfType<RegistryValueStep>())
             registry.SetValue(step.Location, step.Desired);
@@ -200,7 +209,36 @@ public static class SamplePc
         // A clean from when the PC had an AMD card, so Drivers has a backup to restore.
         Check(engine.CleanDrivers(new DriverCleanRequest(GpuVendor.Amd)).Succeeded, "cleaning the old AMD drivers");
         PlayGames(engine);
+        DismissChecks(engine);
         return engine;
+    }
+
+    /// <summary>
+    /// The monitors the window reads: the LG at 60 Hz of its 165 on the graphics card (the main display), a Dell on the
+    /// motherboard's port, and a USB display Windows lists no modes for at its resolution, on a chip it doesn't name.
+    /// </summary>
+    public static FakeDisplays Displays() => new FakeDisplays()
+        .Monitor("LG 27GL850", 60, [60, 120, 144, 165])
+        .Monitor("Dell P2419H", 60, [60], chip: FakeDisplays.ProcessorGraphics, width: 1920, height: 1080)
+        .Monitor("ASUS ZenScreen MB16AC", 60, [], onUnknownChip: true, width: 1366, height: 768);
+
+    /// <summary>The Windows SSD with room, and a nearly full hard drive holding The Witcher 3.</summary>
+    private static FakeDisks Disks() => new FakeDisks()
+        .Drive(@"C:", DriveMedia.Ssd, freePercent: 18, windows: true)
+        .Drive(@"D:", DriveMedia.HardDrive, freePercent: 7, totalGb: 2000);
+
+    /// <summary>
+    /// The checks the owner marked as on purpose, so PC checks has a Dismissed section: the Dell on the motherboard,
+    /// and the nearly full hard drive. Found stays with the LG's refresh rate, variable refresh rate and The Witcher 3 on
+    /// the hard drive; the USB display is can't tell twice.
+    /// </summary>
+    private static void DismissChecks(Engine engine)
+    {
+        var checks = engine.ListChecks(Displays().Readings()).Checks;
+        var secondMonitor = checks.Single(c => c.CheckId == CheckCatalogue.MonitorCable.Id && c.State == CheckState.Found);
+        var fullDrive = checks.Single(c => c.CheckId == CheckCatalogue.FreeSpace.Id && c.State == CheckState.Found);
+        Check(engine.DismissCheck(secondMonitor.Key).Succeeded, "dismissing the second monitor on the motherboard");
+        Check(engine.DismissCheck(fullDrive.Key).Succeeded, "dismissing the nearly full hard drive");
     }
 
     /// <summary>The capture's reason for VALORANT's newest session, which an anti-cheat stopped.</summary>

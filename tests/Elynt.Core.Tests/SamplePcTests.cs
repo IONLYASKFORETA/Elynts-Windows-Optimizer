@@ -1,3 +1,4 @@
+using Elynt.Core.Checks;
 using Elynt.Core.Drift;
 using Elynt.Core.Games;
 using Elynt.Core.Services;
@@ -117,6 +118,19 @@ public sealed class SamplePcTests : IDisposable
         var profile = Assert.Single(engine.ListProfiles());
         Assert.True(profile.AppsToClose.Count >= 2);
         Assert.Contains(games, g => g.ExePath == profile.ExePath);
+    }
+
+    [Fact]
+    public void PC_checks_has_two_or_more_rows_found_cant_tell_OK_and_dismissed_with_a_fix_button_and_a_soft_note()
+    {
+        var checks = NewEngine().ListChecks(SamplePc.Displays().Readings()).Checks;
+
+        foreach (var state in Enum.GetValues<CheckState>())
+            Assert.True(checks.Count(c => c.State == state) >= 2, $"{state} has fewer than two rows.");
+        var found = checks.Where(c => c.State == CheckState.Found).ToList();
+        Assert.Contains(found, c => c.Fix.Button is not null);
+        Assert.Contains(checks, c => c is { State: CheckState.Dismissed, Note: true });
+        Assert.All(checks, c => Assert.NotEmpty(c.Sources));
     }
 
     [Fact]
