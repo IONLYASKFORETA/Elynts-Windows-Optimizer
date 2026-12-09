@@ -373,7 +373,20 @@ public sealed class PipeContractTests : IAsyncLifetime
     public async Task A_long_job_that_cant_reach_the_service_says_nothing_was_changed()
     {
         var cancellation = TestContext.Current.CancellationToken;
-        await using var window = await EnginePipeClient.ConnectAsync(_pipeName, TimeSpan.FromMilliseconds(500), cancellation);
+        // A short wait, so the long job gives up quickly once the service has gone. Opening the first connection may
+        // take longer than that on a busy machine, while the service gets round to listening again, so it is retried.
+        EnginePipeClient? connected = null;
+        while (connected is null)
+        {
+            try
+            {
+                connected = await EnginePipeClient.ConnectAsync(_pipeName, TimeSpan.FromMilliseconds(500), cancellation);
+            }
+            catch (TimeoutException)
+            {
+            }
+        }
+        await using var window = connected;
         await _stop.CancelAsync();
         await _server;
 
