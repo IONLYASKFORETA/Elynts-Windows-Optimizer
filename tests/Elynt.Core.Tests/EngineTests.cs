@@ -275,16 +275,17 @@ public class EngineTests
     }
 
     /// <summary>
-    /// An Intel setting starts in each form undo puts back: another value set in Intel Graphics Software, a game on
-    /// the settings for all games, a game on its own settings with another of its values set, and a game back on the
-    /// settings for all games with an old value of its own left over.
+    /// An Intel setting starts in each form undo puts back: another value set in Intel Graphics Software (for a game,
+    /// on its own settings, which differ from all games'), a game on the settings for all games, a game on its own
+    /// settings with only another of its values set, and a game back on the settings for all games with an old value
+    /// of its own left over.
     /// </summary>
     private void SeedIntel(DriverSettingTarget intel, StartingState start)
     {
         var another = intel.Setting == IntelIgclSettings.FrameLimit ? IntelIgclSettings.LowLatency : IntelIgclSettings.FrameLimit;
         if (start == StartingState.OtherValue)
             _intel.SetInIntelApp(intel.Setting, intel.Value + 1, intel.Game);
-        if (start == StartingState.ValuesAbsent && intel.Game is not null)
+        if (start is StartingState.OtherValue or StartingState.ValuesAbsent && intel.Game is not null)
             _intel.SetInIntelApp(another, 3, intel.Game);
         if (start == StartingState.DifferentType && intel.Game is not null)
         {

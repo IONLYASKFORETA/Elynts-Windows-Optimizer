@@ -42,13 +42,14 @@ public sealed class TweakItemViewModel(TweakView view, Func<TweakItemViewModel, 
     };
 
     /// <summary>
-    /// A label for a tweak that isn't about speed: "Picture setting" (Auto HDR) or "Fix" (multiplane overlay). Null for
-    /// a speed tweak, which most are.
+    /// A label for a tweak that isn't about speed: "Picture setting" (Auto HDR), "Fix" (multiplane overlay) or "Battery
+    /// setting" (Endurance Gaming). Null for a speed tweak, which most are.
     /// </summary>
     public string? PurposeText => View.Purpose switch
     {
         TweakPurpose.Picture => "Picture setting",
         TweakPurpose.Fix => "Fix",
+        TweakPurpose.Battery => "Battery setting",
         _ => null,
     };
 

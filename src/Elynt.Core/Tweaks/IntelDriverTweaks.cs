@@ -11,6 +11,12 @@ public static class IntelDriverTweaks
     /// <summary>Hidden, rather than shown as not applicable, on a PC without Intel graphics.</summary>
     private static readonly Applicability OnIntel = new(RequiresAll: HardwareTraits.IntelGpu, Hide: true);
 
+    /// <summary>Adaptive Sync Plus only matters with a variable refresh monitor, so it hides without one.</summary>
+    private static readonly Applicability OnIntelWithVrr = OnIntel with { RequiresAll = HardwareTraits.IntelGpu | HardwareTraits.VrrDisplay };
+
+    /// <summary>Endurance Gaming only acts on battery, so it hides on a desktop.</summary>
+    private static readonly Applicability OnIntelLaptop = OnIntel with { RequiresAll = HardwareTraits.IntelGpu | HardwareTraits.Laptop };
+
     private const string AllGames = " This sets it for every game, as Intel Graphics Software's global settings do.";
 
     private const string OneGame =
@@ -86,12 +92,183 @@ public static class IntelDriverTweaks
         "Vertical sync: Off for a game",
         "Turns VSync off in the games you pick, whatever their own setting, for the lowest input lag.");
 
-    public static IReadOnlyList<TweakDefinition> All { get; } = [LowLatencyOn, VerticalSyncOff, VerticalSyncOn];
+    private const string FrameRateEvidence =
+        "Intel's driver offers a frame limit that holds \"independent of system power state\", with no numbers of its " +
+        "own. A cap saves power and heat, and with a variable refresh monitor a cap a few frames under the refresh rate " +
+        "keeps the game inside the monitor's variable refresh range, which avoids tearing without VSync's extra lag. When " +
+        "it helps: a variable refresh monitor, a laptop running hot, or a game with no cap of its own. A cap below what " +
+        "the game could reach costs frames by design.";
+
+    private static TweakDefinition MaxFrameRate(uint fps, string forWhat) => Intel(
+        $"gaming.intel-max-frame-rate-{fps}",
+        $"Max frame rate: {fps} fps",
+        $"Caps every game at {fps} fps in Intel's driver, {forWhat}.",
+        $"Sets Intel's frame limiter to {fps} fps, a cap the driver holds however fast a game could run, plugged in or " +
+        "on battery. With a variable refresh monitor, pick the cap just under its refresh rate: 117 for 120 Hz, 141 for " +
+        "144 Hz, 162 for 165 Hz and 237 for 240 Hz. 60 suits a 60 Hz screen, or saving power and heat.",
+        FrameRateEvidence,
+        [IgclHeader],
+        EvidenceTier.Situational,
+        IntelIgclSettings.FrameLimit, "Frame Limit", fps, $"{fps} fps");
+
+    public static TweakDefinition MaxFrameRate60 { get; } = MaxFrameRate(60, "for a 60 Hz screen or less power and heat");
+    public static TweakDefinition MaxFrameRate117 { get; } = MaxFrameRate(117, "just under a 120 Hz monitor's refresh rate");
+    public static TweakDefinition MaxFrameRate141 { get; } = MaxFrameRate(141, "just under a 144 Hz monitor's refresh rate");
+    public static TweakDefinition MaxFrameRate162 { get; } = MaxFrameRate(162, "just under a 165 Hz monitor's refresh rate");
+    public static TweakDefinition MaxFrameRate237 { get; } = MaxFrameRate(237, "just under a 240 Hz monitor's refresh rate");
+
+    /// <summary>A pick-one of common caps rather than a typed value: every option is an ordinary tweak with exact undo.</summary>
+    public static ChoiceGroup MaxFrameRateChoice { get; } = new(
+        "gaming.intel-max-frame-rate",
+        "Max frame rate",
+        "A driver frame cap for every game: with variable refresh, pick the one just under your refresh rate, such as 141 for 144 Hz.",
+        "No cap",
+        [
+            new(MaxFrameRate60.Id, "60 fps"),
+            new(MaxFrameRate117.Id, "117 fps"),
+            new(MaxFrameRate141.Id, "141 fps"),
+            new(MaxFrameRate162.Id, "162 fps"),
+            new(MaxFrameRate237.Id, "237 fps"),
+        ]);
+
+    private const string FramePacingEvidence =
+        "Intel's driver lists frame pacing modes (without smoothing, with the most smoothing, and one for competitive " +
+        "games) with no numbers of its own, and we could read no Intel page about them. Even pacing can make a game look " +
+        "smoother at the same frame rate; we expect it to cost a little input lag, least in the competitive mode. When it " +
+        "helps: a game whose frame rate is fine but that still looks uneven.";
+
+    public static TweakDefinition FramePacingSmoothest { get; } = Intel(
+        "gaming.intel-frame-pacing-smoothest",
+        "Frame pacing: Smoothest",
+        "Spaces frames out evenly in every game, for the smoothest picture at the frame rate the game reaches.",
+        "Sets Intel's frame pacing to its most smoothing, so the driver spaces frames out evenly rather than showing " +
+        "each one the moment it is ready.",
+        FramePacingEvidence,
+        [IgclHeader],
+        EvidenceTier.Situational,
+        IntelIgclSettings.FramePacing, "Frame Pacing", IntelIgclSettings.FramePacingSmoothest, "Maximum smoothing");
+
+    public static TweakDefinition FramePacingCompetitive { get; } = Intel(
+        "gaming.intel-frame-pacing-competitive",
+        "Frame pacing: Competitive",
+        "Paces frames in every game with Intel's mode for competitive games.",
+        "Sets Intel's frame pacing to its competitive gaming mode, Intel's pacing for fast games.",
+        FramePacingEvidence,
+        [IgclHeader],
+        EvidenceTier.Situational,
+        IntelIgclSettings.FramePacing, "Frame Pacing", IntelIgclSettings.FramePacingCompetitive, "Competitive gaming");
+
+    public static ChoiceGroup FramePacingChoice { get; } = new(
+        "gaming.intel-frame-pacing",
+        "Frame pacing",
+        "Has the driver space frames out evenly: the smoothest picture, or Intel's mode for competitive games.",
+        "Off",
+        [new(FramePacingSmoothest.Id, "Smoothest"), new(FramePacingCompetitive.Id, "Competitive")]);
+
+    public static TweakDefinition AdaptiveSyncPlusOn { get; } = Intel(
+        "gaming.intel-adaptive-sync-plus",
+        "Adaptive Sync Plus: On",
+        "Adds Intel's adaptive balance to your variable refresh monitor's adaptive sync.",
+        "Turns on Intel's Adaptive Sync Plus: its adaptive balance on top of the adaptive sync Windows turns on for a " +
+        "variable refresh monitor.",
+        "Intel's driver offers it with no description beyond its name and its adaptive balance strength, and we could " +
+        "read no Intel page about it. It only matters with a variable refresh monitor; Windows itself decides which " +
+        "games get adaptive sync. When it helps: a variable refresh monitor where games look uneven as their frame rate " +
+        "moves.",
+        [IgclHeader],
+        EvidenceTier.Situational,
+        IntelIgclSettings.AdaptiveSyncPlus, "Adaptive Sync Plus", 1, "Adaptive balance on") with { Applicability = OnIntelWithVrr };
+
+    public static TweakDefinition PrebuiltShadersOn { get; } = Intel(
+        "gaming.intel-prebuilt-shaders",
+        "Prebuilt shader download: On",
+        "Lets Intel's driver download shaders compiled ahead for a game, so it compiles fewer when it first runs.",
+        "Turns on Intel's prebuilt shader download, so the driver fetches shaders Intel compiled ahead for a game rather " +
+        "than compiling all of them on your PC.",
+        "Intel's driver offers it with no numbers of its own, and we could read no Intel page about it. Compiling shaders " +
+        "is what makes a game stutter the first time it shows something new, so fewer to compile should mean less of " +
+        "that; this is our reading of the setting, not Intel's claim. When it helps: the first runs of a game, and after " +
+        "a driver update.",
+        [IgclHeader],
+        EvidenceTier.Situational,
+        IntelIgclSettings.PrebuiltShaderDownload, "Prebuilt Shader Download", 1, "On");
+
+    /// <summary>Endurance Gaming only acts on battery, so it shows on laptops only, as a battery setting.</summary>
+    public static TweakDefinition EnduranceGamingOn { get; } = Intel(
+        "gaming.intel-endurance-gaming",
+        "Endurance Gaming: On",
+        "On battery, caps games' frame rate so the laptop's battery lasts longer; plugged in, it does nothing.",
+        "Turns on Intel's Endurance Gaming in its balanced mode. On battery, the driver caps games' frame rate to make the " +
+        "battery last longer; plugged in, games run as before. It's a battery setting: games run slower on battery with it.",
+        "Intel's driver describes it as the most frames per second to use \"when in DC mode\", on battery, with three " +
+        "modes from better performance to maximum battery. We could read no Intel numbers for how much longer a battery " +
+        "lasts. When it helps: playing on battery, when lasting longer matters more than frame rate.",
+        [IgclHeader],
+        EvidenceTier.Situational,
+        IntelIgclSettings.EnduranceGaming, "Endurance Gaming", IntelIgclSettings.EnduranceGamingOnBalanced, "On, balanced")
+        with { Applicability = OnIntelLaptop, Purpose = TweakPurpose.Battery };
+
+    // ---- Possible placebo ----
+
+    public static TweakDefinition TextureFilteringPerformance { get; } = Intel(
+        "gaming.intel-texture-filtering-performance",
+        "Texture filtering: Performance",
+        "Trades a little texture sharpness for speed, which costs modern graphics very little anyway.",
+        "Sets Intel's texture filtering quality to \"Performance\", which trades a little texture sharpness for speed.",
+        "Intel's driver offers it with no numbers of its own, and we found no measurement of a game running faster with " +
+        "it. Texture filtering costs modern graphics very little, and textures can look worse. It's popular in tweak " +
+        "guides, so it's here with what's known.",
+        [IgclHeader],
+        EvidenceTier.PossiblePlacebo,
+        IntelIgclSettings.TextureFilteringQuality, "Texture Filtering Quality", IntelIgclSettings.TextureFilteringPerformance, "Performance");
+
+    public static PerGameTweak TextureFilteringPerformanceForGame { get; } = ForGame(
+        TextureFilteringPerformance,
+        "gaming.intel-texture-filtering-performance-for-game",
+        "Texture filtering: Performance for a game",
+        "Trades a little texture sharpness for speed in the games you pick.");
+
+    /// <summary>
+    /// Intel's shared GPU memory override isn't in IGCL, so it's advice: where to find it in Intel Graphics Software,
+    /// on Core Ultra laptops, whose built-in graphics have no memory of their own.
+    /// </summary>
+    public static Advice SharedGpuMemoryAdvice { get; } = new(
+        Id: "gaming.intel-shared-gpu-memory",
+        Section: Sections.Gaming,
+        Title: "Intel graphics: more memory for games",
+        Text:
+            "The graphics built into this laptop's Intel Core Ultra processor use the laptop's own memory. Intel " +
+            "Graphics Software has a Shared GPU Memory Override that sets how much of it they may use, up to 87% by " +
+            "Tom's Hardware's report. A game that runs short of graphics memory on the built-in graphics can stutter " +
+            "less with more. Memory the graphics take is gone from Windows and your apps, so with 16 GB or less leave " +
+            "them plenty. Open Intel Graphics Software and look for Shared GPU Memory Override in its graphics " +
+            "settings. The app can't change it for you: Intel's driver library has no setting for it.",
+        Sources:
+        [
+            new("Tom's Hardware: Intel's new graphics driver lets Core Ultra laptops dedicate up to 87% of memory to the iGPU (community)",
+                "https://www.tomshardware.com/pc-components/gpu-drivers/intels-new-graphics-driver-lets-you-dedicate-up-to-87-percent-of-laptop-memory-capacity-to-the-igpu-for-vram-core-ultra-cpus-get-shared-gpu-memory-override-feature"),
+        ])
+    {
+        Applicability = new(RequiresAll: HardwareTraits.Laptop | HardwareTraits.IntelGpu | HardwareTraits.CoreUltraCpu),
+    };
+
+    /// <summary>The advice that goes with Intel's settings on the Gaming page.</summary>
+    public static IReadOnlyList<Advice> Advice { get; } = [SharedGpuMemoryAdvice];
+
+    public static IReadOnlyList<TweakDefinition> All { get; } =
+    [
+        LowLatencyOn,
+        MaxFrameRate60, MaxFrameRate117, MaxFrameRate141, MaxFrameRate162, MaxFrameRate237,
+        VerticalSyncOff, VerticalSyncOn,
+        FramePacingSmoothest, FramePacingCompetitive,
+        AdaptiveSyncPlusOn, PrebuiltShadersOn, EnduranceGamingOn,
+        TextureFilteringPerformance,
+    ];
 
     /// <summary>Settings for one game at a time, each next to its all-games setting.</summary>
-    public static IReadOnlyList<PerGameTweak> PerGame { get; } = [LowLatencyForGame, VerticalSyncOffForGame];
+    public static IReadOnlyList<PerGameTweak> PerGame { get; } = [LowLatencyForGame, VerticalSyncOffForGame, TextureFilteringPerformanceForGame];
 
-    public static IReadOnlyList<ChoiceGroup> Choices { get; } = [VerticalSyncChoice];
+    public static IReadOnlyList<ChoiceGroup> Choices { get; } = [MaxFrameRateChoice, VerticalSyncChoice, FramePacingChoice];
 
     private static TweakDefinition Intel(
         string id, string name, string summary, string whatItDoes, string evidence, IReadOnlyList<Source> sources, EvidenceTier tier,

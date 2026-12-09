@@ -119,9 +119,13 @@ public static partial class HardwareNames
     [GeneratedRegex(@"^(AYANEO|AYADEVICE|ONE-NETBOOK|GPD)\b", RegexOptions.IgnoreCase)]
     private static partial Regex HandheldMaker();
 
-    /// <summary><see cref="HardwareTraits.DualCcdX3dCpu"/> for the Ryzen X3D parts with two CCDs.</summary>
+    /// <summary>
+    /// <see cref="HardwareTraits.DualCcdX3dCpu"/> for the Ryzen X3D parts with two CCDs, and
+    /// <see cref="HardwareTraits.CoreUltraCpu"/> for Intel's Core Ultra processors.
+    /// </summary>
     public static HardwareTraits FromCpuName(string cpuName) =>
-        DualCcdX3d().IsMatch(cpuName) ? HardwareTraits.DualCcdX3dCpu : HardwareTraits.None;
+        (DualCcdX3d().IsMatch(cpuName) ? HardwareTraits.DualCcdX3dCpu : HardwareTraits.None) |
+        (CoreUltra().IsMatch(cpuName) ? HardwareTraits.CoreUltraCpu : HardwareTraits.None);
 
     /// <summary><see cref="HardwareTraits.FrameGenerationGpu"/> for NVIDIA GeForce RTX 40 and 50 series cards.</summary>
     public static HardwareTraits FromGpuName(string gpuName) =>
@@ -130,6 +134,10 @@ public static partial class HardwareNames
     // 7900X3D, 7950X3D, 9900X3D, 9950X3D. The 5800X3D, 7800X3D and 9800X3D have one CCD.
     [GeneratedRegex(@"\b[79]9[05]0X3D\b", RegexOptions.IgnoreCase)]
     private static partial Regex DualCcdX3d();
+
+    // "Intel(R) Core(TM) Ultra 7 155H". Intel's Core 3, 5 and 7 without "Ultra" have older graphics.
+    [GeneratedRegex(@"\bCore(\(TM\))?\s+Ultra\b", RegexOptions.IgnoreCase)]
+    private static partial Regex CoreUltra();
 
     [GeneratedRegex(@"\bRTX\s*[45]0\d0\b", RegexOptions.IgnoreCase)]
     private static partial Regex FrameGeneration();

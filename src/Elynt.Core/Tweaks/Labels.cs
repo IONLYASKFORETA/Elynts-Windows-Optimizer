@@ -23,6 +23,8 @@ public enum TweakPurpose
     Picture,
     /// <summary>A fix for a problem some PCs have (flicker, black screens), not a speed tweak to try on every PC.</summary>
     Fix,
+    /// <summary>Makes a laptop's battery last longer while games run, rather than making them faster (Endurance Gaming).</summary>
+    Battery,
 }
 
 /// <summary>
@@ -106,6 +108,8 @@ public enum HardwareTraits
     Handheld = 1 << 11,
     /// <summary>16 GB of memory or less, where what runs beside a game matters most.</summary>
     LowMemory = 1 << 12,
+    /// <summary>An Intel Core Ultra processor, whose built-in Arc graphics Intel Graphics Software can give more shared memory.</summary>
+    CoreUltraCpu = 1 << 13,
 }
 
 /// <summary>A warning shown on a tweak only when this PC has all of <paramref name="When"/>.</summary>
@@ -172,6 +176,7 @@ public sealed record Applicability(
             HardwareTraits.MultipleGpus => "two graphics chips or cards",
             HardwareTraits.Handheld => "a handheld gaming PC",
             HardwareTraits.LowMemory => "16 GB of memory or less",
+            HardwareTraits.CoreUltraCpu => "an Intel Core Ultra CPU",
             _ => t.ToString(),
         }));
 }

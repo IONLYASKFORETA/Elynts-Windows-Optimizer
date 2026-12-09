@@ -16,7 +16,7 @@ public class IntelDriverSettingTests
 
     private readonly FakeIntel3dFeatures _intel = new();
     private readonly FakeRegistry _registry = new();
-    private readonly FakeSystemInfo _system = new() { Hardware = HardwareTraits.IntelGpu | HardwareTraits.IntelCpu };
+    private readonly FakeSystemInfo _system = new() { Hardware = HardwareTraits.IntelGpu | HardwareTraits.IntelCpu | HardwareTraits.VrrDisplay };
     private readonly ChangeJournal _journal = new(new InMemoryJournalStore());
     private readonly FakeDriverInventory _drivers = new();
 
@@ -199,6 +199,124 @@ public class IntelDriverSettingTests
         Assert.Equal((false, TakesEffect.Usual, false), (forGame.ProfileEligible, forGame.TakesEffect, forGame.AllGames));
         Assert.Equal((false, true), (template.ProfileEligible, template.PerGame));
         Assert.False(engine.SaveProfile(new GameProfile(Game) { TweakIds = [LowLatencyFor(Game)] }).Succeeded);
+    }
+
+    [Fact]
+    public void The_latency_frame_cap_sync_pacing_and_shader_settings_are_situational_and_texture_filtering_possible_placebo()
+    {
+        var tweaks = NewEngine().ListTweaks().Where(t => t.Id.StartsWith("gaming.intel-", StringComparison.Ordinal) && !t.PerGame).ToList();
+
+        Assert.Equal(
+            ["Low latency: On", "Max frame rate: 60 fps", "Max frame rate: 117 fps", "Max frame rate: 141 fps", "Max frame rate: 162 fps",
+             "Max frame rate: 237 fps", "Vertical sync: Off", "Vertical sync: On", "Frame pacing: Smoothest", "Frame pacing: Competitive",
+             "Adaptive Sync Plus: On", "Prebuilt shader download: On"],
+            tweaks.Where(t => t.Tier == EvidenceTier.Situational).Select(t => t.Name));
+        Assert.Equal(["Texture filtering: Performance"], tweaks.Where(t => t.Tier == EvidenceTier.PossiblePlacebo).Select(t => t.Name));
+    }
+
+    [Fact]
+    public void A_frame_cap_is_picked_from_common_caps_and_the_default_takes_the_cap_off_again()
+    {
+        var engine = NewEngine();
+
+        engine.Choose(IntelDriverTweaks.MaxFrameRateChoice.Id, IntelDriverTweaks.MaxFrameRate141.Id);
+        var other = engine.Choose(IntelDriverTweaks.MaxFrameRateChoice.Id, IntelDriverTweaks.MaxFrameRate162.Id);
+
+        Assert.True(other.Succeeded, other.Message);
+        Assert.Equal(162u, _intel.ValueIn(IntelIgclSettings.FrameLimit));
+
+        var none = engine.Choose(IntelDriverTweaks.MaxFrameRateChoice.Id, null);
+
+        Assert.True(none.Succeeded, none.Message);
+        Assert.Equal(0u, _intel.ValueIn(IntelIgclSettings.FrameLimit));
+    }
+
+    [Fact]
+    public void Endurance_Gaming_shows_on_laptops_only_labelled_a_battery_setting()
+    {
+        Assert.DoesNotContain(NewEngine().ListTweaks(), t => t.Id == IntelDriverTweaks.EnduranceGamingOn.Id);
+
+        _system.Hardware |= HardwareTraits.Laptop;
+        var engine = NewEngine();
+        var view = engine.ListTweaks().Single(t => t.Id == IntelDriverTweaks.EnduranceGamingOn.Id);
+        var on = engine.Apply(IntelDriverTweaks.EnduranceGamingOn.Id);
+
+        Assert.Equal(TweakPurpose.Battery, view.Purpose);
+        Assert.True(on.Succeeded, on.Message);
+        Assert.Equal(IntelIgclSettings.EnduranceGamingOnBalanced, _intel.ValueIn(IntelIgclSettings.EnduranceGaming));
+    }
+
+    [Fact]
+    public void A_PC_with_Intel_and_NVIDIA_graphics_shows_one_group_for_each_named_after_its_GPU()
+    {
+        _system.Hardware |= HardwareTraits.NvidiaGpu | HardwareTraits.MultipleGpus;
+        _drivers.Adapters =
+        [
+            new DisplayAdapter("Intel(R) Arc(TM) Graphics", @"PCI\VEN_8086&DEV_7D55", "32.0.101.6913"),
+            new DisplayAdapter("NVIDIA GeForce RTX 4060 Laptop GPU", @"PCI\VEN_10DE&DEV_28E0", "32.0.15.9174"),
+        ];
+        var system = Adapters() with { DriverSettings = [new NvidiaDriverSettings(new FakeNvidiaDrs()), new IntelDriverSettings(_intel)] };
+
+        var tweaks = new Engine(Catalogue.Default, system, _journal, "S-1-5-21-test").ListTweaks();
+
+        Assert.Equal(
+            ["Graphics driver · NVIDIA GeForce RTX 4060 Laptop GPU", "Graphics driver · Intel(R) Arc(TM) Graphics"],
+            tweaks.Select(t => t.Group).Where(g => g?.StartsWith(GpuDriverTweaks.Group, StringComparison.Ordinal) == true).Distinct());
+        Assert.Equal("Graphics driver · Intel(R) Arc(TM) Graphics", tweaks.Single(t => t.Id == LowLatency).Group);
+        Assert.Equal("Graphics driver · NVIDIA GeForce RTX 4060 Laptop GPU", tweaks.Single(t => t.Id == GpuDriverTweaks.NvidiaLowLatencyOn.Id).Group);
+    }
+
+    [Fact]
+    public void Nothing_from_Intels_driver_shows_on_a_PC_without_Intel_graphics()
+    {
+        _system.Hardware = HardwareTraits.NvidiaGpu | HardwareTraits.AmdCpu;
+
+        var tweaks = NewEngine().ListTweaks();
+
+        Assert.DoesNotContain(tweaks, t => t.Id.StartsWith("gaming.intel-", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Nothing_from_Intels_driver_shows_when_its_settings_cant_be_read()
+    {
+        _intel.UnavailableReason = "Intel's driver settings aren't available: the Intel driver's control library didn't start.";
+        var engine = NewEngine();
+
+        var tweaks = engine.ListTweaks();
+        var on = engine.Apply(LowLatency);
+
+        Assert.DoesNotContain(tweaks, t => t.Id.StartsWith("gaming.intel-", StringComparison.Ordinal));
+        Assert.False(on.Succeeded);
+        Assert.Contains("control library didn't start", on.Message);
+    }
+
+    [Fact]
+    public void A_setting_the_driver_doesnt_offer_is_hidden_and_one_it_offers_for_all_games_only_cant_be_set_for_a_game()
+    {
+        _intel.Unsupported(IntelIgclSettings.FramePacing);
+        _intel.PerApp(IntelIgclSettings.LowLatency, false);
+        var engine = NewEngine();
+
+        var tweaks = engine.ListTweaks();
+        var forGame = engine.Apply(LowLatencyFor(Game));
+
+        Assert.DoesNotContain(tweaks, t => t.Id == IntelDriverTweaks.FramePacingSmoothest.Id);
+        Assert.Contains(tweaks, t => t.Id == LowLatency);
+        Assert.False(forGame.Succeeded);
+        Assert.Contains("for all games only", forGame.Message);
+    }
+
+    [Fact]
+    public void On_a_Core_Ultra_laptop_the_Gaming_page_says_where_Intel_keeps_shared_GPU_memory()
+    {
+        Assert.DoesNotContain(NewEngine().ListAdvice(), a => a.Id == IntelDriverTweaks.SharedGpuMemoryAdvice.Id);
+
+        _system.Hardware |= HardwareTraits.Laptop | HardwareTraits.CoreUltraCpu;
+        var advice = Assert.Single(NewEngine().ListAdvice(), a => a.Id == IntelDriverTweaks.SharedGpuMemoryAdvice.Id);
+
+        Assert.Equal(Sections.Gaming, advice.Section);
+        Assert.Contains("Intel Graphics Software", advice.Text);
+        Assert.Contains("Shared GPU Memory Override", advice.Text);
     }
 
     // ---- helpers ----
