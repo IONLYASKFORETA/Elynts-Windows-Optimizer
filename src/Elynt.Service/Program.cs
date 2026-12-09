@@ -57,6 +57,8 @@ try
     [
         new Elynt.Core.Drivers.NvidiaDriverSettings(sp.GetRequiredService<NvapiDrs>()),
         new Elynt.Core.Drivers.IntelDriverSettings(sp.GetRequiredService<IgclGpuTuning>()),
+        // AMD's shares the tuning's ADLX session, which also counts ADLX's settings-changed events for live drift.
+        new Elynt.Core.Drivers.AmdDriverSettings(sp.GetRequiredService<AdlxGpuTuning>()),
     ]);
     builder.Services.AddSingleton(sp => new GpuTuning(
         [
