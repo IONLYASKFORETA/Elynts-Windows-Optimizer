@@ -34,6 +34,8 @@ namespace
     std::vector<ctl_device_adapter_handle_t> g_gpus;
     // Every Intel graphics adapter, tunable or not, for the driver settings; a card comes before built-in graphics.
     std::vector<ctl_device_adapter_handle_t> g_graphics;
+    // The 3D features as last listed, so a read or set knows each value's type without listing them again.
+    std::vector<ctl_3d_feature_details_t> g_features3d;
 
     enum Control { FrequencyOffset = 0, VoltageOffset = 1, PowerLimit = 2, TemperatureLimit = 3 };
 
@@ -106,9 +108,13 @@ namespace
         return res;
     }
 
+    // Endurance Gaming and Adaptive Sync Plus are carried only in the structures Intel's sample uses; a driver that
+    // reports them another way leaves them out rather than have a value read the wrong way.
     bool Carried(const ctl_3d_feature_details_t& details)
     {
         if (details.FeatureType == CTL_3D_FEATURE_LIVE_STATE) return false;
+        if (details.FeatureType == CTL_3D_FEATURE_ENDURANCE_GAMING || details.FeatureType == CTL_3D_FEATURE_ADAPTIVE_SYNC_PLUS)
+            return details.ValueType == CTL_PROPERTY_VALUE_TYPE_CUSTOM;
         switch (details.ValueType)
         {
         case CTL_PROPERTY_VALUE_TYPE_BOOL:
@@ -116,8 +122,6 @@ namespace
         case CTL_PROPERTY_VALUE_TYPE_UINT32:
         case CTL_PROPERTY_VALUE_TYPE_ENUM:
             return true;
-        case CTL_PROPERTY_VALUE_TYPE_CUSTOM:
-            return details.FeatureType == CTL_3D_FEATURE_ENDURANCE_GAMING || details.FeatureType == CTL_3D_FEATURE_ADAPTIVE_SYNC_PLUS;
         default:
             return false;
         }
@@ -128,12 +132,18 @@ namespace
     {
         auto gpu = Graphics();
         if (!gpu) return CTL_RESULT_ERROR_INVALID_NULL_HANDLE;
-        std::vector<ctl_3d_feature_details_t> all;
-        ctl_result_t res = Features3d(gpu, all);
-        if (res != CTL_RESULT_SUCCESS) return res;
-        const ctl_3d_feature_details_t* details = nullptr;
-        for (const auto& one : all)
-            if (one.FeatureType == feature) details = &one;
+        auto find = [feature]() -> const ctl_3d_feature_details_t* {
+            for (const auto& one : g_features3d)
+                if (one.FeatureType == feature) return &one;
+            return nullptr;
+        };
+        ctl_result_t res = CTL_RESULT_SUCCESS;
+        if (!find())
+        {
+            res = Features3d(gpu, g_features3d);
+            if (res != CTL_RESULT_SUCCESS) return res;
+        }
+        const ctl_3d_feature_details_t* details = find();
         if (!details || !Carried(*details)) return CTL_RESULT_ERROR_UNSUPPORTED_FEATURE;
 
         std::string name = app ? app : "";
@@ -153,7 +163,7 @@ namespace
             getset.ApplicationNameLength = static_cast<int8_t>(name.size());
         }
         getset.ValueType = details->ValueType;
-        if (feature == CTL_3D_FEATURE_ENDURANCE_GAMING && details->ValueType == CTL_PROPERTY_VALUE_TYPE_CUSTOM)
+        if (feature == CTL_3D_FEATURE_ENDURANCE_GAMING)
         {
             getset.pCustomValue = &endurance;
             getset.CustomValueSize = sizeof(endurance);
@@ -263,6 +273,7 @@ extern "C"
     {
         g_gpus.clear();
         g_graphics.clear();
+        g_features3d.clear();
         if (g_api) ctlClose(g_api);
         g_api = nullptr;
     }
@@ -389,11 +400,10 @@ extern "C"
         if (!out || !count || capacity < 0) return CTL_RESULT_ERROR_INVALID_ARGUMENT;
         auto gpu = Graphics();
         if (!gpu) return CTL_RESULT_ERROR_INVALID_NULL_HANDLE;
-        std::vector<ctl_3d_feature_details_t> all;
-        ctl_result_t res = Features3d(gpu, all);
+        ctl_result_t res = Features3d(gpu, g_features3d);
         if (res != CTL_RESULT_SUCCESS) return Code(res);
         *count = 0;
-        for (const auto& details : all)
+        for (const auto& details : g_features3d)
         {
             if (*count >= capacity) break;
             out[*count].feature = static_cast<int>(details.FeatureType);
