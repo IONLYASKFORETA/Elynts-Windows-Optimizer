@@ -22,6 +22,7 @@ public sealed class PageIcon : IValueConverter
         Sections.Drivers => "",
         Sections.Overclocking => "",
         MainViewModel.PerGameProfiles => "",
+        MainViewModel.ResultsPage => "",
         MainViewModel.UndoHistory => "",
         MainViewModel.Settings => "",
         _ => "",

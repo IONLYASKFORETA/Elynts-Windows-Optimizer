@@ -2,11 +2,14 @@ using Elynt.Core.Apps;
 using Elynt.Core.Bios;
 using Elynt.Core.Drivers;
 using Elynt.Core.Journal;
+using Elynt.Core.Measuring;
 using Elynt.Core.Profiles;
 using Elynt.Core.Registry;
 using Elynt.Core.Sensors;
 using Elynt.Core.Services;
 using Elynt.Core.Startup;
+using Elynt.Core.Tests.Measuring;
+using Elynt.Core.Tests.Profiles;
 using Elynt.Core.Tests.Services;
 using Elynt.Core.Tests.Startup;
 using Elynt.Core.Tuning;
@@ -162,7 +165,50 @@ public static class SamplePc
         }).Succeeded, "saving Fortnite's profile");
         // A clean from when the PC had an AMD card, so Drivers has a backup to restore.
         Check(engine.CleanDrivers(new DriverCleanRequest(GpuVendor.Amd)).Succeeded, "cleaning the old AMD drivers");
+        PlayGames(engine);
         return engine;
+    }
+
+    /// <summary>The capture's reason for VALORANT's newest session, which an anti-cheat stopped.</summary>
+    public const string StoppedCapture =
+        "PresentMon stopped while the game was still running, so an anti-cheat or another capture tool may have stopped it.";
+
+    /// <summary>
+    /// Play sessions for Results, recorded by the real session recorder from scripted frames: Fortnite yesterday and
+    /// today, today GPU-bound with stutters; VALORANT yesterday, then today a capture that stopped early. Times are
+    /// from now, so the window says "Yesterday" and "Today".
+    /// </summary>
+    private static void PlayGames(Engine engine)
+    {
+        var events = new FakeProcessEvents();
+        var capture = new FakeFrameCapture();
+        var clock = new FakeClock(DateTimeOffset.Now.AddHours(-27));
+        using var recorder = new SessionRecorder(events, capture, _ => engine, clock);
+        var pid = 4000;
+
+        // The first 2 minutes are left out whatever they hold. After them, every so often a slow frame (the lows) and
+        // now and then a stutter.
+        var warmUp = FakeFrameCapture.Steady(25, TimeSpan.FromMinutes(2));
+        Play(Fortnite, TimeSpan.FromHours(2), [.. warmUp, .. FakeFrameCapture.Steady(165, TimeSpan.FromMinutes(3), (i, f) =>
+            Slow(i % 900 == 450 ? 40 : i % 40 == 20 ? 8 : null, f with { GpuBusyMs = 3.6, CpuBusyMs = 5.4, InputLagMs = i % 60 == 0 ? 22 : null }))]);
+        Play(Valorant, TimeSpan.FromHours(22), [.. warmUp, .. FakeFrameCapture.Steady(240, TimeSpan.FromMinutes(3), (i, f) =>
+            Slow(i % 60 == 30 ? 5.5 : null, f with { GpuBusyMs = 2.1, CpuBusyMs = 3.2, InputLagMs = i % 80 == 0 ? 14 : null }))]);
+        Play(Fortnite, TimeSpan.FromHours(2), [.. warmUp, .. FakeFrameCapture.Steady(144, TimeSpan.FromMinutes(4), (i, f) =>
+            Slow(i % 700 == 350 ? 40 : i % 50 == 25 ? 9.5 : null,
+                f with { GpuBusyMs = f.FrameTimeMs * 0.97, CpuBusyMs = 4.1, InputLagMs = i % 60 == 0 ? 25 : null }))]);
+        Play(Valorant, TimeSpan.Zero, [.. warmUp, .. FakeFrameCapture.Steady(240, TimeSpan.FromMinutes(1))], StoppedCapture);
+
+        void Play(string exe, TimeSpan breakAfter, IEnumerable<FrameRow> frames, string? stopsEarly = null)
+        {
+            var rows = frames.ToList();
+            capture.Next(rows, stopsEarly);
+            events.Start(++pid, exe, User);
+            clock.Advance(TimeSpan.FromMilliseconds(rows.Sum(f => f.FrameTimeMs)));
+            events.Exit(pid);
+            clock.Advance(breakAfter);
+        }
+
+        static FrameRow Slow(double? ms, FrameRow frame) => ms is { } slow ? frame with { FrameTimeMs = slow, DisplayedTimeMs = slow } : frame;
     }
 
     private static void Check(bool succeeded, string what)

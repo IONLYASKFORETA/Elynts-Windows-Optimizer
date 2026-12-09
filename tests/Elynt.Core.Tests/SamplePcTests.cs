@@ -91,6 +91,27 @@ public sealed class SamplePcTests : IDisposable
     }
 
     [Fact]
+    public void Results_has_two_games_one_gpu_bound_and_one_whose_newest_session_failed()
+    {
+        var engine = NewEngine();
+
+        var results = engine.ListResults();
+        Assert.True(results.MeasureEveryGame);
+        Assert.True(results.Games.Count >= 2);
+        var failed = Assert.Single(results.Games, g => g.Latest.Failure is not null);
+        Assert.Equal(SamplePc.StoppedCapture, failed.Latest.Failure);
+        var bound = Assert.Single(results.Games, g => g.Latest.Totals?.GpuBound == true);
+
+        // Each game's report has a session list of two or more and a last measured session with its chart.
+        foreach (var game in new[] { failed, bound })
+        {
+            var report = engine.GetGameReport(game.GameId);
+            Assert.True(report.Sessions.Count >= 2);
+            Assert.NotNull(report.LastMeasured?.FrameTimes);
+        }
+    }
+
+    [Fact]
     public void The_undo_history_has_an_undone_row_and_drift_whose_undo_is_refused()
     {
         var engine = NewEngine();

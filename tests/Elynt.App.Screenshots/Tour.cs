@@ -122,6 +122,14 @@ internal static partial class Tour
                 await SettleAsync();
                 Shoot(window, folder, $"{name}-game-without-exe", screen);
             }
+            // A game whose newest session couldn't be measured, so the report draws why, beside its last measured session.
+            if (model.HasResultSelection)
+            {
+                await model.Results.SelectAsync(model.Results.Games.FirstOrDefault(g => g.LastFailed)
+                    ?? throw new InvalidOperationException("The sample PC has no game whose newest session failed."));
+                await SettleAsync();
+                Shoot(window, folder, $"{name}-failed-session", screen);
+            }
             if (model.HasRepairSelection && model.RepairTools.Count > 1)
             {
                 model.SelectedRepairTool = model.RepairTools.MaxBy(t => t.View.WhatItDoes.Length + t.View.ExactCommands.Sum(c => c.Length));
@@ -259,6 +267,15 @@ internal static partial class Tour
                 // The game with a profile, so the detail pane's editor shows its power plan, apps to close and settings.
                 model.Profiles.SelectedGame = model.Profiles.Games.FirstOrDefault(g => g.HasProfile)
                     ?? throw new InvalidOperationException("The sample PC's game profile didn't load.");
+                await SettleAsync();
+                break;
+            case MainViewModel.ResultsPage:
+                // The GPU-bound game, so the report draws its numbers, the GPU-bound note and its frame times.
+                await model.Results.LoadAsync();
+                await model.Results.SelectAsync(model.Results.Games.FirstOrDefault(g => g.GpuBound)
+                    ?? throw new InvalidOperationException("The sample PC's play sessions didn't load."));
+                if (model.Results.Report is not { HasChart: true, GpuBound: true })
+                    throw new InvalidOperationException("The GPU-bound game's report has no chart.");
                 await SettleAsync();
                 break;
             case MainViewModel.UndoHistory:

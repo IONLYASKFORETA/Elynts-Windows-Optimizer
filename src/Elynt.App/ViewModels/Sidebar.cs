@@ -14,7 +14,7 @@ public static class Sidebar
     public static IReadOnlyList<SidebarGroup> Groups { get; } =
     [
         new("", [MainViewModel.Home]),
-        new("PLAY", [Sections.Gaming, MainViewModel.PerGameProfiles, Sections.Overclocking, Sections.Drivers]),
+        new("PLAY", [Sections.Gaming, MainViewModel.PerGameProfiles, MainViewModel.ResultsPage, Sections.Overclocking, Sections.Drivers]),
         new("WINDOWS", [Sections.DebloatAndPrivacy, Sections.Security, Sections.WindowsUpdate, Sections.StartupAndServices]),
         new("TOOLS", [Sections.Apps, Sections.Cleanup, Sections.Repair]),
     ];
