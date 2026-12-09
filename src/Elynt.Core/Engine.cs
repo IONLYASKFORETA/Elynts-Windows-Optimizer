@@ -398,7 +398,8 @@ public sealed partial class Engine(
     Tuning.Cpu.CpuTuning? cpuTuning = null,
     Measuring.ISessionStore? sessions = null,
     Checks.IDismissalStore? checkDismissals = null,
-    Random? random = null) : IEngine
+    Random? random = null,
+    Measuring.LiveFeed? live = null) : IEngine
 {
     private readonly TimeProvider _clock = clock ?? system.Clock;
     private readonly ILogger _log = logger ?? NullLogger<Engine>.Instance;

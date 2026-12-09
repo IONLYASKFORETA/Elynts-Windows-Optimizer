@@ -793,6 +793,8 @@ public sealed class MainViewModel(
         Cpu = null;
         _home?.Clear();
         _pcChecks?.Clear();
+        if (_results is not null)
+            _results.Active = false;
         var client = _client;
         _client = null;
         if (client is not null)
@@ -930,6 +932,9 @@ public sealed class MainViewModel(
             _ = Profiles.LoadAsync();
         if (IsResultsPage)
             _ = Results.LoadAsync();
+        // Results follows the game being played, live, only while it shows.
+        if (IsResultsPage || _results is not null)
+            Results.Active = IsResultsPage;
 
         Notes.Show(SelectedPage);
         Tweaks.Clear();

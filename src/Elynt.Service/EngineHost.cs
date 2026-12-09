@@ -34,6 +34,7 @@ internal sealed class EngineHost(
     IProfileStore profiles,
     ProfileNotes profileNotes,
     Elynt.Core.Measuring.ISessionStore sessions,
+    Elynt.Core.Measuring.LiveFeed live,
     WindowsProcesses processes,
     WindowsTimerResolution timer,
     ProfileHost profileHost,
@@ -204,6 +205,7 @@ internal sealed class EngineHost(
             profiles: profiles,
             profileNotes: profileNotes,
             sessions: sessions,
-            checkDismissals: _checkDismissals);
+            checkDismissals: _checkDismissals,
+            live: live);
     }
 }

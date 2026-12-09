@@ -110,6 +110,7 @@ public static class SamplePc
         var clock = new EarlierClock();
         var nvidia = new FakeNvidiaDrs();
         var power = new FakePowerPlans();
+        var live = new LiveFeed();
         var engine = new Engine(
             Catalogue.Default,
             new SystemAdapters(
@@ -158,7 +159,8 @@ public static class SamplePc
             new ChangeJournal(new InMemoryJournalStore()),
             User,
             gpuTuning: gpuTuning,
-            cpuTuning: cpuTuning);
+            cpuTuning: cpuTuning,
+            live: live);
 
         // Changes from four days ago, yesterday and today, so the Undo history groups its rows under each day.
         clock.Back = TimeSpan.FromDays(4);
@@ -209,7 +211,7 @@ public static class SamplePc
         }).Succeeded, "saving Fortnite's profile");
         // A clean from when the PC had an AMD card, so Drivers has a backup to restore.
         Check(engine.CleanDrivers(new DriverCleanRequest(GpuVendor.Amd)).Succeeded, "cleaning the old AMD drivers");
-        PlayGames(engine, games);
+        PlayGames(engine, games, live);
         DismissChecks(engine);
         return engine;
     }
@@ -258,15 +260,17 @@ public static class SamplePc
     /// two changes made between them: Fortnite's 1% lows rose ("Better"), Counter-Strike 2's average FPS fell ("Worse"),
     /// VALORANT has one session since ("Not enough play yet"), and The Witcher 3 updated with the changes ("Started again
     /// after an update"). Then Fortnite yesterday, GPU-bound, and VALORANT today, a capture that stopped early. Times are
-    /// from now, so the window says "Yesterday" and "Today".
+    /// from now, so the window says "Yesterday" and "Today". VALORANT is running again now, "Playing now" with one second
+    /// of play in its live readout, which holds still so the shots stay the same.
     /// </summary>
-    private static void PlayGames(Engine engine, FakeGameSources games)
+    private static void PlayGames(Engine engine, FakeGameSources games, LiveFeed live)
     {
         var events = new FakeProcessEvents();
         var capture = new FakeFrameCapture();
         var now = DateTimeOffset.Now;
         var clock = new FakeClock(now.AddDays(-6));
-        using var recorder = new SessionRecorder(events, capture, _ => engine, clock);
+        // Never disposed, which would end the game left running at the end.
+        _ = new SessionRecorder(events, capture, _ => engine, clock, live: live);
         var pid = 4000;
         games.Version(Fortnite, "5.4.39.0").Version(Cs2, "1.40.8.1").Version(Valorant, "10.2.0.3118").Version(Witcher3, "4.0.4.65");
 
@@ -303,6 +307,11 @@ public static class SamplePc
             Slow(i % 700 == 350 ? 40 : i % 50 == 25 ? 9.5 : null,
                 f with { GpuBusyMs = f.FrameTimeMs * 0.97, CpuBusyMs = 4.1, InputLagMs = i % 60 == 0 ? 25 : null }))], TimeSpan.FromHours(26));
         Play(Valorant, [.. FakeFrameCapture.Steady(25, TimeSpan.FromMinutes(2)), .. FakeFrameCapture.Steady(240, TimeSpan.FromMinutes(1))], TimeSpan.Zero, StoppedCapture);
+
+        // Running now: 236 frames over a second, one of them a 14 ms hitch.
+        capture.Next([.. Enumerable.Repeat(new FrameRow(4.2, DisplayedTimeMs: 4.2, PresentMode: "Hardware: Independent Flip", FrameType: "Application"), 235),
+            new FrameRow(14, DisplayedTimeMs: 14, PresentMode: "Hardware: Independent Flip", FrameType: "Application")]);
+        events.Start(++pid, Valorant, User);
 
         // Minutes of play: the CPU the limit, now and then a stutter, and clicks for the input lag.
         static IEnumerable<FrameRow> Played(double fps, double lows, int minutes = 5) => FakeFrameCapture.Session(fps, lows, TimeSpan.FromMinutes(minutes), (i, f) =>

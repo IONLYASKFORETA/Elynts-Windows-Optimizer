@@ -142,9 +142,9 @@ public sealed class SamplePcTests : IDisposable
         var results = engine.ListResults();
         Assert.True(results.MeasureEveryGame);
         Assert.True(results.Games.Count >= 2);
-        var failed = Assert.Single(results.Games, g => g.Latest.Failure is not null);
-        Assert.Equal(SamplePc.StoppedCapture, failed.Latest.Failure);
-        var bound = Assert.Single(results.Games, g => g.Latest.Totals?.GpuBound == true);
+        var failed = Assert.Single(results.Games, g => g.Latest?.Failure is not null);
+        Assert.Equal(SamplePc.StoppedCapture, failed.Latest!.Failure);
+        var bound = Assert.Single(results.Games, g => g.Latest?.Totals?.GpuBound == true);
 
         // Each game's report has a session list of two or more and a last measured session with its chart.
         foreach (var game in new[] { failed, bound })
@@ -152,6 +152,32 @@ public sealed class SamplePcTests : IDisposable
             var report = engine.GetGameReport(game.GameId);
             Assert.True(report.Sessions.Count >= 2);
             Assert.NotNull(report.LastMeasured?.FrameTimes);
+        }
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task Results_has_a_game_playing_now_with_a_live_readout_that_holds_still_for_the_shots()
+    {
+        var engine = NewEngine();
+        var playing = Assert.Single(engine.ListResults().Games, g => g.Playing);
+        var readouts = new List<LiveReadout>();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+        var watching = engine.WatchLiveAsync(playing.GameId, new Collect(readouts), stop.Token);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+        await stop.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => watching);
+        var readout = Assert.Single(readouts);
+        Assert.Equal(("VALORANT", 236, 4.2, 14), (readout.Game, Math.Round(readout.Frames!.Fps), Math.Round(readout.Frames.FrameTimeMs, 1), readout.Frames.SlowestMs));
+    }
+
+    private sealed class Collect(List<LiveReadout> into) : IProgress<LiveReadout>
+    {
+        public void Report(LiveReadout value)
+        {
+            lock (into)
+                into.Add(value);
         }
     }
 

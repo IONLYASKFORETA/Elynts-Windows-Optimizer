@@ -37,7 +37,8 @@ rather than to the page's resources (CI fails on a colour outside `Theme/`).
 - **Text:** `Text.H1` (page title, set by the window), `Text.H2`, `Text.Body`, `Text.Dim`, `Text.Label` (small-caps
   heading: write the text in CAPITALS), `Text.Icon` (Segoe Fluent Icons glyphs), `Text.Lock` (the lock glyph a locked
   switch and a protected service show), `Text.Message` (the answer to the last action; takes no room while empty),
-  `Link` (a Hyperlink). Nothing smaller than 12 px, Windows' smallest text.
+  `Link` (a Hyperlink), `BigNumber` (Home's tile counts and the live readout's FPS, in the accent wave; set
+  `Theme.Text` for a plain one). Nothing smaller than 12 px, Windows' smallest text.
 - **Boxes:** `Card`, `Pill` (sets its text to 12 px: leave the TextBlock's size unset), `Pill.Warning` (orange: a risk),
   `Pill.Danger` (red: "Destructive", "Can't be undone"), `ReversibilityPill` + `LockPill` (a tweak's reversibility and
   lock, danger or plain), `RestartPill` + `RestartPillText` (a repair tool's restart need), `VerdictPillTemplate` (a

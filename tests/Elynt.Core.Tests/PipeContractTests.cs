@@ -53,8 +53,10 @@ public sealed class PipeContractTests : IAsyncLifetime
 
     public async ValueTask DisposeAsync()
     {
-        // A test that failed while holding a long job mustn't leave the server waiting on it.
+        // A test that failed while holding a long job or a live readout mustn't leave the server waiting on it.
         _engine.HoldLongJob?.TrySetResult();
+        _engine.HoldLive?.TrySetResult();
+        _engine.KeepReporting = false;
         await _client.DisposeAsync();
         await _stop.CancelAsync();
         await _server;
@@ -602,6 +604,65 @@ public sealed class PipeContractTests : IAsyncLifetime
 
         Assert.Equal(@"ClearSessions C:\Riot Games\VALORANT\live\VALORANT.exe", _engine.LastCall);
         AssertSameJson(_engine.ClearSessions("x"), result);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task WatchLive_streams_each_readout_then_the_end_unchanged()
+    {
+        var readouts = new List<LiveReadout>();
+
+        var end = await _client.WatchLiveAsync(@"C:\Riot Games\VALORANT\live\VALORANT.exe", new SyncCollect<LiveReadout>(readouts), TestContext.Current.CancellationToken);
+
+        Assert.Equal(@"WatchLive C:\Riot Games\VALORANT\live\VALORANT.exe", _engine.LastCall);
+        AssertSameJson(StubEngine.LiveReadouts, readouts);
+        AssertSameJson(StubEngine.LiveEnded, end);
+    }
+
+    [Fact]
+    public void The_live_readout_travels_in_the_one_event_envelope()
+    {
+        var line = EngineProtocol.Serialize(new EngineResponse(Event: new LiveReadoutEvent(StubEngine.LiveReadouts[1])));
+
+        var back = EngineProtocol.Deserialize<EngineResponse>(line);
+
+        Assert.Contains("\"event\":\"liveReadout\"", line);
+        AssertSameJson(StubEngine.LiveReadouts[1], Assert.IsType<LiveReadoutEvent>(back.Event).Readout);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task A_command_and_a_long_job_from_the_window_both_answer_while_a_live_readout_streams()
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        _engine.HoldLive = new TaskCompletionSource();
+        var watching = _client.WatchLiveAsync(@"C:\Riot Games\VALORANT\live\VALORANT.exe", null, cancellation);
+        await _engine.LiveStarted.Task.WaitAsync(cancellation);
+
+        // The same client the readout streams through: a wait here runs into the test's timeout.
+        var tweaks = await _client.ListTweaksAsync(cancellation);
+        var repaired = await _client.RunRepairAsync("some.repair", confirmed: true, null, cancellation);
+
+        Assert.Single(tweaks);
+        Assert.True(repaired.Succeeded);
+        Assert.False(watching.IsCompleted);
+        _engine.HoldLive.SetResult();
+        Assert.True((await watching).Succeeded);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task A_window_that_stops_watching_stops_the_live_readout_in_the_service()
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        _engine.KeepReporting = true;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        var watching = _client.WatchLiveAsync(@"C:\Riot Games\VALORANT\live\VALORANT.exe", null, stop.Token);
+        await _engine.LiveStarted.Task.WaitAsync(cancellation);
+
+        await stop.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => watching);
+        await _engine.LiveStopped.Task.WaitAsync(cancellation);
+        // The window's other commands carry on as before.
+        Assert.Single(await _client.ListTweaksAsync(cancellation));
     }
 
     [Fact]
@@ -1168,6 +1229,50 @@ public sealed class PipeContractTests : IAsyncLifetime
         {
             LastCall = $"ClearSessions {gameId}";
             return new(true, "Cleared VALORANT's 2 play sessions.");
+        }
+
+        public static readonly IReadOnlyList<LiveReadout> LiveReadouts =
+        [
+            new(@"C:\Riot Games\VALORANT\live\VALORANT.exe", "VALORANT"),
+            new(@"C:\Riot Games\VALORANT\live\VALORANT.exe", "VALORANT") { Frames = new LiveFrames(238.4, 4.19, 9.8) },
+        ];
+
+        public static readonly MeasuringResult LiveEnded = new(true, "VALORANT has closed, so its live readout has ended.");
+
+        /// <summary>When set, a live readout streams until this is set too, or the window stops it.</summary>
+        public TaskCompletionSource? HoldLive { get; set; }
+
+        /// <summary>A live readout keeps sending its newest readout, as a game does while it runs, until the window stops it.</summary>
+        public bool KeepReporting { get; set; }
+
+        /// <summary>Set once a live readout has sent its first readouts.</summary>
+        public TaskCompletionSource LiveStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>Set once the service has stopped a live readout because the window stopped watching.</summary>
+        public TaskCompletionSource LiveStopped { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<MeasuringResult> WatchLiveAsync(string gameId, IProgress<LiveReadout>? readouts = null, CancellationToken cancellation = default)
+        {
+            LastCall = $"WatchLive {gameId}";
+            foreach (var readout in LiveReadouts)
+                readouts?.Report(readout);
+            LiveStarted.TrySetResult();
+            try
+            {
+                while (KeepReporting)
+                {
+                    await Task.Delay(20, cancellation);
+                    readouts?.Report(LiveReadouts[^1]);
+                }
+                if (HoldLive is not null)
+                    await HoldLive.Task.WaitAsync(cancellation);
+            }
+            catch (OperationCanceledException)
+            {
+                LiveStopped.TrySetResult();
+                throw;
+            }
+            return LiveEnded;
         }
 
         public DesktopReadings? LastDesktop { get; private set; }

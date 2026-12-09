@@ -24,7 +24,8 @@ namespace Elynt.Core.Ipc;
 /// connection of its own, the long-job connection, and every other command keeps answering on the main one while it
 /// runs. Each long job added later (the driver latency test, Check my connection, the bufferbloat test, spot test runs)
 /// joins <see cref="EngineProtocol.IsLongRunning"/> and so goes over the long-job connection too. Long jobs take turns
-/// on it, as the service runs them one at a time anyway.
+/// on it, as the service runs them one at a time anyway. A stream (<see cref="EngineProtocol.IsStream"/>: a game's live
+/// readout) lasts as long as the game, so each one goes over a connection of its own, closed when it ends.
 /// </summary>
 public sealed partial class EnginePipeClient : IAsyncDisposable
 {
@@ -34,6 +35,8 @@ public sealed partial class EnginePipeClient : IAsyncDisposable
     // Opened by the first long job, and again by the next one after a long job loses it.
     private Connection? _longJobs;
     private readonly SemaphoreSlim _longJobTurn = new(1, 1);
+    // One for each stream while it runs.
+    private readonly HashSet<Connection> _streams = [];
     private volatile bool _disposed;
 
     private EnginePipeClient(string pipeName, TimeSpan timeout, Connection main)
@@ -283,22 +286,52 @@ public sealed partial class EnginePipeClient : IAsyncDisposable
         await _main.DisposeAsync();
         if (Interlocked.Exchange(ref _longJobs, null) is { } longJobs)
             await longJobs.DisposeAsync();
+        List<Connection> streams;
+        lock (_streams)
+            streams = [.. _streams];
+        foreach (var stream in streams)
+            await stream.DisposeAsync();
     }
 
     private Task<EngineResponse> SendAsync(
         EngineRequest request,
         CancellationToken cancellation,
         Action<EngineEvent>? onEvent = null) =>
-        EngineProtocol.IsLongRunning(request)
-            ? SendLongJobAsync(request, cancellation, onEvent)
-            : _main.SendAsync(request, cancellation, onEvent);
+        EngineProtocol.IsStream(request) ? SendStreamAsync(request, cancellation, onEvent)
+        : EngineProtocol.IsLongRunning(request) ? SendLongJobAsync(request, cancellation, onEvent)
+        : _main.SendAsync(request, cancellation, onEvent);
+
+    /// <summary>
+    /// Sends a stream over a connection opened for it and closed when it ends, however it ends. On the main or the
+    /// long-job connection it would hold up every command behind it for as long as the game runs. Closing the connection
+    /// is also how the service learns that the window has stopped listening.
+    /// </summary>
+    private async Task<EngineResponse> SendStreamAsync(EngineRequest request, CancellationToken cancellation, Action<EngineEvent>? onEvent)
+    {
+        var connection = await OpenConnectionAsync(cancellation);
+        try
+        {
+            lock (_streams)
+                _streams.Add(connection);
+            // The window let go of this client meanwhile, and closed the streams it knew of then.
+            if (_disposed)
+                throw ServiceConnectionLostException.BeforeSending(null);
+            return await connection.SendAsync(request, cancellation, onEvent);
+        }
+        finally
+        {
+            lock (_streams)
+                _streams.Remove(connection);
+            await connection.DisposeAsync();
+        }
+    }
 
     private async Task<EngineResponse> SendLongJobAsync(EngineRequest request, CancellationToken cancellation, Action<EngineEvent>? onEvent)
     {
         await _longJobTurn.WaitAsync(cancellation);
         try
         {
-            var connection = _longJobs ??= await OpenLongJobConnectionAsync(cancellation);
+            var connection = _longJobs ??= await OpenConnectionAsync(cancellation);
             try
             {
                 return await connection.SendAsync(request, cancellation, onEvent);
@@ -317,7 +350,8 @@ public sealed partial class EnginePipeClient : IAsyncDisposable
         }
     }
 
-    private async Task<Connection> OpenLongJobConnectionAsync(CancellationToken cancellation)
+    /// <summary>Opens another connection to the service, for long jobs or a stream.</summary>
+    private async Task<Connection> OpenConnectionAsync(CancellationToken cancellation)
     {
         Connection connection;
         try

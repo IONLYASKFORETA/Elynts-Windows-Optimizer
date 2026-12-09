@@ -75,6 +75,8 @@ try
     builder.Services.AddSingleton<WindowsProcesses>();
     builder.Services.AddSingleton<WindowsTimerResolution>();
     builder.Services.AddSingleton<Elynt.Core.Measuring.ISessionStore>(new Elynt.Core.Measuring.JsonFileSessionStore(ServicePaths.Sessions));
+    // The game being measured now: the session recorder feeds it, and each window's Engine streams it as the live readout.
+    builder.Services.AddSingleton<Elynt.Core.Measuring.LiveFeed>();
     builder.Services.AddSingleton<Elynt.Core.Measuring.IFrameCapture>(sp => new PresentMonCapture(
         new Elynt.Core.Measuring.PresentMonTool(ServicePaths.BundledPresentMon, ServicePaths.PresentMon),
         sp.GetRequiredService<ILogger<PresentMonCapture>>()));

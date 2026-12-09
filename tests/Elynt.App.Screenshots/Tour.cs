@@ -138,6 +138,18 @@ internal static partial class Tour
                 await SettleAsync();
                 Shoot(window, folder, $"{name}-game-without-exe", screen);
             }
+            // The game being played, so the report draws its live readout at the top, mid-game. A game that's played
+            // keeps the window out of its way: it must never be set to stay on top.
+            if (model.HasResultSelection)
+            {
+                await model.Results.SelectAsync(model.Results.Games.FirstOrDefault(g => g.Playing)
+                    ?? throw new InvalidOperationException("The sample PC has no game being played."));
+                await WaitUntilAsync(() => model.Results.Live?.HasFrames == true, TimeSpan.FromSeconds(30), () => "the live readout of the game being played");
+                if (window.Topmost)
+                    throw new InvalidOperationException("The window is set to stay on top, so it would sit over the game being played.");
+                await SettleAsync();
+                Shoot(window, folder, $"{name}-playing-now", screen);
+            }
             // A game whose newest session couldn't be measured, so the report draws why under its "Not enough play yet";
             // one a change made worse; and one an update started again, so every verdict pill draws in the report too.
             if (model.HasResultSelection)

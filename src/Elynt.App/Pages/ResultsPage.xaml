@@ -1,6 +1,6 @@
-<!-- Results: every game with play sessions, newest played first, each with its newest verdict and why (or its last
-     session's numbers, or why it couldn't be measured), then the switch that measures every game. Selecting a game shows
-     its report in the detail pane. -->
+<!-- Results: every game with play sessions, newest played first (the game being played first of all, "Playing now"),
+     each with its newest verdict and why (or its last session's numbers, or why it couldn't be measured), then the switch
+     that measures every game. Selecting a game shows its report in the detail pane. -->
 <UserControl x:Class="Elynt.App.Pages.ResultsPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
@@ -20,7 +20,8 @@
                 <TextBlock Style="{StaticResource Text.Label}" Margin="0,0,0,6" Text="GAMES"
                            Visibility="{Binding HasGames, Converter={StaticResource Visible}}" />
                 <!-- A card per game: its name and its verdict's reason (or its last session's numbers, or why it couldn't
-                     be measured), then when it was played and its verdict pill, or whether it was GPU-bound. -->
+                     be measured), then when it was played ("Playing now" while it runs) and its verdict pill, or whether
+                     it was GPU-bound. -->
                 <ListBox Style="{StaticResource CardList}" ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame}"
                          AutomationProperties.Name="Games with play sessions">
                     <!-- No scroller of its own: the page scrolls, so the mouse wheel works over the list too. -->
@@ -42,7 +43,15 @@
                                     <TextBlock Style="{StaticResource Text.Dim}" Margin="0,3,0,0" Text="{Binding Detail}" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-                                    <TextBlock Style="{StaticResource Text.Dim}" VerticalAlignment="Center" Text="{Binding When}" />
+                                    <TextBlock Style="{StaticResource Text.Dim}" VerticalAlignment="Center" Text="{Binding When}"
+                                               Visibility="{Binding NotPlaying, Converter={StaticResource Visible}}" />
+                                    <Border Style="{StaticResource Pill}" Margin="0" VerticalAlignment="Center"
+                                            Visibility="{Binding Playing, Converter={StaticResource Visible}}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Ellipse Width="6" Height="6" Margin="0,0,6,0" VerticalAlignment="Center" Fill="{StaticResource Theme.Red}" />
+                                            <TextBlock Text="Playing now" Foreground="{StaticResource Theme.Text}" />
+                                        </StackPanel>
+                                    </Border>
                                     <ContentControl Margin="10,0,0,0" VerticalAlignment="Center" Focusable="False" Content="{Binding Pill}"
                                                     ContentTemplate="{StaticResource VerdictPillTemplate}"
                                                     Visibility="{Binding HasPill, Converter={StaticResource Visible}}" />
