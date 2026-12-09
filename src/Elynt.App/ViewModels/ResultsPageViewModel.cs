@@ -9,7 +9,8 @@ namespace Elynt.App.ViewModels;
 /// <summary>
 /// The Results page: every game with play sessions, newest played first, the switch that measures every game, and the
 /// selected game's report, which the detail pane shows: its last measured session's numbers, what limited it, its
-/// frame times, its play sessions, its own switch and Clear.
+/// frame times, its play sessions, its own switch and Clear. While the page shows, it follows the game being played:
+/// that game comes first, "Playing now", and its report leads with the live readout, for a second screen.
 /// </summary>
 /// <param name="client">The current connection to the service, or null while disconnected.</param>
 /// <param name="clock">Today, for "Today" and "Yesterday".</param>
@@ -23,8 +24,55 @@ public sealed class ResultsPageViewModel(Func<EnginePipeClient?> client, TimePro
     private GameReportView? _report;
     private string? _message;
     private string? _reportMessage;
+    private bool _active;
+    private CancellationTokenSource? _following;
+    private LiveView? _watched;
+    private string? _shown;
 
-    /// <summary>Every game with play sessions, newest played first.</summary>
+    /// <summary>How often the page looks for a game starting, while it shows and no game is being played.</summary>
+    public TimeSpan LookEvery { get; init; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Whether the page is showing. While it is, the page follows the game being played (its readout ends when the game
+    /// closes, and the page reads its new play session then) and, with none, looks for one starting every few seconds.
+    /// Nothing is read while the page is hidden.
+    /// </summary>
+    public bool Active
+    {
+        get => _active;
+        set
+        {
+            if (!Set(ref _active, value))
+                return;
+            _following?.Cancel();
+            _following = null;
+            if (value)
+            {
+                _following = new CancellationTokenSource();
+                _ = FollowAsync(_following.Token);
+            }
+            else
+                Watched = null;
+        }
+    }
+
+    /// <summary>The selected game's live readout, while it is the game being played; null otherwise.</summary>
+    public LiveView? Live => _watched is { } live && SelectedGame is { } row && SameGame(row.GameId, live.GameId) ? live : null;
+
+    public bool HasLive => Live is not null;
+
+    /// <summary>The newest live readout of the game being played, whichever game is selected.</summary>
+    private LiveView? Watched
+    {
+        set
+        {
+            _watched = value;
+            OnPropertyChanged(nameof(Live));
+            OnPropertyChanged(nameof(HasLive));
+        }
+    }
+
+    /// <summary>Every game with play sessions, the one being played first, then newest played first.</summary>
     public ObservableCollection<ResultRow> Games { get; } = [];
 
     /// <summary>No game has a play session yet, so the page says how one is made.</summary>
@@ -88,17 +136,28 @@ public sealed class ResultsPageViewModel(Func<EnginePipeClient?> client, TimePro
         private set => Set(ref _reportMessage, value);
     }
 
-    /// <summary>Reads the games with play sessions, keeping the selected game, and its report.</summary>
-    public Task LoadAsync() => _loading.IsCompleted ? _loading = ReadAsync() : _loading;
+    /// <summary>
+    /// Reads the games with play sessions, keeping the selected game, and its report. A game that has started since the
+    /// last read is selected instead, so a page left open shows it live.
+    /// </summary>
+    public Task LoadAsync() => _loading.IsCompleted ? _loading = ReadAsync(always: true) : _loading;
 
-    private async Task ReadAsync()
+    /// <summary>Reads the games again, but shows them again only when a game has started, closed or gained a session.</summary>
+    private Task LookAgainAsync() => _loading.IsCompleted ? _loading = ReadAsync(always: false) : _loading;
+
+    private async Task ReadAsync(bool always)
     {
         if (client() is not { } engine)
             return;
         try
         {
             var list = await engine.ListResultsAsync();
+            var shape = $"{list.MeasureEveryGame};{string.Join(";", list.Games.Select(g => $"{g.GameId}|{g.Sessions}|{g.Latest?.Id}|{g.Playing}"))}";
+            if (!always && shape == _shown)
+                return;
+            _shown = shape;
             var selected = SelectedGame?.GameId;
+            var wasPlaying = Games.Where(g => g.Playing).Select(g => g.GameId).ToList();
             Games.Clear();
             var today = Today();
             foreach (var game in list.Games)
@@ -108,7 +167,8 @@ public sealed class ResultsPageViewModel(Func<EnginePipeClient?> client, TimePro
             OnPropertyChanged(nameof(MeasureEveryGame));
             OnPropertyChanged(nameof(HasNoGames));
             OnPropertyChanged(nameof(HasGames));
-            await SelectAsync(Games.FirstOrDefault(g => SameGame(g.GameId, selected)) ?? Games.FirstOrDefault());
+            var started = Games.FirstOrDefault(g => g.Playing && !wasPlaying.Any(id => SameGame(g.GameId, id)));
+            await SelectAsync(started ?? Games.FirstOrDefault(g => SameGame(g.GameId, selected)) ?? Games.FirstOrDefault());
         }
         catch (Exception ex)
         {
@@ -123,8 +183,68 @@ public sealed class ResultsPageViewModel(Func<EnginePipeClient?> client, TimePro
         if (!Set(ref _selectedGame, row, nameof(SelectedGame)))
             return;
         OnPropertyChanged(nameof(HasGame));
+        OnPropertyChanged(nameof(Live));
+        OnPropertyChanged(nameof(HasLive));
         ReportMessage = null;
         await ShowReportAsync();
+    }
+
+    /// <summary>
+    /// Follows the game being played while the page shows: its live readout until it closes, then its new play session.
+    /// With no game being played, it looks for one starting every <see cref="LookEvery"/>.
+    /// </summary>
+    private async Task FollowAsync(CancellationToken stop)
+    {
+        try
+        {
+            await LoadAsync();
+            while (!stop.IsCancellationRequested)
+            {
+                if (Games.FirstOrDefault(g => g.Playing) is { } playing && client() is { } engine)
+                {
+                    var closed = await WatchAsync(engine, playing, stop);
+                    // The game's new play session is kept by the time its readout ends.
+                    await LoadAsync();
+                    if (closed)
+                        continue;
+                }
+                await Task.Delay(LookEvery, _clock, stop);
+                await LookAgainAsync();
+            }
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Following the game being played failed");
+        }
+    }
+
+    /// <summary>Shows the game's live readout until it closes. False when the readout stopped for another reason.</summary>
+    private async Task<bool> WatchAsync(EnginePipeClient engine, ResultRow playing, CancellationToken stop)
+    {
+        Watched = LiveView.Waiting(playing.GameId);
+        try
+        {
+            var end = await engine.WatchLiveAsync(playing.GameId, new Readouts(readout => Watched = LiveView.Of(readout)), stop);
+            return end.Succeeded;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !stop.IsCancellationRequested)
+        {
+            Log.Warning(ex, "The live readout of {Game} stopped", playing.Name);
+            return false;
+        }
+        finally
+        {
+            Watched = null;
+        }
+    }
+
+    /// <summary>Shows each readout as it arrives, in order, on the thread reading them (the window's).</summary>
+    private sealed class Readouts(Action<LiveReadout> show) : IProgress<LiveReadout>
+    {
+        public void Report(LiveReadout value) => show(value);
     }
 
     private async Task ShowReportAsync()
@@ -288,6 +408,11 @@ public sealed class ResultsPageViewModel(Func<EnginePipeClient?> client, TimePro
 
         public bool LastFailed => game.Latest?.Failure is not null;
 
+        /// <summary>The game is running and measured now: the row says "Playing now" in place of when it was last played.</summary>
+        public bool Playing => game.Playing;
+
+        public bool NotPlaying => !Playing;
+
         /// <summary>The last session was GPU-bound. Shown only on a row without a verdict, whose pill says enough.</summary>
         public bool GpuBound => !HasPill && game.Latest?.Totals?.GpuBound == true;
     }
@@ -369,7 +494,12 @@ public sealed record GameReportView(
             report.Name,
             report.Measured,
             report.MeasureEveryGame,
-            Summary: count == 1 ? "1 play session" : $"{count} play sessions",
+            Summary: count switch
+            {
+                0 => "Its first play session is being measured now.",
+                1 => "1 play session",
+                _ => $"{count} play sessions",
+            },
             LatestFailure: latest?.Failure,
             LastMeasuredWhen: measured is null
                 ? null
@@ -435,6 +565,30 @@ public sealed record GameReportView(
             string.Create(CultureInfo.InvariantCulture, $"{i * step:0.##},{Y(ms):0.##}")));
         return (points, Math.Round(Y(chart.MedianMs), 2));
     }
+}
+
+/// <summary>
+/// The live readout at the top of the report of the game being played: FPS and frame time over the last second, from
+/// the service, for a second screen. Nothing is drawn over the game.
+/// </summary>
+/// <param name="Fps">"236", or null until the first second of play has passed.</param>
+/// <param name="FrameTime">"4.2 ms", the average frame time over that second.</param>
+/// <param name="Slowest">"Slowest frame in that second: 14 ms."</param>
+public sealed record LiveView(string GameId, string? Fps, string? FrameTime, string? Slowest)
+{
+    public bool HasFrames => Fps is not null;
+
+    public bool Waits => !HasFrames;
+
+    /// <summary>The game is being played, with no readout yet.</summary>
+    public static LiveView Waiting(string gameId) => new(gameId, null, null, null);
+
+    public static LiveView Of(LiveReadout readout) => readout.Frames is { } frames
+        ? new(readout.GameId,
+            frames.Fps.ToString("0", CultureInfo.CurrentCulture),
+            $"{frames.FrameTimeMs.ToString("0.0", CultureInfo.CurrentCulture)} ms",
+            $"Slowest frame in that second: {frames.SlowestMs.ToString("0.#", CultureInfo.CurrentCulture)} ms.")
+        : Waiting(readout.GameId);
 }
 
 /// <summary>A number of the last measured session: "Average FPS", "221 fps".</summary>

@@ -41,12 +41,6 @@
             <Setter Property="Padding" Value="16,10" />
         </Style>
 
-        <!-- A tile's big number: in the accent wave while it counts something, plain at zero. -->
-        <Style x:Key="BigNumber" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="30" />
-            <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="Foreground" Value="{DynamicResource Theme.AccentWave}" />
-        </Style>
         <Style x:Key="StatCard" TargetType="Border" BasedOn="{StaticResource Card}">
             <Setter Property="Margin" Value="6,0,6,12" />
             <Setter Property="Padding" Value="20,16" />

@@ -115,6 +115,12 @@
             </Trigger>
         </Style.Triggers>
     </Style>
+    <!-- A big number: a Home tile's count, the live readout's FPS. In the accent wave; a plain one sets Theme.Text. -->
+    <Style x:Key="BigNumber" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="30" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.AccentWave}" />
+    </Style>
     <!-- A link in text (a source, a vendor's page): orange, underlined under the mouse. -->
     <Style x:Key="Link" TargetType="Hyperlink">
         <Setter Property="Foreground" Value="{StaticResource Theme.Orange}" />

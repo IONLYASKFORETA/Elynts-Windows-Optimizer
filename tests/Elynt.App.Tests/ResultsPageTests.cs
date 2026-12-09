@@ -147,12 +147,45 @@ public sealed class ResultsPageTests : IAsyncLifetime
     {
         var ct = TestContext.Current.CancellationToken;
         var page = await OpenAsync(ct);
+        await page.SelectAsync(page.Games.Single(g => g.Name == "Counter-Strike 2")).WaitAsync(ct);
 
         await page.ClearAsync().WaitAsync(ct);
 
-        Assert.Equal("Cleared VALORANT's 6 play sessions. Its next play starts afresh.", page.Message);
-        Assert.Equal(["Fortnite", "Counter-Strike 2", "The Witcher 3: Wild Hunt"], page.Games.Select(g => g.Name));
-        Assert.Equal("Fortnite", page.Report?.Name);
+        Assert.Equal("Cleared Counter-Strike 2's 8 play sessions. Its next play starts afresh.", page.Message);
+        Assert.Equal(["VALORANT", "Fortnite", "The Witcher 3: Wild Hunt"], page.Games.Select(g => g.Name));
+        Assert.Equal("VALORANT", page.Report?.Name);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task The_game_being_played_says_playing_now_and_its_report_shows_its_live_readout()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var page = await OpenAsync(ct);
+        Assert.Equal([true, false, false, false], page.Games.Select(g => g.Playing));
+
+        page.Active = true;
+        await WaitUntilAsync(() => page.Live?.HasFrames == true, ct);
+
+        var live = page.Live!;
+        Assert.Equal(("236", "4.2 ms", "Slowest frame in that second: 14 ms."), (live.Fps, live.FrameTime, live.Slowest));
+        page.Active = false;
+        Assert.Null(page.Live);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task The_live_readout_shows_only_in_the_report_of_the_game_being_played()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var page = await OpenAsync(ct);
+        page.Active = true;
+        await WaitUntilAsync(() => page.HasLive, ct);
+
+        await page.SelectAsync(page.Games.Single(g => g.Name == "Fortnite")).WaitAsync(ct);
+        Assert.False(page.HasLive);
+
+        await page.SelectAsync(page.Games.Single(g => g.Playing)).WaitAsync(ct);
+        Assert.True(page.Live!.HasFrames);
+        page.Active = false;
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition, CancellationToken cancellation)

@@ -155,6 +155,32 @@ public sealed class SamplePcTests : IDisposable
         }
     }
 
+    [Fact(Timeout = 10_000)]
+    public async Task Results_has_a_game_playing_now_with_a_live_readout_that_holds_still_for_the_shots()
+    {
+        var engine = NewEngine();
+        var playing = Assert.Single(engine.ListResults().Games, g => g.Playing);
+        var readouts = new List<LiveReadout>();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+        var watching = engine.WatchLiveAsync(playing.GameId, new Collect(readouts), stop.Token);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+        await stop.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => watching);
+        var readout = Assert.Single(readouts);
+        Assert.Equal(("VALORANT", 236, 4.2, 14), (readout.Game, Math.Round(readout.Frames!.Fps), Math.Round(readout.Frames.FrameTimeMs, 1), readout.Frames.SlowestMs));
+    }
+
+    private sealed class Collect(List<LiveReadout> into) : IProgress<LiveReadout>
+    {
+        public void Report(LiveReadout value)
+        {
+            lock (into)
+                into.Add(value);
+        }
+    }
+
     [Fact]
     public void Results_has_a_better_a_worse_a_not_enough_play_and_a_started_again_game()
     {
