@@ -240,18 +240,46 @@ public sealed class ResultsPageViewModel(Func<EnginePipeClient?> client, TimePro
 
     internal static string Fps(double fps) => $"{fps.ToString("0", CultureInfo.CurrentCulture)} fps";
 
-    /// <summary>One game's row: its name, its last session's numbers or why it couldn't be measured, and when it was played.</summary>
+    /// <summary>"today", "yesterday" or "on 3 Nov", in local time.</summary>
+    internal static string On(DateTimeOffset at, DateOnly today, TimeZoneInfo zone)
+    {
+        var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, zone).DateTime);
+        return day == today ? "today"
+            : day == today.AddDays(-1) ? "yesterday"
+            : $"on {day.ToString("d MMM", CultureInfo.CurrentCulture)}";
+    }
+
+    /// <summary>"Game update to 2.31.0.0 on 3 Nov: earlier play sessions aren't compared".</summary>
+    internal static string Restarted(StartedAgain update, DateOnly today, TimeZoneInfo zone) =>
+        $"{update.What} {On(update.At, today, zone)}: earlier play sessions aren't compared";
+
+    /// <summary>
+    /// One game's row: its name, its newest verdict and why (or its last session's numbers, or why it couldn't be
+    /// measured), and when it was played.
+    /// </summary>
     public sealed class ResultRow(GameResult game, DateOnly today, TimeZoneInfo zone)
     {
         public string GameId => game.GameId;
 
         public string Name => game.Name;
 
-        public string Detail => game.Latest switch
+        /// <summary>The newest verdict's pill, or "Started again after an update", or null with no before-and-after.</summary>
+        public VerdictPill? Pill { get; } = game.Newest is { } newest ? VerdictPill.Of(newest.Verdict)
+            : game.StartedAgain is not null ? VerdictPill.StartedAgain
+            : null;
+
+        public bool HasPill => Pill is not null;
+
+        public string Detail => game switch
         {
-            { Failure: { } failure } => $"Couldn't measure the last session: {failure}",
-            { Totals: { } totals } => $"{Fps(totals.AverageFps)} average · {Fps(totals.P1Fps)} 1% lows · {Length(TimeSpan.FromMinutes(totals.Minutes))} measured",
-            _ => "The last session was too short to measure: the first 2 minutes are left out.",
+            { Newest: { } newest } => newest.Reason,
+            { StartedAgain: { } update } => Restarted(update, today, zone),
+            _ => game.Latest switch
+            {
+                { Failure: { } failure } => $"Couldn't measure the last session: {failure}",
+                { Totals: { } totals } => $"{Fps(totals.AverageFps)} average · {Fps(totals.P1Fps)} 1% lows · {Length(TimeSpan.FromMinutes(totals.Minutes))} measured",
+                _ => "The last session was too short to measure: the first 2 minutes are left out.",
+            },
         };
 
         /// <summary>When its last session started.</summary>
@@ -259,7 +287,8 @@ public sealed class ResultsPageViewModel(Func<EnginePipeClient?> client, TimePro
 
         public bool LastFailed => game.Latest.Failure is not null;
 
-        public bool GpuBound => game.Latest.Totals?.GpuBound == true;
+        /// <summary>The last session was GPU-bound. Shown only on a row without a verdict, whose pill says enough.</summary>
+        public bool GpuBound => !HasPill && game.Latest.Totals?.GpuBound == true;
     }
 }
 
@@ -287,7 +316,36 @@ public sealed record GameReportView(
     public const double ChartWidth = 300;
     public const double ChartHeight = 80;
 
+    /// <summary>The newest verdict's pill, or "Started again after an update", or null with nothing to compare yet.</summary>
+    public VerdictPill? Pill { get; init; }
+
+    /// <summary>Why: the verdict's reason, the update that started it again, or how a before-and-after comes about.</summary>
+    public string? VerdictReason { get; init; }
+
+    /// <summary>The changes the newest before-and-after compares, each named: "Game Mode, Low Latency Mode: On (undone)".</summary>
+    public string? ChangesCompared { get; init; }
+
+    /// <summary>Range bars for average FPS, 1% lows, stutters and input lag, once both sides have compared minutes.</summary>
+    public IReadOnlyList<RangeBar> Ranges { get; init; } = [];
+
+    /// <summary>What the bars show, which minutes are compared and the normal spread a difference must clear.</summary>
+    public string? RangeNote { get; init; }
+
+    /// <summary>"14 play sessions compared from before the change, 9 from after."</summary>
+    public string? SessionsCompared { get; init; }
+
+    public bool HasPill => Pill is not null;
+
+    public bool HasVerdictReason => VerdictReason is not null;
+
+    public bool HasComparison => ChangesCompared is not null;
+
+    public bool HasRanges => Ranges.Count > 0;
+
     public bool HasNumbers => Numbers.Count > 0;
+
+    /// <summary>The last measured session's own numbers, shown while there are no range bars in their place.</summary>
+    public bool ShowLastSession => HasNumbers && !HasRanges;
 
     public bool HasChart => ChartPoints is not null;
 
@@ -304,6 +362,7 @@ public sealed record GameReportView(
         var totals = measured?.Totals;
         var chart = report.LastMeasured?.FrameTimes;
         var (points, medianY) = chart is null ? (null, 0d) : Draw(chart);
+        var newest = report.Newest;
         return new GameReportView(
             report.GameId,
             report.Name,
@@ -316,13 +375,38 @@ public sealed record GameReportView(
                 : $"{ResultsPageViewModel.When(measured.StartedAt, today, zone)} · {ResultsPageViewModel.Length(TimeSpan.FromMinutes(totals!.Minutes))} measured",
             Numbers: totals is null ? [] : NumbersOf(totals),
             Limit: totals is null ? null : LimitOf(totals),
-            GpuBound: totals?.GpuBound == true,
+            GpuBound: totals?.GpuBound == true || newest?.GpuBound == true,
             ChartPoints: points,
             ChartMedianY: medianY,
             ChartNote: chart is null
                 ? "Frame times are kept for a game's last 10 play sessions."
                 : $"Dashed line: {chart.MedianMs.ToString("0.0", CultureInfo.CurrentCulture)} ms ({ResultsPageViewModel.Fps(1000 / chart.MedianMs)}), the usual frame. Spikes are stutters.",
-            Sessions: [.. report.Sessions.Select(s => SessionLine.Of(s, today, zone))]);
+            Sessions: [.. report.Sessions.Select(s => SessionLine.Of(s, today, zone))])
+        {
+            Pill = newest is not null ? VerdictPill.Of(newest.Verdict) : report.StartedAgain is not null ? VerdictPill.StartedAgain : null,
+            VerdictReason = newest?.Reason
+                ?? (report.StartedAgain is { } update ? ResultsPageViewModel.Restarted(update, today, zone) + "." : null)
+                ?? (count == 0 ? null : "Nothing to compare yet: no change was made between this game's play sessions. Make a change, keep playing as usual, and its before-and-after shows here."),
+            ChangesCompared = newest is null ? null : string.Join(", ", newest.Changes.Select(c => c.Undone ? $"{c.Name} (undone)" : c.Name)),
+            Ranges = newest is null ? [] : RangeBar.For(newest),
+            RangeNote = newest is null ? null : RangeNoteOf(newest),
+            SessionsCompared = newest is null ? null
+                : $"{newest.Before.Sessions} play session{(newest.Before.Sessions == 1 ? "" : "s")} compared from before {Subject(newest)}, {newest.After.Sessions} from after.",
+        };
+    }
+
+    private static string Subject(Comparison comparison) => comparison.Changes.Count == 1 ? "the change" : "the changes";
+
+    /// <summary>What the bars show, which minutes are compared, and the spread a difference must clear to count.</summary>
+    private static string? RangeNoteOf(Comparison comparison)
+    {
+        if (comparison is not { AverageFps.NoiseFloor: { } fps, P1Fps.NoiseFloor: { } lows })
+            return null;
+        string Spread(double floor) => $"{floor.ToString("0.#", CultureInfo.CurrentCulture)} fps";
+        return "Bars show the likely range. Only minutes with the same game build, present mode, frame generation, frame cap and GPU-bound state are compared. " +
+            (comparison.SpreadMeasured
+                ? $"A difference counts once its whole range is past the normal spread on this PC: {Spread(fps)} for average FPS and {Spread(lows)} for 1% lows."
+                : $"A difference counts once its whole range is past the normal spread: {Spread(fps)} for average FPS and {Spread(lows)} for 1% lows, the usual 3% and 5% until there's enough play before {Subject(comparison)} to measure it on this PC.");
     }
 
     private static IReadOnlyList<Readout> NumbersOf(SessionTotals totals) =>
@@ -368,5 +452,94 @@ public sealed record SessionLine(string When, string Text, bool Failed)
             { Totals: { } totals } => new(when, $"{length} · {ResultsPageViewModel.Fps(totals.AverageFps)} average, {ResultsPageViewModel.Fps(totals.P1Fps)} 1% lows", false),
             _ => new(when, $"{length} · Too short to measure", false),
         };
+    }
+}
+
+/// <summary>How a verdict pill looks: Theme.xaml's VerdictPill style reads it.</summary>
+public enum PillLook
+{
+    /// <summary>The accent wave's outline.</summary>
+    Better,
+
+    /// <summary>Orange, as for a risk.</summary>
+    Worse,
+
+    Plain,
+
+    /// <summary>A plain pill with dim text.</summary>
+    Dim,
+}
+
+/// <summary>
+/// A verdict as its pill shows it: "Better" in the accent wave's outline with an up arrow, "Worse" orange with a down
+/// arrow, "No clear difference" plain and "Not enough play yet" dim. Green stays for the connection dot.
+/// </summary>
+/// <param name="Arrow">A Segoe Fluent Icons arrow, or null for none.</param>
+public sealed record VerdictPill(PillLook Look, string Text, string? Arrow)
+{
+    private const string Up = "\uE74A";
+    private const string Down = "\uE74B";
+
+    /// <summary>A game whose comparison an update started again, before it has a new verdict.</summary>
+    public static VerdictPill StartedAgain { get; } = new(PillLook.Dim, "Started again after an update", null);
+
+    public bool HasArrow => Arrow is not null;
+
+    public static VerdictPill Of(Verdict verdict) => verdict switch
+    {
+        Verdict.Better => new(PillLook.Better, "Better", Up),
+        Verdict.Worse => new(PillLook.Worse, "Worse", Down),
+        Verdict.NoClearDifference => new(PillLook.Plain, "No clear difference", null),
+        _ => new(PillLook.Dim, "Not enough play yet", null),
+    };
+}
+
+/// <summary>
+/// One measure's range bar: the likely range before (grey) and after (the accent wave) on one scale, in a track
+/// <see cref="Track"/> units wide, and "218 → 221 fps" beside it.
+/// </summary>
+public sealed record RangeBar(string Label, string Values, double BeforeLeft, double BeforeWidth, double AfterLeft, double AfterWidth)
+{
+    /// <summary>The track's width.</summary>
+    public const double Track = 80;
+
+    /// <summary>A range narrower than this is drawn this wide, as a dot, so it still shows.</summary>
+    public const double Smallest = 6;
+
+    public static IReadOnlyList<RangeBar> For(Comparison comparison)
+    {
+        static string Number(double value, string format) => value.ToString(format, CultureInfo.CurrentCulture);
+        var bars = new List<RangeBar>();
+        void Add(string label, MeasureRange? range, string format, string unit)
+        {
+            if (range is not null)
+                bars.Add(Of(label, $"{Number(range.Before, format)} → {Number(range.After, format)} {unit}", range));
+        }
+        Add("Average FPS", comparison.AverageFps, "0", "fps");
+        Add("1% lows", comparison.P1Fps, "0", "fps");
+        Add("Stutters", comparison.Stutters, "0.#", "a minute");
+        Add("Input lag", comparison.InputLagMs, "0", "ms (est.)");
+        return bars;
+    }
+
+    /// <summary>Both ranges on one scale, with a quarter of their span spare at each end.</summary>
+    private static RangeBar Of(string label, string values, MeasureRange range)
+    {
+        var low = Math.Min(range.BeforeLow, range.AfterLow);
+        var high = Math.Max(range.BeforeHigh, range.AfterHigh);
+        var spare = Math.Max(Math.Max((high - low) / 4, Math.Abs(high) / 50), 0.5);
+        var (start, end) = (low - spare, high + spare);
+        (double Left, double Width) Place(double from, double to)
+        {
+            var left = (from - start) / (end - start) * Track;
+            var width = (to - from) / (end - start) * Track;
+            if (width >= Smallest)
+                return (left, width);
+            var middle = Math.Clamp(left + width / 2, Smallest / 2, Track - Smallest / 2);
+            return (middle - Smallest / 2, Smallest);
+        }
+        var before = Place(range.BeforeLow, range.BeforeHigh);
+        var after = Place(range.AfterLow, range.AfterHigh);
+        return new RangeBar(label, values, Math.Round(before.Left, 2), Math.Round(before.Width, 2), Math.Round(after.Left, 2), Math.Round(after.Width, 2));
     }
 }

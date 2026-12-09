@@ -138,13 +138,22 @@ internal static partial class Tour
                 await SettleAsync();
                 Shoot(window, folder, $"{name}-game-without-exe", screen);
             }
-            // A game whose newest session couldn't be measured, so the report draws why, beside its last measured session.
+            // A game whose newest session couldn't be measured, so the report draws why under its "Not enough play yet";
+            // one a change made worse; and one an update started again, so every verdict pill draws in the report too.
             if (model.HasResultSelection)
             {
                 await model.Results.SelectAsync(model.Results.Games.FirstOrDefault(g => g.LastFailed)
                     ?? throw new InvalidOperationException("The sample PC has no game whose newest session failed."));
                 await SettleAsync();
                 Shoot(window, folder, $"{name}-failed-session", screen);
+                await model.Results.SelectAsync(model.Results.Games.FirstOrDefault(g => g.Pill?.Look == PillLook.Worse)
+                    ?? throw new InvalidOperationException("The sample PC has no game a change made worse."));
+                await SettleAsync();
+                Shoot(window, folder, $"{name}-worse", screen);
+                await model.Results.SelectAsync(model.Results.Games.FirstOrDefault(g => g.Pill == VerdictPill.StartedAgain)
+                    ?? throw new InvalidOperationException("The sample PC has no game an update started again."));
+                await SettleAsync();
+                Shoot(window, folder, $"{name}-started-again", screen);
             }
             if (model.HasRepairSelection && model.RepairTools.Count > 1)
             {
@@ -286,12 +295,13 @@ internal static partial class Tour
                 await SettleAsync();
                 break;
             case MainViewModel.ResultsPage:
-                // The GPU-bound game, so the report draws its numbers, the GPU-bound note and its frame times.
+                // The game a change made better, whose last session was GPU-bound, so the report draws its verdict, the
+                // changes compared, the range bars, the GPU-bound note and its frame times.
                 await model.Results.LoadAsync();
-                await model.Results.SelectAsync(model.Results.Games.FirstOrDefault(g => g.GpuBound)
+                await model.Results.SelectAsync(model.Results.Games.FirstOrDefault(g => g.Pill?.Look == PillLook.Better)
                     ?? throw new InvalidOperationException("The sample PC's play sessions didn't load."));
-                if (model.Results.Report is not { HasChart: true, GpuBound: true })
-                    throw new InvalidOperationException("The GPU-bound game's report has no chart.");
+                if (model.Results.Report is not { HasRanges: true, HasChart: true, GpuBound: true })
+                    throw new InvalidOperationException("The better game's report has no range bars, chart or GPU-bound note.");
                 await SettleAsync();
                 break;
             case MainViewModel.UndoHistory:

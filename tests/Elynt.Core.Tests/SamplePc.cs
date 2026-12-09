@@ -102,6 +102,7 @@ public static class SamplePc
         foreach (var app in AppRemovalTweaks.Preinstalled.Prepend(AppRemovalTweaks.Copilot))
             apps.Provision(app.PackageName);
         var (gpuTuning, cpuTuning) = Tuning();
+        var games = Games();
         var clock = new EarlierClock();
         var nvidia = new FakeNvidiaDrs();
         var engine = new Engine(
@@ -120,7 +121,7 @@ public static class SamplePc
                 Packages(),
                 new FakeRepairSystem(),
                 Drivers: Drivers(scratch),
-                Games: Games(),
+                Games: games,
                 Cleanup: Cleanup())
             {
                 Clock = clock,
@@ -199,7 +200,7 @@ public static class SamplePc
         }).Succeeded, "saving Fortnite's profile");
         // A clean from when the PC had an AMD card, so Drivers has a backup to restore.
         Check(engine.CleanDrivers(new DriverCleanRequest(GpuVendor.Amd)).Succeeded, "cleaning the old AMD drivers");
-        PlayGames(engine);
+        PlayGames(engine, games);
         return engine;
     }
 
@@ -207,39 +208,76 @@ public static class SamplePc
     public const string StoppedCapture =
         "PresentMon stopped while the game was still running, so an anti-cheat or another capture tool may have stopped it.";
 
+    /// <summary>The changes made between the sample PC's play sessions, which every game's before-and-after names.</summary>
+    public static readonly string[] ChangedBetweenSessions = [GpuDriverTweaks.NvidiaLowLatencyOn.Id, GamingTweaks.MultiplaneOverlayOff.Id];
+
+    /// <summary>The .exes Counter-Strike 2 and The Witcher 3 run as.</summary>
+    private const string Cs2 = @"C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive\game\bin\win64\cs2.exe";
+    private const string Witcher3 = @"D:\GOG Games\The Witcher 3 Wild Hunt\bin\x64\witcher3.exe";
+
     /// <summary>
-    /// Play sessions for Results, recorded by the real session recorder from scripted frames: Fortnite yesterday and
-    /// today, today GPU-bound with stutters; VALORANT yesterday, then today a capture that stopped early. Times are
+    /// Play sessions for Results, recorded by the real session recorder from scripted frames over the past few days, with
+    /// two changes made between them: Fortnite's 1% lows rose ("Better"), Counter-Strike 2's average FPS fell ("Worse"),
+    /// VALORANT has one session since ("Not enough play yet"), and The Witcher 3 updated with the changes ("Started again
+    /// after an update"). Then Fortnite yesterday, GPU-bound, and VALORANT today, a capture that stopped early. Times are
     /// from now, so the window says "Yesterday" and "Today".
     /// </summary>
-    private static void PlayGames(Engine engine)
+    private static void PlayGames(Engine engine, FakeGameSources games)
     {
         var events = new FakeProcessEvents();
         var capture = new FakeFrameCapture();
-        var clock = new FakeClock(DateTimeOffset.Now.AddHours(-27));
+        var now = DateTimeOffset.Now;
+        var clock = new FakeClock(now.AddDays(-6));
         using var recorder = new SessionRecorder(events, capture, _ => engine, clock);
         var pid = 4000;
+        games.Version(Fortnite, "5.4.39.0").Version(Cs2, "1.40.8.1").Version(Valorant, "10.2.0.3118").Version(Witcher3, "4.0.4.65");
 
-        // The first 2 minutes are left out whatever they hold. After them, every so often a slow frame (the lows) and
-        // now and then a stutter.
-        var warmUp = FakeFrameCapture.Steady(25, TimeSpan.FromMinutes(2));
-        Play(Fortnite, TimeSpan.FromHours(2), [.. warmUp, .. FakeFrameCapture.Steady(165, TimeSpan.FromMinutes(3), (i, f) =>
-            Slow(i % 900 == 450 ? 40 : i % 40 == 20 ? 8 : null, f with { GpuBusyMs = 3.6, CpuBusyMs = 5.4, InputLagMs = i % 60 == 0 ? 22 : null }))]);
-        Play(Valorant, TimeSpan.FromHours(22), [.. warmUp, .. FakeFrameCapture.Steady(240, TimeSpan.FromMinutes(3), (i, f) =>
-            Slow(i % 60 == 30 ? 5.5 : null, f with { GpuBusyMs = 2.1, CpuBusyMs = 3.2, InputLagMs = i % 80 == 0 ? 14 : null }))]);
-        Play(Fortnite, TimeSpan.FromHours(2), [.. warmUp, .. FakeFrameCapture.Steady(144, TimeSpan.FromMinutes(4), (i, f) =>
+        // Fortnite, Counter-Strike 2, VALORANT and The Witcher 3 in turn, a few times each before the changes: enough
+        // play (3 sessions and 20 minutes) before them for a verdict, but for The Witcher 3, which updates with them.
+        foreach (var (fortnite, cs2, valorant, witcher) in new[] { (120, 101, 120, 60), (118, 102, 119, 61), (121, 100, 121, 59), (119, 101, 120, 0) })
+        {
+            Play(Fortnite, Played(fortnite, 80 + fortnite % 2));
+            Play(Cs2, Played(cs2, 70 + cs2 % 2));
+            Play(Valorant, Played(valorant, 90 + valorant % 2));
+            if (witcher > 0)
+                Play(Witcher3, Played(witcher, 42 + witcher % 2, minutes: 3));
+        }
+
+        foreach (var id in ChangedBetweenSessions)
+            Check(engine.Apply(id).Succeeded, $"turning on {id} between play sessions");
+        games.Version(Witcher3, "4.0.4.71");
+
+        // After them: Fortnite's 1% lows up, Counter-Strike 2's average FPS down, one VALORANT session and one Witcher 3.
+        foreach (var (fortnite, cs2) in new[] { (120, 93), (119, 94), (121, 92), (118, 93) })
+        {
+            Play(Fortnite, Played(fortnite, 92 + fortnite % 2));
+            Play(Cs2, Played(cs2, 69 + cs2 % 2));
+            if (fortnite == 120)
+            {
+                Play(Valorant, Played(120, 91, minutes: 3));
+                Play(Witcher3, Played(60, 42, minutes: 3));
+            }
+        }
+
+        // Yesterday Fortnite was GPU-bound, with stutters; today VALORANT's capture stopped early.
+        clock.Advance(now.AddHours(-27) - clock.GetUtcNow());
+        Play(Fortnite, [.. FakeFrameCapture.Steady(25, TimeSpan.FromMinutes(2)), .. FakeFrameCapture.Steady(144, TimeSpan.FromMinutes(4), (i, f) =>
             Slow(i % 700 == 350 ? 40 : i % 50 == 25 ? 9.5 : null,
-                f with { GpuBusyMs = f.FrameTimeMs * 0.97, CpuBusyMs = 4.1, InputLagMs = i % 60 == 0 ? 25 : null }))]);
-        Play(Valorant, TimeSpan.Zero, [.. warmUp, .. FakeFrameCapture.Steady(240, TimeSpan.FromMinutes(1))], StoppedCapture);
+                f with { GpuBusyMs = f.FrameTimeMs * 0.97, CpuBusyMs = 4.1, InputLagMs = i % 60 == 0 ? 25 : null }))], TimeSpan.FromHours(26));
+        Play(Valorant, [.. FakeFrameCapture.Steady(25, TimeSpan.FromMinutes(2)), .. FakeFrameCapture.Steady(240, TimeSpan.FromMinutes(1))], TimeSpan.Zero, StoppedCapture);
 
-        void Play(string exe, TimeSpan breakAfter, IEnumerable<FrameRow> frames, string? stopsEarly = null)
+        // Minutes of play: the CPU the limit, now and then a stutter, and clicks for the input lag.
+        static IEnumerable<FrameRow> Played(double fps, double lows, int minutes = 5) => FakeFrameCapture.Session(fps, lows, TimeSpan.FromMinutes(minutes), (i, f) =>
+            Slow(i % 900 == 450 ? 40 : null, f with { GpuBusyMs = f.FrameTimeMs * 0.6, CpuBusyMs = 5.4, InputLagMs = i % 60 == 0 ? 20 + fps % 3 : null }));
+
+        void Play(string exe, IEnumerable<FrameRow> frames, TimeSpan? breakAfter = null, string? stopsEarly = null)
         {
             var rows = frames.ToList();
             capture.Next(rows, stopsEarly);
             events.Start(++pid, exe, User);
             clock.Advance(TimeSpan.FromMilliseconds(rows.Sum(f => f.FrameTimeMs)));
             events.Exit(pid);
-            clock.Advance(breakAfter);
+            clock.Advance(breakAfter ?? TimeSpan.FromHours(4));
         }
 
         static FrameRow Slow(double? ms, FrameRow frame) => ms is { } slow ? frame with { FrameTimeMs = slow, DisplayedTimeMs = slow } : frame;

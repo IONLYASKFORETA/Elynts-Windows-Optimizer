@@ -1,5 +1,6 @@
-<!-- Results: every game with play sessions, newest played first, each with its last session's numbers or why it
-     couldn't be measured, then the switch that measures every game. Selecting a game shows its report in the detail pane. -->
+<!-- Results: every game with play sessions, newest played first, each with its newest verdict and why (or its last
+     session's numbers, or why it couldn't be measured), then the switch that measures every game. Selecting a game shows
+     its report in the detail pane. -->
 <UserControl x:Class="Elynt.App.Pages.ResultsPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
@@ -18,8 +19,8 @@
 
                 <TextBlock Style="{StaticResource Text.Label}" Margin="0,0,0,6" Text="GAMES"
                            Visibility="{Binding HasGames, Converter={StaticResource Visible}}" />
-                <!-- A card per game: its name and its last session's numbers (or why it couldn't be measured), then when it
-                     was played and whether it was GPU-bound. -->
+                <!-- A card per game: its name and its verdict's reason (or its last session's numbers, or why it couldn't
+                     be measured), then when it was played and its verdict pill, or whether it was GPU-bound. -->
                 <ListBox Style="{StaticResource CardList}" ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame}"
                          AutomationProperties.Name="Games with play sessions">
                     <!-- No scroller of its own: the page scrolls, so the mouse wheel works over the list too. -->
@@ -42,6 +43,9 @@
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
                                     <TextBlock Style="{StaticResource Text.Dim}" VerticalAlignment="Center" Text="{Binding When}" />
+                                    <ContentControl Margin="10,0,0,0" VerticalAlignment="Center" Focusable="False" Content="{Binding Pill}"
+                                                    ContentTemplate="{StaticResource VerdictPillTemplate}"
+                                                    Visibility="{Binding HasPill, Converter={StaticResource Visible}}" />
                                     <Border Style="{StaticResource Pill}" Margin="10,0,0,0" VerticalAlignment="Center"
                                             Visibility="{Binding GpuBound, Converter={StaticResource Visible}}">
                                         <TextBlock Text="GPU-bound" Foreground="{StaticResource Theme.Text}" />
@@ -75,6 +79,8 @@
 
                 <TextBlock Style="{StaticResource Text.Dim}" Margin="0,10,0,0"
                            Text="A play is measured from the game starting to it closing, one game at a time. The first 2 minutes (loading and the first shader compiles) and pauses over a second are left out; the rest is measured a minute at a time. 1% lows are the frame rate the slowest 1% of shown frames fell below; a stutter is a frame over 2.5 times the minute's average." />
+                <TextBlock Style="{StaticResource Text.Dim}" Margin="0,6,0,0"
+                           Text="Verdicts compare the play sessions before a change with those after it: better, worse, no clear difference, or not enough play yet. Never a score. A Windows, graphics driver or game update starts the comparison again." />
             </StackPanel>
         </Grid>
     </ScrollViewer>

@@ -1,5 +1,6 @@
 using Elynt.Core.Drift;
 using Elynt.Core.Games;
+using Elynt.Core.Measuring;
 using Elynt.Core.Services;
 using Elynt.Core.Tweaks;
 
@@ -138,6 +139,25 @@ public sealed class SamplePcTests : IDisposable
             Assert.True(report.Sessions.Count >= 2);
             Assert.NotNull(report.LastMeasured?.FrameTimes);
         }
+    }
+
+    [Fact]
+    public void Results_has_a_better_a_worse_a_not_enough_play_and_a_started_again_game()
+    {
+        var engine = NewEngine();
+
+        var games = engine.ListResults().Games.ToDictionary(g => g.Name);
+        Assert.Equal(Verdict.Better, games["Fortnite"].Newest?.Verdict);
+        Assert.Equal(Verdict.Worse, games["Counter-Strike 2"].Newest?.Verdict);
+        Assert.Equal(Verdict.NotEnoughPlay, games["VALORANT"].Newest?.Verdict);
+        var witcher = games["The Witcher 3: Wild Hunt"];
+        Assert.Null(witcher.Newest);
+        Assert.StartsWith("Game update to ", witcher.StartedAgain?.What);
+
+        // Fortnite's report names both changes and draws a range bar for every measure.
+        var fortnite = engine.GetGameReport(games["Fortnite"].GameId).Newest!;
+        Assert.Equal(SamplePc.ChangedBetweenSessions, fortnite.Changes.Select(c => c.TweakId));
+        Assert.All(new[] { fortnite.AverageFps, fortnite.P1Fps, fortnite.Stutters, fortnite.InputLagMs }, Assert.NotNull);
     }
 
     [Fact]
