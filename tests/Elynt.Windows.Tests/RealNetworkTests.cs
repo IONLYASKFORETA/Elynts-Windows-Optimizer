@@ -38,9 +38,10 @@ public sealed class RealNetworkTests
         var adapters = new WindowsNetworkInterfaces().Adapters();
 
         // Read at the right places in each row: every adapter .NET lists is there under its own name, of the same kind.
+        // A filter layered on an adapter (.NET lists it as "<adapter>-<filter>-0000") isn't an adapter, so it's left out.
         var listed = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces();
         Assert.NotEmpty(listed);
-        foreach (var adapter in listed)
+        foreach (var adapter in listed.Where(a => !System.Text.RegularExpressions.Regex.IsMatch(a.Description, @"-\d{4}$")))
         {
             var read = adapters.FirstOrDefault(a => a.Name == adapter.Description);
             Assert.True(read is not null, $"{adapter.Description} wasn't read from the interface table.");

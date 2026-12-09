@@ -18,6 +18,8 @@ public sealed class RealProcessesTests
         using var child = Process.Start(new ProcessStartInfo("cmd.exe", "/c ping -n 30 127.0.0.1 >nul") { CreateNoWindow = true, UseShellExecute = false })!;
         try
         {
+            // A child starts at Normal unless its parent runs below it (as CI's test host does), when it takes the parent's.
+            var started = Enum.Parse<ProcessPriority>(child.PriorityClass.ToString());
             var processes = new WindowsProcesses();
             var listed = processes.List().Single(p => p.Id == child.Id);
             var exe = listed.ExePath!;
@@ -31,7 +33,7 @@ public sealed class RealProcessesTests
             processes.SetCpuSets(child.Id, []);
 
             Assert.EndsWith(@"\cmd.exe", exe, StringComparison.OrdinalIgnoreCase);
-            Assert.Equal((Environment.ProcessId, Process.GetCurrentProcess().SessionId, ProcessPriority.Normal),
+            Assert.Equal((Environment.ProcessId, Process.GetCurrentProcess().SessionId, started),
                 (listed.ParentId, listed.SessionId, listed.Priority));
             Assert.Equal(ProcessPriority.BelowNormal, lowered);
             Assert.Equal(ProcessPriority.Normal, processes.PriorityOf(child.Id, exe));

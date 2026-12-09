@@ -11,11 +11,15 @@ public sealed class FakeQosPolicies : IQosPolicies
     public IReadOnlyList<QosPolicy> Policies(QosStore store) =>
         _policies.Where(p => p.Key.Item1 == store).Select(p => p.Value).OrderBy(p => p.Name, StringComparer.Ordinal).ToList();
 
-    public QosPolicy? Find(string name, QosStore store) => _policies.GetValueOrDefault((store, name));
+    public QosPolicy? Find(string name, QosStore store) => _policies.GetValueOrDefault((store, name.ToLowerInvariant()));
 
-    public void Set(QosPolicy policy, QosStore store) => _policies[(store, policy.Name)] = policy;
+    /// <summary>As Windows does, names are found whatever their case, and the active store keeps a policy's name and path in lower case.</summary>
+    public void Set(QosPolicy policy, QosStore store) =>
+        _policies[(store, policy.Name.ToLowerInvariant())] = store == QosStore.Active
+            ? policy with { Name = policy.Name.ToLowerInvariant(), App = policy.App.ToLowerInvariant() }
+            : policy;
 
-    public void Remove(string name, QosStore store) => _policies.Remove((store, name));
+    public void Remove(string name, QosStore store) => _policies.Remove((store, name.ToLowerInvariant()));
 
     /// <summary>What a restart does: Windows forgets every policy in the active store and keeps the lasting ones.</summary>
     public void Restart()

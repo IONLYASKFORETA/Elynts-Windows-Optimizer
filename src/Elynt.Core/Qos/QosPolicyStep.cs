@@ -37,6 +37,21 @@ public sealed record QosPolicy(string Name, string App, int? Dscp = null, ulong?
         return $"Elynt {purpose} {exePath[(exePath.LastIndexOf('\\') + 1)..]} {Convert.ToHexString(hash, 0, 4)}";
     }
 
+    /// <summary>
+    /// Windows matches policy names and paths whatever their case, and its active store gives both back in lower case, so
+    /// two policies that differ only in case are the same one.
+    /// </summary>
+    public bool Equals(QosPolicy? other) =>
+        other is not null &&
+        string.Equals(Name, other.Name, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(App, other.App, StringComparison.OrdinalIgnoreCase) &&
+        Dscp == other.Dscp &&
+        ThrottleBitsPerSecond == other.ThrottleBitsPerSecond;
+
+    public override int GetHashCode() =>
+        HashCode.Combine(
+            StringComparer.OrdinalIgnoreCase.GetHashCode(Name), StringComparer.OrdinalIgnoreCase.GetHashCode(App), Dscp, ThrottleBitsPerSecond);
+
     public override string ToString()
     {
         var actions = new List<string>();

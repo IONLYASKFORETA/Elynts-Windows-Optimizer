@@ -64,7 +64,7 @@ public class UploadCapTests
         var stopped = engine.StopProfile(Game);
 
         Assert.True(started.Succeeded, started.Message);
-        Assert.Equal((OneDrive, (ulong?)OneMegabit, (int?)null), (during.App, during.ThrottleBitsPerSecond, during.Dscp));
+        Assert.Equal(new QosPolicy(during.Name, OneDrive, ThrottleBitsPerSecond: OneMegabit), during);
         Assert.Empty(_qos.Policies(QosStore.Persistent));
         Assert.True(stopped.Succeeded, stopped.Message);
         Assert.Empty(_qos.Policies(QosStore.Active));
