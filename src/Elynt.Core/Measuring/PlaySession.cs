@@ -1,3 +1,4 @@
+using Elynt.Core.Sensors;
 using System.Text.Json.Serialization;
 
 namespace Elynt.Core.Measuring;
@@ -69,6 +70,12 @@ public sealed record PlayBlock(
     /// <summary>The graphics card was the limit in this minute.</summary>
     [JsonIgnore]
     public bool GpuBound => GpuBusyShare >= GpuBoundShare;
+
+    /// <summary>
+    /// The PC's temperatures and clocks over this minute: the middle of the samples taken in it, from v1's sensor
+    /// sources. Empty when nothing was sampled.
+    /// </summary>
+    public IReadOnlyList<SensorReading> Sensors { get; init; } = [];
 }
 
 /// <summary>A play session's numbers over all its measured minutes.</summary>

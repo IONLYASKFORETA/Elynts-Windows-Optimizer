@@ -216,6 +216,19 @@ public sealed unsafe class NvmlLibrary : INvml, IDisposable
         }
     }
 
+    public ulong? ClocksEventReasons(int card)
+    {
+        lock (_gate)
+        {
+            var device = Handle(card);
+            // Renamed in NVML 12.2; drivers before it only have the older, same-shaped "throttle reasons" call.
+            if ((TryExport("nvmlDeviceGetCurrentClocksEventReasons") ?? TryExport("nvmlDeviceGetCurrentClocksThrottleReasons")) is not { } get)
+                return null;
+            ulong reasons;
+            return ((delegate* unmanaged<nint, ulong*, int>)get)(device, &reasons) == Success ? reasons : null;
+        }
+    }
+
     public void Dispose()
     {
         lock (_gate)

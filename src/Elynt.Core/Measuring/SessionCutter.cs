@@ -25,7 +25,9 @@ internal sealed class SessionCutter
     private readonly List<FrameRow> _block = [];
     private double _blockMs;
     private double _elapsedMs;
+    private double _blockStartMs;
     private readonly List<PlayBlock> _blocks = [];
+    private readonly List<(TimeSpan From, TimeSpan To)> _spans = [];
     // The measured frames: their times (the frame detail), per-frame FPS from the frames shown, and the input lag.
     private readonly List<float> _frameTimes = [];
     private readonly List<float> _shownFps = [];
@@ -35,12 +37,20 @@ internal sealed class SessionCutter
     /// <summary>Every frame the capture passed on, the left-out ones included.</summary>
     public int Frames { get; private set; }
 
+    /// <summary>
+    /// When each measured minute began and ended, counted in frame time from the first frame, in the order of the
+    /// blocks <see cref="Finish"/> gives: what the sensor log's samples are matched to.
+    /// </summary>
+    public IReadOnlyList<(TimeSpan From, TimeSpan To)> Spans => _spans;
+
     public void Add(FrameRow frame)
     {
         Frames++;
         _elapsedMs += frame.FrameTimeMs;
         if (_elapsedMs <= WarmUp.TotalMilliseconds || frame.FrameTimeMs > Gap.TotalMilliseconds)
             return;
+        if (_block.Count == 0)
+            _blockStartMs = _elapsedMs - frame.FrameTimeMs;
         _block.Add(frame);
         _blockMs += frame.FrameTimeMs;
         if (_blockMs >= Block.TotalMilliseconds)
@@ -130,6 +140,7 @@ internal sealed class SessionCutter
         foreach (var ms in frameTimes)
             if (Math.Abs(ms - median) <= CapSpread * median)
                 steady++;
+        _spans.Add((TimeSpan.FromMilliseconds(_blockStartMs), TimeSpan.FromMilliseconds(_elapsedMs)));
         _blocks.Add(new PlayBlock(
             AverageFps: count * 1000 / blockMs,
             P1Fps: Quantile(Sorted(shown), 0.01),

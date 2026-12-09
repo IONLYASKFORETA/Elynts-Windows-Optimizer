@@ -665,6 +665,19 @@ public sealed record GameReportView(
 
     public bool HasConnection => Connection is not null;
 
+    /// <summary>
+    /// Beside a "Worse" verdict: a clock that fell after the changes, and the temperature that rose with it, as a sign the
+    /// PC was throttling. Null otherwise.
+    /// </summary>
+    public string? Throttling { get; init; }
+
+    public bool HasThrottling => Throttling is not null;
+
+    /// <summary>The last measured session's temperatures and clocks: "NVIDIA GeForce RTX 3080 temperature", "79 °C typical, 74 to 81 °C".</summary>
+    public IReadOnlyList<Readout> Sensors { get; init; } = [];
+
+    public bool HasSensors => Sensors.Count > 0;
+
     public bool HasPill => Pill is not null;
 
     public bool HasVerdictReason => VerdictReason is not null;
@@ -729,7 +742,18 @@ public sealed record GameReportView(
             SessionsCompared = newest is null ? null
                 : $"{newest.Before.Sessions} play session{(newest.Before.Sessions == 1 ? "" : "s")} compared from before {Subject(newest)}, {newest.After.Sessions} from after.",
             Connection = ConnectionView.Of(latest?.Connection),
+            Throttling = newest?.Throttling,
+            Sensors = [.. (report.LastMeasured?.Sensors ?? []).Select(SensorOf)],
         };
+    }
+
+    /// <summary>One temperature or clock over the last measured session: "79 °C", or "79 °C typical, 74 to 81 °C".</summary>
+    private static Readout SensorOf(SensorRange sensor)
+    {
+        string Value(double value) => $"{value.ToString("#,0", CultureInfo.CurrentCulture)} {sensor.Unit}";
+        return new(sensor.Name, sensor.Lowest == sensor.Highest
+            ? Value(sensor.Typical)
+            : $"{Value(sensor.Typical)} typical, {sensor.Lowest.ToString("#,0", CultureInfo.CurrentCulture)} to {Value(sensor.Highest)}");
     }
 
     private static string Subject(Comparison comparison) => comparison.Changes.Count == 1 ? "the change" : "the changes";
@@ -902,6 +926,9 @@ public sealed record SessionLine(string When, string Text, bool Failed)
         return session switch
         {
             { Failure: { } failure } => new(when, $"{length} · Couldn't measure this session: {failure}", true),
+            { Totals: { } totals, Marks.Count: > 0 } => new(when,
+                $"{length} · {ResultsPageViewModel.Fps(totals.AverageFps)} average, {ResultsPageViewModel.Fps(totals.P1Fps)} 1% lows · " +
+                $"Left out of before-and-after: {string.Join("; ", session.Marks)}", false),
             { Totals: { } totals } => new(when, $"{length} · {ResultsPageViewModel.Fps(totals.AverageFps)} average, {ResultsPageViewModel.Fps(totals.P1Fps)} 1% lows", false),
             _ => new(when, $"{length} · Too short to measure", false),
         };

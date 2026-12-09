@@ -91,6 +91,13 @@ try
     // What every play session's connection check reads and pings: kernel network events, ICMP and the routing table.
     builder.Services.AddSingleton(sp => new Elynt.Core.Connection.NetworkAdapters(
         new KernelNetworkEvents(sp.GetRequiredService<ILogger<KernelNetworkEvents>>()), new WindowsPinger(), new WindowsNetworkInterfaces()));
+    // What is sampled beside every play session, for the checks that run during a game and each minute's temperatures
+    // and clocks: v1's sensor sources (best first), each GPU vendor's slowdown reasons, and Windows' event 37.
+    builder.Services.AddSingleton(sp => new Elynt.Core.Checks.PlayAdapters(
+        [new NvmlSensors(sp.GetRequiredService<NvmlLibrary>()), new WindowsSensors()],
+        [new Elynt.Core.Checks.NvidiaGpuSpeed(sp.GetRequiredService<NvmlLibrary>(), sp.GetRequiredService<NvapiDrs>())],
+        new WindowsCpuSpeedLimits()));
+    builder.Services.AddSingleton<Elynt.Core.Checks.IPlayCheckStore>(new Elynt.Core.Checks.JsonFilePlayCheckStore(ServicePaths.PlayChecks));
     // Before the pipe: temporary changes left behind by a crash or reboot are undone before any command arrives.
     builder.Services.AddSingleton<ProfileHost>();
     builder.Services.AddHostedService(sp => sp.GetRequiredService<ProfileHost>());

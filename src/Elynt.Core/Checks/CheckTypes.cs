@@ -23,6 +23,11 @@ public enum CheckRunsIn
     /// <summary>The window, or the service's user-session helper: the reading comes with the request.</summary>
     Window,
     Service,
+    /// <summary>
+    /// The service, while a game runs: it samples beside the game's play session and judges after the game closes, so
+    /// nothing shows mid-game. The page shows what the last game found.
+    /// </summary>
+    DuringAGame,
 }
 
 /// <summary>What a finding's fix is.</summary>
@@ -79,6 +84,12 @@ public sealed record CheckOutcome(string Subject, CheckState State, string Title
     /// hardware (a PCIe slot on the one card measured). Null for the check's own cost.
     /// </summary>
     public CheckCost? Cost { get; init; }
+
+    /// <summary>
+    /// A finding urgent enough for a tray note once the game closes (a missing power cable, heavy heat throttling).
+    /// Only a check that runs during a game sets it.
+    /// </summary>
+    public bool Urgent { get; init; }
 }
 
 /// <summary>A check's fix as the window shows it.</summary>

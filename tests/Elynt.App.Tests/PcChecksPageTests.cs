@@ -62,7 +62,7 @@ public sealed class PcChecksPageTests : IAsyncLifetime
         Assert.Equal(
             [
                 "LG 27GL850 runs at 60 Hz", "Variable refresh rate is off", "The slot holds the card back to PCIe 3.0 x16",
-                "The Witcher 3: Wild Hunt is on a hard drive",
+                "NVIDIA GeForce RTX 3080 throttled from heat in VALORANT", "The Witcher 3: Wild Hunt is on a hard drive",
             ],
             Titles(page, PcChecksPageViewModel.FoundSection));
         var cantTell = Titles(page, PcChecksPageViewModel.CantTellSection);

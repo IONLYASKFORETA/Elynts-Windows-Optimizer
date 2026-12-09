@@ -1355,7 +1355,7 @@ public sealed class PipeContractTests : IAsyncLifetime
 
         public MeasuredGame? MeasuredGameFor(string exePath) => throw new NotSupportedException("The recorder's command never goes over the pipe.");
 
-        public void SavePlaySession(PlaySession session, IReadOnlyList<float> frameTimesMs) =>
+        public void SavePlaySession(PlaySession session, IReadOnlyList<float> frameTimesMs, PlayReadings? play = null) =>
             throw new NotSupportedException("The recorder's command never goes over the pipe.");
 
         public IReadOnlyList<SearchResult> Search(string query)

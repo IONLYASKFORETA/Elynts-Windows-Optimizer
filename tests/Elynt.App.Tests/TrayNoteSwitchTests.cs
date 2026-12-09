@@ -24,9 +24,10 @@ public sealed class TrayNoteSwitchTests : IDisposable
                 ("Show a tray note when an update or another app undoes changes", "Undo history"),
                 ("Quiet tray notes when a profile is applied, undone or skipped", "Per-game profiles"),
                 ("Show a tray note when a game's result arrives or changes", "Results"),
+                ("Show a tray note after a game when the graphics card is missing a power cable or overheating", "PC checks"),
             ],
             settings.All.Select(s => (s.Text, s.Page)));
-        Assert.Equal([settings.NewStartupItems, settings.Drift, settings.Profiles, settings.Verdicts], settings.All);
+        Assert.Equal([settings.NewStartupItems, settings.Drift, settings.Profiles, settings.Verdicts, settings.UrgentFindings], settings.All);
     }
 
     [Fact]

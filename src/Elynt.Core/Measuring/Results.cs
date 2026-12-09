@@ -66,6 +66,12 @@ public sealed record SessionView(
 {
     /// <summary>Its connection check as it stood when the game closed, or null when the game talked to no server.</summary>
     public Connection.ConnectionCheck? Connection { get; init; }
+
+    /// <summary>
+    /// Why it is left out of before-and-after, besides a failed capture: each in-game finding, or a spot test that was
+    /// running. Empty for an ordinary session.
+    /// </summary>
+    public IReadOnlyList<string> Marks { get; init; } = [];
 }
 
 /// <summary>A game's report in the detail pane: its play sessions, its last measured one in full, and its switch.</summary>
@@ -95,7 +101,31 @@ public sealed record GameReport(string GameId, string Name, bool Measured, bool 
 }
 
 /// <summary>A measured session's minutes and, while its frame detail is kept, its frame times for the chart.</summary>
-public sealed record SessionDetail(Guid SessionId, IReadOnlyList<PlayBlock> Minutes, FrameTimeChart? FrameTimes);
+public sealed record SessionDetail(Guid SessionId, IReadOnlyList<PlayBlock> Minutes, FrameTimeChart? FrameTimes)
+{
+    /// <summary>Each temperature and clock over the session's measured minutes, in the order the sensors were read.</summary>
+    public IReadOnlyList<SensorRange> Sensors { get; init; } = [];
+}
+
+/// <summary>One temperature or clock over a play session's measured minutes.</summary>
+/// <param name="Name">The sensor's name: "NVIDIA GeForce RTX 3080 temperature".</param>
+/// <param name="Typical">The middle of its minutes' values.</param>
+/// <param name="Lowest">Its lowest minute.</param>
+/// <param name="Highest">Its highest minute.</param>
+public sealed record SensorRange(string Id, string Name, Sensors.SensorKind Kind, string Unit, double Typical, double Lowest, double Highest)
+{
+    /// <summary>A session's temperatures and clocks, from the values each measured minute kept.</summary>
+    public static IReadOnlyList<SensorRange> Of(IEnumerable<PlayBlock> minutes) => [.. minutes
+        .SelectMany(minute => minute.Sensors)
+        .GroupBy(sensor => sensor.Id)
+        .Select(sensor =>
+        {
+            var values = sensor.Select(s => s.Value).Order().ToArray();
+            var middle = values.Length % 2 == 1 ? values[values.Length / 2] : (values[values.Length / 2 - 1] + values[values.Length / 2]) / 2;
+            var first = sensor.First();
+            return new SensorRange(first.Id, first.Name, first.Kind, first.Unit, Math.Round(middle), values[0], values[^1]);
+        })];
+}
 
 /// <summary>A session's frame times, thinned out for a chart that still shows every spike.</summary>
 /// <param name="SlowestMs">The session's measured frames in order, cut into equal stretches: the slowest frame time of each.</param>

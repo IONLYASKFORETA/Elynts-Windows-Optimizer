@@ -69,6 +69,12 @@ public sealed record Comparison(
     /// verdict is settled or more play can't settle it (too little play before the changes, or too close to call).
     /// </summary>
     public int? MoreSessions { get; init; }
+
+    /// <summary>
+    /// Beside a "Worse" verdict, when a clock fell after the changes over the compared minutes: what fell and what got
+    /// hotter, as a sign the PC was throttling rather than the changes making the game slower. Null otherwise.
+    /// </summary>
+    public string? Throttling { get; init; }
 }
 
 /// <summary>One change in a before-and-after.</summary>

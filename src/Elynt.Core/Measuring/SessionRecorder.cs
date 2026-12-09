@@ -1,3 +1,4 @@
+using Elynt.Core.Checks;
 using Elynt.Core.Connection;
 using Elynt.Core.Profiles;
 using Microsoft.Extensions.Logging;
@@ -11,8 +12,12 @@ public interface IRecordingEngine
     /// <summary>The game an .exe starts, when the account measures it; null for any other program or when measuring is off for it.</summary>
     MeasuredGame? MeasuredGameFor(string exePath);
 
-    /// <summary>Keeps a finished play session, and its frame times while it is among its game's last 10 sessions.</summary>
-    void SavePlaySession(PlaySession session, IReadOnlyList<float> frameTimesMs);
+    /// <summary>
+    /// Keeps a finished play session, and its frame times while it is among its game's last 10 sessions. With
+    /// <paramref name="play"/>, what the service read while the game ran, the checks that run during a game judge it
+    /// first: a finding marks the session, so before-and-after leaves it out, and an urgent one gets a tray note.
+    /// </summary>
+    void SavePlaySession(PlaySession session, IReadOnlyList<float> frameTimesMs, Checks.PlayReadings? play = null);
 }
 
 /// <summary>
@@ -21,7 +26,8 @@ public interface IRecordingEngine
 /// capture (PresentMon) reads Windows' own graphics events and never touches the game. It has one session name, so one
 /// game is measured at a time, PC-wide: a game that starts while another is measured isn't recorded. A capture that
 /// can't start or stops early is kept as "couldn't measure this session" with the reason, and nothing works around it.
-/// Beside the capture runs the session's connection check, which reads Windows' kernel network events and only pings.
+/// Beside the capture runs the session's connection check, which reads Windows' kernel network events and only pings,
+/// and the sampler for the checks that run during a game and the session's temperatures and clocks, which only reads.
 /// </summary>
 public sealed class SessionRecorder : IDisposable
 {
@@ -42,6 +48,7 @@ public sealed class SessionRecorder : IDisposable
     private readonly CommandLane _lane;
     private readonly LiveFeed? _live;
     private readonly NetworkAdapters? _network;
+    private readonly PlayAdapters? _play;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, (IRecordingEngine Engine, DateTimeOffset Made)> _engines = [];
     private Recording? _active;
@@ -49,9 +56,14 @@ public sealed class SessionRecorder : IDisposable
     /// <param name="lane">The lane pipe commands take turns in, so saving a session never interleaves with clearing one.</param>
     /// <param name="live">Where the game being measured shows live, for Results' "Playing now" and the live readout.</param>
     /// <param name="network">What the connection check reads and pings. Without it, sessions have no connection check.</param>
+    /// <param name="play">
+    /// What is sampled while a game runs, for the checks that run during a game and each minute's temperatures and
+    /// clocks. Without it, nothing is sampled.
+    /// </param>
     public SessionRecorder(
         IProcessEvents events, IFrameCapture capture, Func<string, IRecordingEngine> engineFor, TimeProvider? clock = null,
-        ILogger? logger = null, CommandLane? lane = null, LiveFeed? live = null, NetworkAdapters? network = null)
+        ILogger? logger = null, CommandLane? lane = null, LiveFeed? live = null, NetworkAdapters? network = null,
+        PlayAdapters? play = null)
     {
         _events = events;
         _capture = capture;
@@ -61,6 +73,7 @@ public sealed class SessionRecorder : IDisposable
         _lane = lane ?? new CommandLane();
         _live = live;
         _network = network;
+        _play = play;
         _events.Started += OnStarted;
         _events.Exited += OnExited;
     }
@@ -79,6 +92,8 @@ public sealed class SessionRecorder : IDisposable
 
                 var recording = new Recording(process, engine, game, _clock.GetUtcNow());
                 _active = recording;
+                // Before the capture, so the first frame knows how long into the game it came.
+                recording.Sampler = _play is null ? null : PlaySampler.Start(_play, _clock, _log);
                 // Before the capture starts, so its first frames already reach the live readout.
                 recording.Live = _live?.Begin(process.User, game);
                 try
@@ -148,6 +163,7 @@ public sealed class SessionRecorder : IDisposable
     {
         var endedAt = _clock.GetUtcNow();
         var connection = recording.Connection?.Stop();
+        var play = recording.Sampler?.Stop(recording.Game.Name, recording.StartedAt, endedAt);
         var failure = recording.CantStart;
         if (recording.Capture is { } capture)
         {
@@ -168,6 +184,13 @@ public sealed class SessionRecorder : IDisposable
         }
 
         var (blocks, totals, frameTimes) = recording.Cutter.Finish();
+        if (play is not null)
+        {
+            // The cutter counts frame time from the first frame, the sampler from the game's start.
+            var spans = recording.Cutter.Spans;
+            var first = recording.FirstFrameAt ?? TimeSpan.Zero;
+            blocks = [.. blocks.Select((block, i) => block with { Sensors = play.TemperaturesAndClocks(first + spans[i].From, first + spans[i].To) })];
+        }
         var session = new PlaySession(
             Guid.NewGuid(), recording.Game.GameId, recording.Game.Name, recording.Process.ExePath, recording.StartedAt, endedAt)
         {
@@ -178,7 +201,7 @@ public sealed class SessionRecorder : IDisposable
         };
         _lane.Run(() =>
         {
-            recording.Engine.SavePlaySession(session, failure is null ? frameTimes : []);
+            recording.Engine.SavePlaySession(session, failure is null ? frameTimes : [], play);
             return true;
         });
     }
@@ -202,6 +225,7 @@ public sealed class SessionRecorder : IDisposable
             // The service is stopping mid-game: the session ends unrecorded.
             _active?.Capture?.Dispose();
             _active?.Connection?.Dispose();
+            _active?.Sampler?.Dispose();
             _active?.Live?.Dispose();
             _active = null;
         }
@@ -220,9 +244,15 @@ public sealed class SessionRecorder : IDisposable
 
         public ConnectionWatch? Connection { get; set; }
 
+        public PlaySampler? Sampler { get; set; }
+
+        /// <summary>How long into the game the first frame came, by the sampler's count; null before it has.</summary>
+        public TimeSpan? FirstFrameAt { get; private set; }
+
         /// <summary>One frame from the capture, for the session and the live readout.</summary>
         public void Add(FrameRow frame)
         {
+            FirstFrameAt ??= Sampler?.Elapsed ?? TimeSpan.Zero;
             Cutter.Add(frame);
             Live?.Add(frame);
         }

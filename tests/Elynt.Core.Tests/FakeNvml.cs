@@ -103,6 +103,8 @@ public sealed class FakeNvml : INvml
 
     public NvmlBar1? Bar1(int card) => _cards[card].Bar1;
 
+    public ulong? ClocksEventReasons(int card) => _cards[card].ClocksEventReasons;
+
     private void Setter(Support support)
     {
         if (FailNextSetWith is { } code)
@@ -145,6 +147,9 @@ public sealed class FakeNvml : INvml
 
         /// <summary>Its BAR1 window and memory; not reported until set.</summary>
         public NvmlBar1? Bar1 { get; set; }
+
+        /// <summary>Why it runs below its top clocks now, as NVML's flags; not reported until set.</summary>
+        public ulong? ClocksEventReasons { get; set; }
 
         public bool AtDefaults => PowerMilliwatts == DefaultPowerMilliwatts && CoreOffset == 0 && MemoryOffset == 0 && Lock is null;
     }

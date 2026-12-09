@@ -1,7 +1,8 @@
 <!-- The selected game's report on Results, in the detail pane, in the mock-up's order: the live readout while the game
-     runs, its verdict and why, the changes compared, before-and-after range bars (or its last measured session's numbers
-     until there are some), what limited it, its frame times, its last session's connection check, its play sessions,
-     then its own switch and Clear. -->
+     runs, its verdict and why (with signs of throttling beside "Worse"), the changes compared, before-and-after range
+     bars (or its last measured session's numbers until there are some), what limited it, its last measured session's
+     temperatures and clocks and frame times, its last session's connection check, its play sessions, then its own
+     switch and Clear. -->
 <UserControl x:Class="Elynt.App.Pages.ResultsReport"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -95,6 +96,14 @@
                 <TextBlock Style="{StaticResource Text.Body}" VerticalAlignment="Center" Text="{Binding VerdictReason}" />
             </DockPanel>
 
+            <!-- Beside a "Worse" verdict: a clock that fell after the changes and the temperature that rose with it. -->
+            <Border Style="{StaticResource WarningBox}" Margin="0,10,0,0" Visibility="{Binding HasThrottling, Converter={StaticResource Visible}}">
+                <TextBlock Style="{StaticResource Text.Body}">
+                    <Run Text="Possible throttling." FontWeight="SemiBold" Foreground="{StaticResource Theme.Text}" />
+                    <Run Text="{Binding Throttling, Mode=OneWay}" />
+                </TextBlock>
+            </Border>
+
             <!-- The newest session failed: why, in the capture's words. -->
             <Border Style="{StaticResource WarningBox}" Margin="0,12,0,0" Visibility="{Binding HasFailure, Converter={StaticResource Visible}}">
                 <TextBlock Style="{StaticResource Text.Body}">
@@ -133,6 +142,21 @@
                                Text="GPU-bound: Windows tweaks can't raise FPS here." />
                 </Border>
                 <TextBlock Style="{StaticResource Text.Body}" Text="{Binding Limit}" />
+
+                <!-- The last measured session's temperatures and clocks, sampled every few seconds while it ran. -->
+                <StackPanel Visibility="{Binding HasSensors, Converter={StaticResource Visible}}">
+                    <TextBlock Style="{StaticResource Text.Label}" Text="TEMPERATURES AND CLOCKS, LAST MEASURED SESSION" />
+                    <ItemsControl ItemsSource="{Binding Sensors}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:Readout}">
+                                <StackPanel Margin="0,0,0,6">
+                                    <TextBlock Style="{StaticResource Text.Dim}" Text="{Binding Label}" />
+                                    <TextBlock Style="{StaticResource Text.Body}" Foreground="{StaticResource Theme.Text}" Text="{Binding Value}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
 
                 <TextBlock Style="{StaticResource Text.Label}" Text="FRAME TIMES, LAST MEASURED SESSION" />
                 <!-- The chart is drawn in its own 300 × 80 units and stretched to the pane's width: the slowest frame of

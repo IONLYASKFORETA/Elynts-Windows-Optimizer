@@ -12,8 +12,8 @@ namespace Elynt.App;
 /// <summary>
 /// The tray icon and its notes. Every minute it asks the service which startup items were added since the last look
 /// and, when there are any, shows a note; clicking the note turns them off (reversibly, like Task Manager). Every few
-/// seconds it collects the service's notes about per-game profiles and games' results; clicking a result's note opens
-/// the game on Results.
+/// seconds it collects the service's notes about per-game profiles, games' results and urgent findings from the last
+/// game; clicking a result's note opens the game on Results, and a finding's opens it on PC checks.
 /// </summary>
 public sealed class TrayNotes : IDisposable
 {
@@ -86,7 +86,9 @@ public sealed class TrayNotes : IDisposable
         }
 
         var results = notes.Where(n => n.Kind == ProfileNoteKind.Verdict).ToList();
-        var shown = notes.Except(results).Where(n => TrayNoteSettings.Current.Profiles.IsOn || n.Kind == ProfileNoteKind.Problem).ToList();
+        var findings = notes.Where(n => n.Kind == ProfileNoteKind.Finding).ToList();
+        var shown = notes.Except(results).Except(findings)
+            .Where(n => TrayNoteSettings.Current.Profiles.IsOn || n.Kind == ProfileNoteKind.Problem).ToList();
         if (shown.Count > 0)
         {
             // A profile note has nothing to click, so an earlier note's click action mustn't fire on it.
@@ -104,6 +106,14 @@ public sealed class TrayNotes : IDisposable
             _shown = [];
             _clicked = () => _open(new PageTarget(MainViewModel.ResultsPage, result.GameId));
             _icon.ShowBalloonTip(10_000, result.Title, result.Message, Forms.ToolTipIcon.Info);
+        }
+
+        // An urgent finding from the game that just closed shows last, so it is the note left on screen.
+        if (findings.LastOrDefault() is { } finding && TrayNoteSettings.Current.UrgentFindings.IsOn)
+        {
+            _shown = [];
+            _clicked = () => _open(new PageTarget(PcChecksPageViewModel.Page, finding.CheckKey));
+            _icon.ShowBalloonTip(15_000, finding.Title, finding.Message, Forms.ToolTipIcon.Warning);
         }
     }
 

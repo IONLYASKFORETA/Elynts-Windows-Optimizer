@@ -233,7 +233,7 @@ public static class SamplePc
         }).Succeeded, "saving Fortnite's profile");
         // A clean from when the PC had an AMD card, so Drivers has a backup to restore.
         Check(engine.CleanDrivers(new DriverCleanRequest(GpuVendor.Amd)).Succeeded, "cleaning the old AMD drivers");
-        PlayGames(engine, games, live);
+        PlayGames(engine, games, live, nvml);
         DismissChecks(engine);
         return engine;
     }
@@ -255,8 +255,10 @@ public static class SamplePc
     /// <summary>
     /// The checks the owner marked as on purpose, so PC checks has a Dismissed section: the Dell on the motherboard,
     /// and the nearly full hard drive. Found stays with the LG's refresh rate, variable refresh rate, the RTX 3080's slot
-    /// at PCIe 3.0 (with its BIOS guide) and The Witcher 3 on the hard drive. Can't tell: the USB display twice, the RTX
-    /// 3080's Resizable BAR, and the memory channels, whose slot names name none.
+    /// at PCIe 3.0 (with its BIOS guide), the RTX 3080 throttling from heat in the last game (VALORANT, today) and The
+    /// Witcher 3 on the hard drive. Can't tell: the USB display twice, the RTX 3080's Resizable BAR, and the memory
+    /// channels, whose slot names name none. The processor kept its speed in the last game, an OK row that runs during
+    /// a game.
     /// </summary>
     private static void DismissChecks(Engine engine)
     {
@@ -315,9 +317,12 @@ public static class SamplePc
 
     /// <summary>
     /// Play sessions for Results, recorded by the real session recorder from scripted frames over the past few days, with
-    /// two changes made between them: Fortnite's 1% lows rose ("Better"), Counter-Strike 2's average FPS fell ("Worse"),
+    /// two changes made between them: Fortnite's 1% lows rose ("Better"), Counter-Strike 2's average FPS fell ("Worse",
+    /// with the RTX 3080 running slower and hotter after the changes, so its report shows possible throttling),
     /// VALORANT has one session since ("Not enough play yet"), and The Witcher 3 updated with the changes ("Started again
-    /// after an update"). Then Fortnite yesterday, GPU-bound, and VALORANT today, a capture that stopped early. Times are
+    /// after an update"). Then Fortnite yesterday, GPU-bound, and VALORANT today, a capture that stopped early while the
+    /// RTX 3080 throttled from heat (an in-game finding, with a tray note had anyone been asking). Every game is sampled
+    /// as it runs, so each measured minute keeps its temperatures and clocks. Times are
     /// from now, so the window says "Yesterday" and "Today". VALORANT is running again now, "Playing now" with one second
     /// of play and the connection check's first quarter-minute in its live readout, which holds still so the shots stay
     /// the same. Each online game's sessions have their connection check (The Witcher 3 plays offline), from scripted
@@ -329,7 +334,7 @@ public static class SamplePc
     /// so the before-and-afters come out the same. Builds that start while the first is still recording wait for it
     /// rather than all recording at once, which on a small CI machine made each one take many seconds.
     /// </summary>
-    private static void PlayGames(Engine engine, FakeGameSources games, LiveFeed live)
+    private static void PlayGames(Engine engine, FakeGameSources games, LiveFeed live, FakeNvml nvml)
     {
         if (Volatile.Read(ref _recorded) is null)
         {
@@ -337,19 +342,28 @@ public static class SamplePc
             {
                 if (_recorded is null)
                 {
-                    PlayGames(engine, games, live, recorded: null);
+                    PlayGames(engine, games, live, nvml, recorded: null);
                     return;
                 }
             }
         }
-        PlayGames(engine, games, live, _recorded);
+        PlayGames(engine, games, live, nvml, _recorded);
     }
 
     private static readonly Lock Recording = new();
 
-    private static void PlayGames(Engine engine, FakeGameSources games, LiveFeed live, RecordedSessions? recorded)
+    private static void PlayGames(Engine engine, FakeGameSources games, LiveFeed live, FakeNvml nvml, RecordedSessions? recorded)
     {
         var events = new FakeProcessEvents();
+        // What is sampled beside each game: the RTX 3080 hard at work, through NVML and v1's sensor source, and the
+        // processor busy at a steady clock. The card goes back to idle once the games are played.
+        var card = nvml[0];
+        var idle = card.Readings;
+        var gpuSensors = new FakeSensorSource("NVIDIA NVML");
+        var cpuSensors = new FakeSensorSource("Windows",
+            new SensorReading(SensorIds.CpuLoad, "CPU load", SensorKind.Load, 38, "%"),
+            new SensorReading(SensorIds.CpuClock, "CPU clock", SensorKind.Clock, 4950, "MHz"));
+        var sampled = new PlayAdapters([gpuSensors, cpuSensors], [new NvidiaGpuSpeed(nvml)], new FakeCpuSpeedLimits());
         var capture = new FakeFrameCapture();
         var packets = new FakeNetworkEvents();
         var pings = Pings();
@@ -360,12 +374,13 @@ public static class SamplePc
         var played = 0;
         // Never disposed, which would end the game left running at the end.
         _ = new SessionRecorder(events, capture, _ => keeping ?? (IRecordingEngine)engine, clock, live: live,
-            network: new NetworkAdapters(packets, pings, new FakeNetworkInterfaces(Router)));
+            network: new NetworkAdapters(packets, pings, new FakeNetworkInterfaces(Router)), play: sampled);
         var pid = 4000;
         games.Version(Fortnite, "5.4.39.0").Version(Cs2, "1.40.8.1").Version(Valorant, "10.2.0.3118").Version(Witcher3, "4.0.4.65");
 
         // Fortnite, Counter-Strike 2, VALORANT and The Witcher 3 in turn, a few times each before the changes: enough
         // play (3 sessions and 20 minutes) before them for a verdict, but for The Witcher 3, which updates with them.
+        Gpu(68, 1935);
         foreach (var (fortnite, cs2, valorant, witcher) in new[] { (120, 101, 120, 60), (118, 102, 119, 61), (121, 100, 121, 59), (119, 101, 120, 0) })
         {
             Play(Fortnite, Played(fortnite, 80 + fortnite % 2));
@@ -379,11 +394,14 @@ public static class SamplePc
             Check(engine.Apply(id).Succeeded, $"turning on {id} between play sessions");
         games.Version(Witcher3, "4.0.4.71");
 
-        // After them: Fortnite's 1% lows up, Counter-Strike 2's average FPS down, one VALORANT session and one Witcher 3.
+        // After them: Fortnite's 1% lows up, Counter-Strike 2's average FPS down (the card slower and hotter in it), one
+        // VALORANT session and one Witcher 3.
         foreach (var (fortnite, cs2) in new[] { (120, 93), (119, 94), (121, 92), (118, 93) })
         {
             Play(Fortnite, Played(fortnite, 92 + fortnite % 2));
+            Gpu(79, 1800);
             Play(Cs2, Played(cs2, 69 + cs2 % 2));
+            Gpu(68, 1935);
             if (fortnite == 120)
             {
                 Play(Valorant, Played(120, 91, minutes: 3));
@@ -396,7 +414,10 @@ public static class SamplePc
         Play(Fortnite, [.. FakeFrameCapture.Steady(25, TimeSpan.FromMinutes(2)), .. FakeFrameCapture.Steady(144, TimeSpan.FromMinutes(4), (i, f) =>
             Slow(i % 700 == 350 ? 40 : i % 50 == 25 ? 9.5 : null,
                 f with { GpuBusyMs = f.FrameTimeMs * 0.97, CpuBusyMs = 4.1, InputLagMs = i % 60 == 0 ? 25 : null }))], TimeSpan.FromHours(26));
+        Gpu(86, 1650, NvmlClocksEvent.SwPowerCap | NvmlClocksEvent.SwThermalSlowdown);
         Play(Valorant, [.. FakeFrameCapture.Steady(25, TimeSpan.FromMinutes(2)), .. FakeFrameCapture.Steady(240, TimeSpan.FromMinutes(1))], TimeSpan.Zero, StoppedCapture);
+        card.Readings = idle;
+        card.ClocksEventReasons = null;
 
         if (keeping is not null && keeping.Saved.Count == played)
             Volatile.Write(ref _recorded, new RecordedSessions(now, keeping.Saved));
@@ -413,14 +434,28 @@ public static class SamplePc
         static IEnumerable<FrameRow> Played(double fps, double lows, int minutes = 5) => FakeFrameCapture.Session(fps, lows, TimeSpan.FromMinutes(minutes), (i, f) =>
             Slow(i % 900 == 450 ? 40 : null, f with { GpuBusyMs = f.FrameTimeMs * 0.6, CpuBusyMs = 5.4, InputLagMs = i % 60 == 0 ? 20 + fps % 3 : null }));
 
+        // The RTX 3080 at full load at a temperature and clock, held at its power limit as every card is, or slowing too.
+        void Gpu(int temperature, int clock, ulong reasons = NvmlClocksEvent.SwPowerCap)
+        {
+            card.Readings = new NvmlReadings(TemperatureC: temperature, GraphicsClockMHz: clock, UtilizationPercent: 97);
+            card.ClocksEventReasons = reasons;
+            gpuSensors.Readings =
+            [
+                new("nvidia0.temperature", $"{card.Name} temperature", SensorKind.Temperature, temperature, "°C"),
+                new("nvidia0.clock", $"{card.Name} clock", SensorKind.Clock, clock, "MHz"),
+                new("nvidia0.load", $"{card.Name} load", SensorKind.Load, 97, "%"),
+            ];
+        }
+
         void Play(string exe, IEnumerable<FrameRow> frames, TimeSpan? breakAfter = null, string? stopsEarly = null)
         {
             played++;
             if (recorded is not null)
             {
-                var (session, frameTimes) = recorded.Sessions[played - 1];
+                var (session, frameTimes, readings) = recorded.Sessions[played - 1];
                 var moved = now - recorded.Now;
-                engine.SavePlaySession(session with { StartedAt = session.StartedAt + moved, EndedAt = session.EndedAt + moved }, frameTimes);
+                engine.SavePlaySession(session with { StartedAt = session.StartedAt + moved, EndedAt = session.EndedAt + moved }, frameTimes,
+                    readings is null ? null : readings with { StartedAt = readings.StartedAt + moved, EndedAt = readings.EndedAt + moved });
                 return;
             }
             var rows = frames.ToList();
@@ -445,19 +480,20 @@ public static class SamplePc
     /// <summary>The play sessions the first sample PC of a test run saved, untagged, and the "now" they were played to.</summary>
     private static RecordedSessions? _recorded;
 
-    private sealed record RecordedSessions(DateTimeOffset Now, IReadOnlyList<(PlaySession Session, IReadOnlyList<float> FrameTimes)> Sessions);
+    private sealed record RecordedSessions(
+        DateTimeOffset Now, IReadOnlyList<(PlaySession Session, IReadOnlyList<float> FrameTimes, PlayReadings? Readings)> Sessions);
 
     /// <summary>Saves each finished session to the Engine, keeping a copy of what the recorder handed over.</summary>
     private sealed class KeepingSessions(Engine engine) : IRecordingEngine
     {
-        public List<(PlaySession Session, IReadOnlyList<float> FrameTimes)> Saved { get; } = [];
+        public List<(PlaySession Session, IReadOnlyList<float> FrameTimes, PlayReadings? Readings)> Saved { get; } = [];
 
         public MeasuredGame? MeasuredGameFor(string exePath) => engine.MeasuredGameFor(exePath);
 
-        public void SavePlaySession(PlaySession session, IReadOnlyList<float> frameTimesMs)
+        public void SavePlaySession(PlaySession session, IReadOnlyList<float> frameTimesMs, PlayReadings? play = null)
         {
-            Saved.Add((session, [.. frameTimesMs]));
-            engine.SavePlaySession(session, frameTimesMs);
+            Saved.Add((session, [.. frameTimesMs], play));
+            engine.SavePlaySession(session, frameTimesMs, play);
         }
     }
 

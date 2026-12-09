@@ -176,7 +176,42 @@ internal static class BeforeAndAfter
             GpuBound = condition.GpuBound == true,
             SpreadMeasured = spread is not null,
             MoreSessions = moreSessions,
+            Throttling = verdict == Verdict.Worse ? Throttling(before, after, subject) : null,
         };
+    }
+
+    /// <summary>A clock this much lower after the changes is a sign of throttling.</summary>
+    private const double ThrottledClock = 0.95;
+
+    /// <summary>
+    /// The clock that fell most after the changes, over the compared minutes, with its temperature beside it: a sign the
+    /// PC was throttling. Null when no clock fell by a twentieth or more.
+    /// </summary>
+    private static string? Throttling(List<PlayBlock[]> before, List<PlayBlock[]> after, string subject)
+    {
+        double? Middle(List<PlayBlock[]> side, string id)
+        {
+            var values = side.SelectMany(s => s).SelectMany(b => b.Sensors).Where(r => r.Id == id).Select(r => r.Value).ToArray();
+            return values.Length == 0 ? null : Median(values);
+        }
+        var fell = before.SelectMany(s => s).SelectMany(b => b.Sensors)
+            .Where(r => r.Kind == Sensors.SensorKind.Clock)
+            .DistinctBy(r => r.Id)
+            .Select(r => (Clock: r, Before: Middle(before, r.Id), After: Middle(after, r.Id)))
+            .Where(c => c.Before > 0 && c.After < c.Before * ThrottledClock)
+            .OrderByDescending(c => 1 - c.After!.Value / c.Before!.Value)
+            .FirstOrDefault();
+        if (fell.Clock is not { } clock)
+            return null;
+
+        var device = clock.Name.EndsWith(" clock", StringComparison.Ordinal) ? clock.Name[..^" clock".Length] : clock.Name;
+        var temperatureId = clock.Id.EndsWith(".clock", StringComparison.Ordinal) ? clock.Id[..^".clock".Length] + ".temperature" : null;
+        var (hotBefore, hotAfter) = temperatureId is null ? (null, null) : (Middle(before, temperatureId), Middle(after, temperatureId));
+        string Number(double value) => Math.Round(value).ToString("#,0", System.Globalization.CultureInfo.InvariantCulture);
+        var what = $"{device}'s clock fell from {Number(fell.Before!.Value)} to {Number(fell.After!.Value)} {clock.Unit} after {subject}";
+        return hotAfter > hotBefore
+            ? $"{what}, and its temperature rose from {Number(hotBefore!.Value)} to {Number(hotAfter!.Value)} °C: the PC was likely throttling, so {subject} may not be what made the game slower."
+            : $"{what}: the PC may have been throttling, so {subject} may not be what made the game slower.";
     }
 
     private static bool Enough(ComparedPlay play) => play.Sessions >= MinimumSessions && play.Minutes >= MinimumMinutes;

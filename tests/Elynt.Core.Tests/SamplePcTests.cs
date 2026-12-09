@@ -225,6 +225,35 @@ public sealed class SamplePcTests : IDisposable
     }
 
     [Fact]
+    public void The_worse_game_shows_throttling_and_every_report_its_last_sessions_temperatures_and_clocks()
+    {
+        var engine = NewEngine();
+
+        var games = engine.ListResults().Games.ToDictionary(g => g.Name);
+        var cs2 = engine.GetGameReport(games["Counter-Strike 2"].GameId);
+        Assert.StartsWith("NVIDIA GeForce RTX 3080's clock fell from 1,935 to 1,800 MHz after the changes", cs2.Newest!.Throttling);
+        Assert.Null(engine.GetGameReport(games["Fortnite"].GameId).Newest!.Throttling);
+        Assert.All(games.Values.Where(g => g.Latest?.Failure is null), game =>
+            Assert.True(engine.GetGameReport(game.GameId).LastMeasured!.Sensors.Count >= 2, $"{game.Name} has no temperatures and clocks."));
+    }
+
+    [Fact]
+    public void The_last_game_found_heat_throttling_and_the_processor_kept_its_speed()
+    {
+        var engine = NewEngine();
+
+        var checks = engine.ListChecks(SamplePc.Displays().Readings()).Checks;
+        Assert.Equal(
+            [(CheckState.Found, "NVIDIA GeForce RTX 3080 throttled from heat in VALORANT")],
+            checks.Where(c => c.CheckId == PlayChecks.GpuThrottling.Id).Select(c => (c.State, c.Title)));
+        Assert.Equal(
+            [(CheckState.Ok, "No processor throttling in your last game")],
+            checks.Where(c => c.CheckId == PlayChecks.CpuThrottling.Id).Select(c => (c.State, c.Title)));
+        var valorant = engine.GetGameReport(engine.ListResults().Games.Single(g => g.Name == "VALORANT").GameId);
+        Assert.Equal(["NVIDIA GeForce RTX 3080 throttled from heat in VALORANT"], valorant.Sessions[0].Marks);
+    }
+
+    [Fact]
     public void Results_by_change_lists_both_changes_made_between_sessions_with_a_verdict_in_three_games()
     {
         var changes = NewEngine().ListResultsByChange();

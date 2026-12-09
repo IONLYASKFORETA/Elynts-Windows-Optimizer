@@ -15,7 +15,7 @@ namespace Elynt.Service;
 /// Runs per-game profiles in the service. At start it undoes temporary changes left behind by a crash or reboot,
 /// then follows process start and exit events pushed by Windows. Registered before the pipe, so leftovers are gone
 /// before the app can send any command. The same events drive the session recorder, which measures played games
-/// whether or not they have a profile.
+/// whether or not they have a profile, and sample the PC beside each game for the checks that run during a game.
 /// </summary>
 internal sealed class ProfileHost(
     Catalogue catalogue,
@@ -32,6 +32,8 @@ internal sealed class ProfileHost(
     IFrameCapture capture,
     LiveFeed live,
     Elynt.Core.Connection.NetworkAdapters network,
+    Elynt.Core.Checks.PlayAdapters play,
+    Elynt.Core.Checks.IPlayCheckStore playChecks,
     IReadOnlyList<Elynt.Core.Drivers.IDriverSettings> driverSettings,
     ILoggerFactory loggers) : IHostedService, IDisposable
 {
@@ -53,7 +55,7 @@ internal sealed class ProfileHost(
             _events = new WmiProcessEvents();
             _runner = new ProfileRunner(_events, EngineFor, notes, logger: _log, lane: lane);
             _runner.RecoverLeftovers(journal.UsersWithTemporaryChanges());
-            _recorder = new SessionRecorder(_events, capture, EngineFor, logger: loggers.CreateLogger<SessionRecorder>(), lane: lane, live: live, network: network);
+            _recorder = new SessionRecorder(_events, capture, EngineFor, logger: loggers.CreateLogger<SessionRecorder>(), lane: lane, live: live, network: network, play: play);
             _events.Start();
         }
         catch (Exception ex)
@@ -107,7 +109,8 @@ internal sealed class ProfileHost(
         profileNotes: notes,
         gpuTuning: gpuTuning,
         cpuTuning: cpuTuning,
-        sessions: sessions);
+        sessions: sessions,
+        playChecks: playChecks);
 
     public void Dispose()
     {

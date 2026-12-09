@@ -102,6 +102,37 @@ public sealed class ResultsPageTests : IAsyncLifetime
     }
 
     [Fact(Timeout = 10_000)]
+    public async Task A_worse_verdict_shows_the_card_running_slower_and_hotter_beside_it_with_the_last_sessions_temperatures_and_clocks()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var page = await OpenAsync(ct);
+
+        await page.SelectAsync(page.Games.Single(g => g.Name == "Counter-Strike 2")).WaitAsync(ct);
+
+        var report = page.Report!;
+        Assert.Equal(PillLook.Worse, report.Pill!.Look);
+        Assert.True(report.HasThrottling);
+        Assert.Equal(
+            "NVIDIA GeForce RTX 3080's clock fell from 1,935 to 1,800 MHz after the changes, and its temperature rose from 68 to 79 °C: " +
+            "the PC was likely throttling, so the changes may not be what made the game slower.",
+            report.Throttling);
+        Assert.Equal(
+            [("NVIDIA GeForce RTX 3080 temperature", "79 °C"), ("NVIDIA GeForce RTX 3080 clock", "1,800 MHz"), ("CPU clock", "4,950 MHz")],
+            report.Sensors.Select(s => (s.Label, s.Value)));
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task A_better_verdict_shows_no_throttling()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var page = await OpenAsync(ct);
+
+        await page.SelectAsync(page.Games.Single(g => g.Name == "Fortnite")).WaitAsync(ct);
+
+        Assert.False(page.Report!.HasThrottling);
+    }
+
+    [Fact(Timeout = 10_000)]
     public async Task A_gpu_bound_game_says_so_and_draws_its_frame_times()
     {
         var ct = TestContext.Current.CancellationToken;

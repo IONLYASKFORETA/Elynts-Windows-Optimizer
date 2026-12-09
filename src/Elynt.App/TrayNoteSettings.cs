@@ -65,6 +65,8 @@ public sealed class TrayNoteSettings
         Drift = Add(nameof(Drift), "Show a tray note when an update or another app undoes changes", "Undo history");
         Profiles = Add(nameof(Profiles), "Quiet tray notes when a profile is applied, undone or skipped", "Per-game profiles");
         Verdicts = Add(nameof(Verdicts), "Show a tray note when a game's result arrives or changes", "Results");
+        UrgentFindings = Add(nameof(UrgentFindings),
+            "Show a tray note after a game when the graphics card is missing a power cable or overheating", "PC checks");
     }
 
     /// <summary>A note when an app adds itself to startup.</summary>
@@ -78,6 +80,12 @@ public sealed class TrayNoteSettings
 
     /// <summary>A note when a game's verdict arrives or changes, never after every play session. Clicking it opens Results.</summary>
     public TrayNoteSwitch Verdicts { get; }
+
+    /// <summary>
+    /// A note once a game closes when a check that runs during a game found something urgent: a missing GPU power cable
+    /// or heavy heat throttling. Clicking it opens the finding on PC checks.
+    /// </summary>
+    public TrayNoteSwitch UrgentFindings { get; }
 
     /// <summary>Every tray note switch, in the order Settings' NOTIFICATIONS group lists them.</summary>
     public IReadOnlyList<TrayNoteSwitch> All => _all;
