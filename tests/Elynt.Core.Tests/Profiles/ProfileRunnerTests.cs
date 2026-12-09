@@ -201,14 +201,3 @@ public class ProfileRunnerTests : IDisposable
         Assert.Equal(PowerPlans.HighPerformance, _power.Active);
     }
 }
-
-public sealed class FakeProcessEvents : IProcessEvents
-{
-    public event EventHandler<ProcessStarted>? Started;
-
-    public event EventHandler<int>? Exited;
-
-    public void Start(int pid, string exePath, string user) => Started?.Invoke(this, new ProcessStarted(pid, exePath, user));
-
-    public void Exit(int pid) => Exited?.Invoke(this, pid);
-}

@@ -34,6 +34,7 @@ public sealed class MainViewModel(
 
     public const string Home = "Home";
     public const string PerGameProfiles = "Per-game profiles";
+    public const string ResultsPage = "Results";
     public const string UndoHistory = "Undo history";
     public const string Settings = "Settings";
 
@@ -231,8 +232,8 @@ public sealed class MainViewModel(
     /// <summary>A section page that lists tweaks.</summary>
     public bool IsTweakPage => !IsHomePage && !IsHistoryPage && !IsAppsPage && !IsRepairPage && !IsPanelPage && !IsStartupPage && !IsSettingsPage;
 
-    /// <summary>A page that shows its own panel (Drivers, Overclocking, Per-game profiles) instead of a tweak list.</summary>
-    private bool IsPanelPage => SelectedPage is Sections.Drivers or Sections.Overclocking or PerGameProfiles;
+    /// <summary>A page that shows its own panel (Drivers, Overclocking, Per-game profiles, Results) instead of a tweak list.</summary>
+    private bool IsPanelPage => SelectedPage is Sections.Drivers or Sections.Overclocking or PerGameProfiles or ResultsPage;
 
     /// <summary>
     /// The line under the page's title: on a tweak section, how many of its tweaks that fit this PC are on; on any
@@ -247,6 +248,7 @@ public sealed class MainViewModel(
         Sections.Drivers => "Your GPU and chipset drivers, the latest from each vendor, and a silent install.",
         Sections.Overclocking => "GPU and CPU tuning, temperatures, and your BIOS settings with guides for this PC.",
         PerGameProfiles => "Pick a game to set what changes while it runs.",
+        ResultsPage => "Your games' frame rates, measured while you play.",
         UndoHistory => "Every change the app made, newest first, with undo for each one.",
         // Settings opens with its own line.
         _ => "",
@@ -295,10 +297,10 @@ public sealed class MainViewModel(
     public bool HasSelection => IsTweakPage && SelectedTweak is not null;
 
     /// <summary>
-    /// Shows the right-hand detail pane: only a tweak, a repair tool or a game's profile has details, so other pages
-    /// get the width.
+    /// Shows the right-hand detail pane: only a tweak, a repair tool, a game's profile or a game's results have details,
+    /// so other pages get the width.
     /// </summary>
-    public bool HasDetail => HasSelection || HasRepairSelection || HasGameSelection;
+    public bool HasDetail => HasSelection || HasRepairSelection || HasGameSelection || HasResultSelection;
 
     /// <summary>A game is selected on Per-game profiles, so the detail pane shows its profile editor.</summary>
     public bool HasGameSelection => IsGamesPage && Profiles.HasGame;
@@ -306,7 +308,7 @@ public sealed class MainViewModel(
     /// <summary>Shows the "nothing here yet" note: a tweak page with no tweaks, or a panel page whose panel isn't available.</summary>
     public bool IsEmpty =>
         (IsTweakPage && Tweaks.Count == 0) ||
-        (IsPanelPage && !IsOverclockingPage && !IsDriversPage && !IsGamesPage);
+        (IsPanelPage && !IsOverclockingPage && !IsDriversPage && !IsGamesPage && !IsResultsPage);
 
     private ProfilesPageViewModel? _profiles;
 
@@ -328,6 +330,30 @@ public sealed class MainViewModel(
     }
 
     public bool IsGamesPage => IsConnected && SelectedPage == PerGameProfiles;
+
+    private ResultsPageViewModel? _results;
+
+    /// <summary>The Results page: the games with play sessions, and the selected game's report in the detail pane.</summary>
+    public ResultsPageViewModel Results => _results ??= NewResults();
+
+    private ResultsPageViewModel NewResults()
+    {
+        var results = new ResultsPageViewModel(() => IsConnected ? _client : null);
+        results.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ResultsPageViewModel.HasGame))
+            {
+                OnPropertyChanged(nameof(HasResultSelection));
+                OnPropertyChanged(nameof(HasDetail));
+            }
+        };
+        return results;
+    }
+
+    public bool IsResultsPage => IsConnected && SelectedPage == ResultsPage;
+
+    /// <summary>A game is selected on Results, so the detail pane shows its report.</summary>
+    public bool HasResultSelection => IsResultsPage && Results.HasGame;
 
     /// <summary>The BIOS readouts and guides, shown on the Overclocking page. Null until the service sends them.</summary>
     public BiosPageViewModel? Bios
@@ -422,6 +448,8 @@ public sealed class MainViewModel(
                 OnPropertyChanged(nameof(CanRetry));
                 OnPropertyChanged(nameof(IsGamesPage));
                 OnPropertyChanged(nameof(HasGameSelection));
+                OnPropertyChanged(nameof(IsResultsPage));
+                OnPropertyChanged(nameof(HasResultSelection));
                 OnPropertyChanged(nameof(HasDetail));
                 OnPropertyChanged(nameof(IsWindowsUpdatePage));
                 OnPropertyChanged(nameof(CanRestoreEverything));
@@ -826,6 +854,8 @@ public sealed class MainViewModel(
             _ = Startup.LoadAsync();
         if (IsGamesPage)
             _ = Profiles.LoadAsync();
+        if (IsResultsPage)
+            _ = Results.LoadAsync();
 
         Notes.Show(SelectedPage);
         Tweaks.Clear();
@@ -854,6 +884,7 @@ public sealed class MainViewModel(
         OnPropertyChanged(nameof(HasSelection));
         OnPropertyChanged(nameof(HasRepairSelection));
         OnPropertyChanged(nameof(HasGameSelection));
+        OnPropertyChanged(nameof(HasResultSelection));
         OnPropertyChanged(nameof(HasDetail));
         OnPropertyChanged(nameof(IsBiosPage));
         OnPropertyChanged(nameof(IsWindowsUpdatePage));
@@ -861,6 +892,7 @@ public sealed class MainViewModel(
             _ = WindowsUpdate.RefreshAsync();
         OnPropertyChanged(nameof(IsDriversPage));
         OnPropertyChanged(nameof(IsGamesPage));
+        OnPropertyChanged(nameof(IsResultsPage));
         OnPropertyChanged(nameof(IsGpuPage));
         OnPropertyChanged(nameof(IsSensorsPage));
         OnPropertyChanged(nameof(IsCpuPage));

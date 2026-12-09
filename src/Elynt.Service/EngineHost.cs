@@ -32,6 +32,7 @@ internal sealed class EngineHost(
     Elynt.Core.Drift.IDriftStore driftStore,
     IProfileStore profiles,
     ProfileNotes profileNotes,
+    Elynt.Core.Measuring.ISessionStore sessions,
     WindowsProcesses processes,
     WindowsTimerResolution timer,
     ProfileHost profileHost,
@@ -197,6 +198,7 @@ internal sealed class EngineHost(
             windowsUpdate: _windowsUpdate,
             driftStore: driftStore,
             profiles: profiles,
-            profileNotes: profileNotes);
+            profileNotes: profileNotes,
+            sessions: sessions);
     }
 }

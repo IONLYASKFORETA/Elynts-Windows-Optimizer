@@ -1,6 +1,7 @@
 using Elynt.Core;
 using Elynt.Core.Games;
 using Elynt.Core.Journal;
+using Elynt.Core.Measuring;
 using Elynt.Core.Profiles;
 using Elynt.Core.Safety;
 using Elynt.Core.Tuning;
@@ -13,7 +14,8 @@ namespace Elynt.Service;
 /// <summary>
 /// Runs per-game profiles in the service. At start it undoes temporary changes left behind by a crash or reboot,
 /// then follows process start and exit events pushed by Windows. Registered before the pipe, so leftovers are gone
-/// before the app can send any command.
+/// before the app can send any command. The same events drive the session recorder, which measures played games
+/// whether or not they have a profile.
 /// </summary>
 internal sealed class ProfileHost(
     Catalogue catalogue,
@@ -26,6 +28,8 @@ internal sealed class ProfileHost(
     GpuTuning gpuTuning,
     CpuTuning cpuTuning,
     CommandLane lane,
+    ISessionStore sessions,
+    IFrameCapture capture,
     ILoggerFactory loggers) : IHostedService, IDisposable
 {
     private readonly ILogger _log = loggers.CreateLogger<ProfileHost>();
@@ -37,6 +41,7 @@ internal sealed class ProfileHost(
     private readonly WindowsServiceManager _services = new();
     private WmiProcessEvents? _events;
     private ProfileRunner? _runner;
+    private SessionRecorder? _recorder;
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -45,6 +50,7 @@ internal sealed class ProfileHost(
             _events = new WmiProcessEvents();
             _runner = new ProfileRunner(_events, EngineFor, notes, logger: _log, lane: lane);
             _runner.RecoverLeftovers(journal.UsersWithTemporaryChanges());
+            _recorder = new SessionRecorder(_events, capture, EngineFor, logger: loggers.CreateLogger<SessionRecorder>(), lane: lane);
             _events.Start();
         }
         catch (Exception ex)
@@ -68,13 +74,15 @@ internal sealed class ProfileHost(
     public Task StopAsync(CancellationToken cancellationToken)
     {
         // A running profile is left journaled as temporary; the next start puts it back. Its GPU and CPU tuning go
-        // back when the tuning host stops (or, after a crash, at the next start).
+        // back when the tuning host stops (or, after a crash, at the next start). A game being measured goes unrecorded.
+        _recorder?.Dispose();
+        _recorder = null;
         _events?.Dispose();
         _events = null;
         return Task.CompletedTask;
     }
 
-    /// <summary>The Engine for one user, with only what profiles touch.</summary>
+    /// <summary>The Engine for one user, with only what profiles and the session recorder touch.</summary>
     private Engine EngineFor(string sid) => new(
         catalogue,
         new SystemAdapters(new WindowsRegistry(sid), _systemInfo, Games: _games)
@@ -93,10 +101,12 @@ internal sealed class ProfileHost(
         profiles: profiles,
         profileNotes: notes,
         gpuTuning: gpuTuning,
-        cpuTuning: cpuTuning);
+        cpuTuning: cpuTuning,
+        sessions: sessions);
 
     public void Dispose()
     {
+        _recorder?.Dispose();
         _runner?.Dispose();
         _events?.Dispose();
     }

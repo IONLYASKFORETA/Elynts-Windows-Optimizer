@@ -18,6 +18,7 @@ using Elynt.Core.Tuning.Cpu;
 using Elynt.Core.Drift;
 using Elynt.Core.Overview;
 using Elynt.Core.Search;
+using Elynt.Core.Measuring;
 
 namespace Elynt.Core.Ipc;
 
@@ -93,6 +94,10 @@ namespace Elynt.Core.Ipc;
 [JsonDerivedType(typeof(ChooseRequest), "choose")]
 [JsonDerivedType(typeof(SearchRequest), "search")]
 [JsonDerivedType(typeof(ListAdviceRequest), "listAdvice")]
+[JsonDerivedType(typeof(ListResultsRequest), "listResults")]
+[JsonDerivedType(typeof(GetGameReportRequest), "getGameReport")]
+[JsonDerivedType(typeof(SetMeasuringRequest), "setMeasuring")]
+[JsonDerivedType(typeof(ClearSessionsRequest), "clearSessions")]
 public abstract record EngineRequest;
 
 public sealed record ListTweaksRequest : EngineRequest;
@@ -281,7 +286,10 @@ public sealed record EngineResponse(
     string? Refused = null,
     ChoiceResult? Choice = null,
     IReadOnlyList<SearchResult>? SearchResults = null,
-    IReadOnlyList<AdviceView>? Advice = null)
+    IReadOnlyList<AdviceView>? Advice = null,
+    ResultsList? Results = null,
+    GameReport? GameReport = null,
+    MeasuringResult? Measuring = null)
 {
     [JsonIgnore]
     public bool IsEvent => Event is not null;
@@ -387,6 +395,10 @@ public static class EngineProtocol
         ChooseRequest choose => new(Choice: engine.Choose(choose.ChoiceId, choose.TweakId, choose.Options)),
         SearchRequest search => new(SearchResults: engine.Search(search.Query)),
         ListAdviceRequest => new(Advice: engine.ListAdvice()),
+        ListResultsRequest => new(Results: engine.ListResults()),
+        GetGameReportRequest report => new(GameReport: engine.GetGameReport(report.GameId)),
+        SetMeasuringRequest set => new(Measuring: engine.SetMeasuring(set.GameId, set.On)),
+        ClearSessionsRequest clear => new(Measuring: engine.ClearSessions(clear.GameId)),
         _ => new(Error: $"Unknown command {request.GetType().Name}."),
     };
 

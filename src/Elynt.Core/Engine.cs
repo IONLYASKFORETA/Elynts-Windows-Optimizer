@@ -395,7 +395,8 @@ public sealed partial class Engine(
     Drift.IDriftStore? driftStore = null,
     Profiles.IProfileStore? profiles = null,
     Profiles.ProfileNotes? profileNotes = null,
-    Tuning.Cpu.CpuTuning? cpuTuning = null) : IEngine
+    Tuning.Cpu.CpuTuning? cpuTuning = null,
+    Measuring.ISessionStore? sessions = null) : IEngine
 {
     private readonly TimeProvider _clock = clock ?? system.Clock;
     private readonly ILogger _log = logger ?? NullLogger<Engine>.Instance;
