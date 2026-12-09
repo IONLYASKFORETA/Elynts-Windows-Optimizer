@@ -71,7 +71,20 @@ internal static class BeforeAndAfter
             .Select(p => Compare(p.Before.Sessions, p.After.Sessions, ChangesBetween(p.Before.Tags, p.After.Tags, nameOf, game), seed))
             .Reverse()
             .ToList();
-        return new GameComparisons(comparisons, startedAgain, withoutBefore);
+        return new GameComparisons(comparisons, startedAgain, withoutBefore)
+        {
+            Made = [.. pairs.Select(p => Made(p.Before.Tags, p.After.Tags)).Reverse()],
+        };
+    }
+
+    /// <summary>
+    /// The Undo history's changes made between two stretches, each tweak once: a change made again with another value
+    /// undoes the one before it.
+    /// </summary>
+    private static List<SessionChange> Made(SessionTags before, SessionTags after)
+    {
+        var wasOn = before.Changes.Select(c => c.Id).ToHashSet();
+        return after.Changes.Where(c => !wasOn.Contains(c.Id)).DistinctBy(c => c.TweakId).ToList();
     }
 
     /// <summary>A session counts: measured, tagged and not marked.</summary>
@@ -108,9 +121,8 @@ internal static class BeforeAndAfter
     /// <summary>The changes made between two stretches: those made, those undone, and the per-game profile's edits.</summary>
     private static List<ComparedChange> ChangesBetween(SessionTags before, SessionTags after, Func<SessionChange, string> nameOf, string game)
     {
-        var wasOn = before.Changes.Select(c => c.Id).ToHashSet();
         var isOn = after.Changes.Select(c => c.Id).ToHashSet();
-        var made = after.Changes.Where(c => !wasOn.Contains(c.Id)).DistinctBy(c => c.TweakId).ToList();
+        var made = Made(before, after);
         // A change made again with another value undoes the one before it: it is named once.
         var undone = before.Changes.Where(c => !isOn.Contains(c.Id) && !made.Any(m => m.TweakId == c.TweakId)).DistinctBy(c => c.TweakId);
         var changes = made.Select(c => new ComparedChange(c.TweakId, nameOf(c)))

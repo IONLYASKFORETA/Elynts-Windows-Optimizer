@@ -8,7 +8,17 @@ namespace Elynt.Core.Measuring;
 public sealed record SessionBook(MeasuringSettings Settings, IReadOnlyList<PlaySession> Sessions)
 {
     public static SessionBook Empty { get; } = new(MeasuringSettings.Default, []);
+
+    /// <summary>
+    /// The verdict a tray note last told for each game, kept with the sessions so a restarted service doesn't tell it
+    /// again.
+    /// </summary>
+    public IReadOnlyList<ToldVerdict> Told { get; init; } = [];
 }
+
+/// <summary>The verdict a tray note told for a game's newest before-and-after.</summary>
+/// <param name="ChangedBy">Which before-and-after: its <see cref="Comparison.ChangedBy"/>.</param>
+public sealed record ToldVerdict(string GameId, DateTimeOffset ChangedBy, Verdict Verdict);
 
 /// <summary>
 /// Holds each account's play sessions: a summary of every session (its measured minutes), and frame-by-frame detail

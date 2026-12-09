@@ -6,6 +6,8 @@ public sealed record ListResultsRequest : EngineRequest;
 
 public sealed record GetGameReportRequest(string GameId) : EngineRequest;
 
+public sealed record ListResultsByChangeRequest : EngineRequest;
+
 /// <param name="GameId">The game to switch, or null for every game.</param>
 public sealed record SetMeasuringRequest(string? GameId, bool On) : EngineRequest;
 
@@ -22,6 +24,9 @@ public sealed partial class EnginePipeClient
 
     public async Task<GameReport> GetGameReportAsync(string gameId, CancellationToken cancellation = default) =>
         (await SendAsync(new GetGameReportRequest(gameId), cancellation)).GameReport ?? throw Missing("game report");
+
+    public async Task<IReadOnlyList<ChangeResult>> ListResultsByChangeAsync(CancellationToken cancellation = default) =>
+        (await SendAsync(new ListResultsByChangeRequest(), cancellation)).ResultsByChange ?? throw Missing("results by change");
 
     /// <param name="gameId">The game to switch, or null for every game.</param>
     public async Task<MeasuringResult> SetMeasuringAsync(string? gameId, bool on, CancellationToken cancellation = default) =>

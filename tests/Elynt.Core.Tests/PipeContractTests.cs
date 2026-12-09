@@ -587,6 +587,19 @@ public sealed class PipeContractTests : IAsyncLifetime
     }
 
     [Fact(Timeout = 10_000)]
+    public async Task ListResultsByChange_arrives_unchanged()
+    {
+        var changes = await _client.ListResultsByChangeAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal("ListResultsByChange", _engine.LastCall);
+        AssertSameJson(_engine.ListResultsByChange(), changes);
+        var change = Assert.Single(changes);
+        Assert.Equal((StubEngine.Change, true), (change.ChangeId, change.CanUndo));
+        Assert.Equal((Verdict.Better, 1, "Game update to 2.31.0.0"),
+            (change.Games[0].Comparison.Verdict, change.Games[0].OtherChanges, change.Games[1].StartedAgain?.What));
+    }
+
+    [Fact(Timeout = 10_000)]
     public async Task SetMeasuring_carries_one_game_or_every_game_and_the_switch()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -946,7 +959,9 @@ public sealed class PipeContractTests : IAsyncLifetime
         Assert.Equal(@"DeleteProfile C:\Steam\cs2.exe", _engine.LastCall);
         AssertSameJson(_engine.DeleteProfile(@"C:\Steam\cs2.exe"), deleted);
 
-        AssertSameJson(_engine.TakeProfileNotes(), await _client.TakeProfileNotesAsync(cancellation));
+        var notes = await _client.TakeProfileNotesAsync(cancellation);
+        AssertSameJson(_engine.TakeProfileNotes(), notes);
+        Assert.Equal(@"C:\Riot Games\VALORANT\live\VALORANT.exe", notes[1].GameId);
     }
 
     [Fact(Timeout = 10_000)]
@@ -1235,6 +1250,19 @@ public sealed class PipeContractTests : IAsyncLifetime
             };
         }
 
+        public IReadOnlyList<ChangeResult> ListResultsByChange()
+        {
+            LastCall = "ListResultsByChange";
+            return
+            [
+                new(Change, "gaming.game-mode-on", "Keep Game Mode on", "Gaming",
+                [
+                    new(@"C:\Riot Games\VALORANT\live\VALORANT.exe", "VALORANT", Compared),
+                    new(@"C:\Steam\steamapps\common\Counter-Strike Global Offensive", "Counter-Strike 2", Compared, Update),
+                ]) { CanUndo = true },
+            ];
+        }
+
         public MeasuringResult SetMeasuring(string? gameId, bool on)
         {
             LastCall = $"SetMeasuring {gameId ?? "every game"} {on}";
@@ -1441,7 +1469,13 @@ public sealed class PipeContractTests : IAsyncLifetime
         }
 
         public IReadOnlyList<ProfileNote> TakeProfileNotes() =>
-            [new ProfileNote("S-1-5-21-test", ProfileNoteKind.Skipped, "Profile skipped", "cs2's profile was skipped.")];
+            [
+                new ProfileNote("S-1-5-21-test", ProfileNoteKind.Skipped, "Profile skipped", "cs2's profile was skipped."),
+                new ProfileNote("S-1-5-21-test", ProfileNoteKind.Verdict, "New result in VALORANT", "Better after Game Mode.")
+                {
+                    GameId = @"C:\Riot Games\VALORANT\live\VALORANT.exe",
+                },
+            ];
 
         // Service-side commands with no pipe request: on IEngine so the service reaches them through the seam.
         public GameProfile? ProfileFor(string exePath) => null;
