@@ -618,7 +618,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         Assert.Equal(@"WatchLive C:\Riot Games\VALORANT\live\VALORANT.exe", _engine.LastCall);
         AssertSameJson(StubEngine.LiveReadouts, readouts);
         AssertSameJson(StubEngine.LiveEnded, end);
-        Assert.Equal("185.40.64.69", readouts[^1].Connection?.Server.Address);
+        Assert.Equal(("203.0.113.40", true), (readouts[^1].Connection?.Server.Address, readouts[^1].Connection?.Server.Silent));
     }
 
     [Fact]
@@ -1172,9 +1172,14 @@ public sealed class PipeContractTests : IAsyncLifetime
         public static readonly ConnectionCheck Connection = new(
             new PingTarget("192.168.1.1", new PingNumbers(1.2, 0.8, 0, 100)),
             new PingTarget("100.72.0.1", new PingNumbers(9.4, 3.1, 1, 100)),
-            new PingTarget("185.40.64.69", new PingNumbers(28.5, 12.2, 2, 96)),
+            new PingTarget("203.0.113.40", null) { Silent = true },
             ConnectionProblem.RouteOrServer,
-            "Only the server spikes, so the problem is the route to it or the server itself, which nothing on this PC can fix.");
+            "Only Valve's relay spikes, so the problem is the route to it or Valve's network, which nothing on this PC can fix.")
+        {
+            Relay = true,
+            LastRouter = new PingTarget("198.51.100.17", new PingNumbers(31.5, 12.2, 2, 96)),
+            Downstream = new DownstreamTiming(4.5, 1, 6120),
+        };
 
         private static readonly SessionView Measured = new(
             Guid.Parse("0b7c6a6e-3f5d-4b8e-9f00-1a2b3c4d5e6f"),

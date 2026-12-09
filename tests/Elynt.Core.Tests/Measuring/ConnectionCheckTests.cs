@@ -17,6 +17,7 @@ public sealed class ConnectionCheckTests : IDisposable
 {
     private const string User = "S-1-5-21-test";
     private const string Valorant = @"C:\Riot Games\VALORANT\live\VALORANT.exe";
+    private const string Cs2 = @"C:\Steam\steamapps\common\Counter-Strike Global Offensive\game\bin\win64\cs2.exe";
     private const int Game = 100;
 
     // The router, the ISP's first router and VALORANT's server, in the ranges kept for examples.
@@ -26,7 +27,7 @@ public sealed class ConnectionCheckTests : IDisposable
 
     private static readonly TimeSpan Minutes3 = TimeSpan.FromMinutes(3);
 
-    private readonly FakeGameSources _pc = new FakeGameSources().File(Valorant);
+    private readonly FakeGameSources _pc = new FakeGameSources().File(Valorant).File(Cs2);
     private readonly InMemoryGameStore _gameStore = new();
     private readonly InMemorySessionStore _sessions = new();
     private readonly ChangeJournal _journal = new(new InMemoryJournalStore());
@@ -62,12 +63,15 @@ public sealed class ConnectionCheckTests : IDisposable
 
     private DateTimeOffset _startedAt;
 
-    /// <summary>VALORANT starts, and its frames play out over 3 minutes.</summary>
-    private void Start()
+    private string _playing = Valorant;
+
+    /// <summary>VALORANT (or another game) starts, and its frames play out over 3 minutes.</summary>
+    private void Start(string exe = Valorant)
     {
         _capture.Next(FakeFrameCapture.Steady(100, Minutes3));
         _startedAt = _clock.GetUtcNow();
-        _events.Start(Game, Valorant, User);
+        _playing = exe;
+        _events.Start(Game, exe, User);
     }
 
     /// <summary>The game receives packets from an address, one every 20 ms from now on.</summary>
@@ -81,8 +85,11 @@ public sealed class ConnectionCheckTests : IDisposable
         if (end > _clock.GetUtcNow())
             _clock.Advance(end - _clock.GetUtcNow());
         _events.Exit(Game);
-        return Engine.GetGameReport(Valorant).Sessions[0].Connection;
+        return Engine.GetGameReport(_playing).Sessions[0].Connection;
     }
+
+    /// <summary>The echoes sent to one address with Windows' full hops: pings, not a traceroute's.</summary>
+    private int PingsTo(string address) => _pinger.Probes.Count(p => p.Target.ToString() == address && p.Ttl >= 64);
 
     [Fact]
     public void The_games_server_is_its_busiest_internet_address_over_a_few_seconds()
@@ -262,6 +269,90 @@ public sealed class ConnectionCheckTests : IDisposable
             [null, (Server, 1), (Server, 2)],
             readouts.Select(r => r.Connection is { } c ? (c.Server.Address, c.Server.Numbers!.Probes) : ((string?, int)?)null));
         Assert.Equal((1d, 9d, 28d), (readouts[^1].Connection!.Router.Numbers!.MedianMs, readouts[^1].Connection!.Isp.Numbers!.MedianMs, readouts[^1].Connection!.Server.Numbers!.MedianMs));
+    }
+
+    [Fact]
+    public void A_server_that_never_answers_doesnt_answer_ping_and_the_last_router_before_it_is_pinged_instead()
+    {
+        const string LastRouter = "198.51.100.17";
+        _pinger.Route(Server, Router, Isp, "198.51.100.9", LastRouter).Answers(LastRouter, 31).Answers(Server, [null]);
+        Start();
+        _packets.Play(Traffic(Server, 250));
+
+        var check = Close()!;
+
+        // Never "100% loss": after 5 unanswered pings the server is left alone.
+        Assert.Equal((true, null), (check.Server.Silent, check.Server.Numbers));
+        Assert.Equal(5, PingsTo(Server));
+        Assert.Equal((LastRouter, 31d, false), (check.LastRouter?.Address, check.LastRouter?.Numbers?.MedianMs, check.LastRouter?.Silent));
+        Assert.Null(check.Downstream);
+        Assert.Equal(ConnectionProblem.None, check.Problem);
+    }
+
+    [Fact]
+    public void When_the_last_router_doesnt_answer_either_jitter_and_stalls_are_timed_from_the_games_own_packets()
+    {
+        const string LastRouter = "198.51.100.9";
+        _pinger.Route(Server, Router, Isp, LastRouter).Answers(Server, [null]);
+        Start();
+        // A server sending every 20 ms for 100 seconds, its packets stamped by Windows: one in ten 15 ms late (a 35 ms
+        // gap, then a 5 ms one), and one stall of 400 ms. They are read out of order, as buffers from each CPU are.
+        var at = _clock.GetUtcNow();
+        var times = new List<DateTimeOffset>();
+        for (var i = 0; i < 5000; i++)
+        {
+            at += TimeSpan.FromMilliseconds(i == 2500 ? 400 : 20);
+            times.Add(i % 10 == 5 ? at.AddMilliseconds(15) : at);
+        }
+        _packets.Play(times.Select((t, i) => new NetworkPacket(Game, System.Net.IPAddress.Parse(Server), 27015, 200, PacketDirection.Received, PacketProtocol.Udp, t))
+            .OrderBy(p => p.At.Millisecond % 7));
+
+        var check = Close()!;
+
+        Assert.True(check.Server.Silent);
+        Assert.Equal((LastRouter, true), (check.LastRouter?.Address, check.LastRouter?.Silent));
+        Assert.Equal((5, 5), (PingsTo(Server), PingsTo(LastRouter)));
+        // The usual gap is 20 ms and the 95th percentile 35 ms, so downstream jitter is 35 - 20.
+        Assert.Equal((15d, 1), (check.Downstream?.JitterMs, check.Downstream?.Stalls));
+        Assert.Equal(ConnectionProblem.RouteOrServer, check.Problem);
+    }
+
+    [Fact]
+    public void A_server_that_answered_and_then_stopped_shows_its_loss()
+    {
+        _pinger.Answers(Server, [.. Enumerable.Repeat<double?>(28, 10), .. Enumerable.Repeat<double?>(null, 90)]);
+        Start();
+        _packets.Play(Traffic(Server, 250));
+
+        var check = Close()!;
+
+        Assert.Equal((false, 90d), (check.Server.Silent, check.Server.Numbers?.LossPercent));
+        Assert.Null(check.LastRouter);
+    }
+
+    [Fact]
+    public void Counter_Strike_2_is_labelled_as_measuring_valves_nearest_relay()
+    {
+        Assert.True(Engine.AddGame(Cs2).Succeeded);
+        _pinger.Answers(Server, 28, 28, 28, 60);
+        Start(Cs2);
+        _packets.Play(Traffic(Server, 250));
+
+        var check = Close()!;
+
+        Assert.True(check.Relay);
+        Assert.Equal(
+            "Only Valve's relay spikes, so the problem is the route to it or Valve's network, which nothing on this PC can fix.",
+            check.Diagnosis);
+    }
+
+    [Fact]
+    public void Other_games_are_measured_to_their_own_server()
+    {
+        Start();
+        _packets.Play(Traffic(Server, 250));
+
+        Assert.False(Close()!.Relay);
     }
 
     private sealed class Collect(List<LiveReadout> into) : IProgress<LiveReadout>

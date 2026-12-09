@@ -175,12 +175,14 @@ public sealed class SamplePcTests : IDisposable
     }
 
     [Fact]
-    public void Results_has_a_steady_connection_one_that_spikes_at_the_server_and_a_game_played_offline()
+    public void Results_has_a_steady_connection_one_that_spikes_at_the_server_a_silent_relay_and_a_game_played_offline()
     {
         var games = NewEngine().ListResults().Games.ToDictionary(g => g.Name);
 
         Assert.Equal(ConnectionProblem.None, games["Fortnite"].Latest?.Connection?.Problem);
         Assert.Equal(ConnectionProblem.RouteOrServer, games["VALORANT"].Latest?.Connection?.Problem);
+        var cs2 = games["Counter-Strike 2"].Latest?.Connection;
+        Assert.Equal((true, true, 31d), (cs2?.Relay, cs2?.Server.Silent, cs2?.LastRouter?.Numbers?.MedianMs));
         Assert.Null(games["The Witcher 3: Wild Hunt"].Latest?.Connection);
     }
 

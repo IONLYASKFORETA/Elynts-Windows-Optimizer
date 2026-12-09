@@ -154,8 +154,9 @@ internal static partial class Tour
                 Shoot(window, folder, $"{name}-playing-now", screen);
             }
             // A game whose newest session couldn't be measured, so the report draws why under its "Not enough play yet"
-            // (and a connection that spikes at the server); one a change made worse; and one an update started again,
-            // played offline with no connection check, so every verdict pill draws in the report too.
+            // (and a connection that spikes at the server); one a change made worse, played through a Valve relay that
+            // doesn't answer ping; and one an update started again, played offline with no connection check, so every
+            // verdict pill draws in the report too.
             if (model.HasResultSelection)
             {
                 await model.Results.SelectAsync(model.Results.Games.FirstOrDefault(g => g.LastFailed)
@@ -164,6 +165,8 @@ internal static partial class Tour
                 Shoot(window, folder, $"{name}-failed-session", screen);
                 await model.Results.SelectAsync(model.Results.Games.FirstOrDefault(g => g.Pill?.Look == PillLook.Worse)
                     ?? throw new InvalidOperationException("The sample PC has no game a change made worse."));
+                if (model.Results.Report?.Connection?.HasFootnote != true)
+                    throw new InvalidOperationException("The worse game's report has no connection fall-back to draw.");
                 await SettleAsync();
                 Shoot(window, folder, $"{name}-worse", screen);
                 await model.Results.SelectAsync(model.Results.Games.FirstOrDefault(g => g.Pill == VerdictPill.StartedAgain)

@@ -609,13 +609,17 @@ public sealed record LiveView(string GameId, string? Fps, string? FrameTime, str
 }
 
 /// <summary>
-/// A connection check as the window shows it: the median ping to the router, the ISP and the game's server side by
-/// side, then the server's jitter and loss and where a problem is, in plain words.
+/// A connection check as the window shows it: the median ping to the router, the ISP and the game's server (or Valve's
+/// relay) side by side, then the far end's jitter and loss and where a problem is, in plain words. A server that
+/// doesn't answer ping says so, never "100% loss", with the fall-back that stands in for it.
 /// </summary>
 /// <param name="Targets">Each place pinged and its median ping: "ROUTER", "1 ms".</param>
 /// <param name="Summary">"Jitter 3 ms · loss 0%. Steady all the way to the server: nothing on this PC needs fixing."</param>
-public sealed record ConnectionView(IReadOnlyList<Readout> Targets, string Summary)
+/// <param name="Footnote">What stands in for a server that doesn't answer ping, or that the server is Valve's relay; null otherwise.</param>
+public sealed record ConnectionView(IReadOnlyList<Readout> Targets, string Summary, string? Footnote)
 {
+    public bool HasFootnote => Footnote is not null;
+
     /// <summary>How the numbers are measured, with jitter named in full, under the summary.</summary>
     public string Note => "Median ping over each one's last 100 pings, one a second. Jitter is the 95th-percentile ping minus the lowest. " +
         "The app only pings: it never sends anything to the game's own ports.";
@@ -624,10 +628,17 @@ public sealed record ConnectionView(IReadOnlyList<Readout> Targets, string Summa
     {
         if (check is null)
             return null;
-        var server = check.Server.Numbers;
+        var far = check.Server.Numbers ?? check.LastRouter?.Numbers;
+        var numbers = check switch
+        {
+            { Downstream: { } timing } => $"Downstream jitter {Ms(timing.JitterMs)} · {timing.Stalls} stall{(timing.Stalls == 1 ? "" : "s")}. ",
+            _ when far is not null => $"Jitter {Ms(far.JitterMs)} · loss {far.LossPercent.ToString("0.#", CultureInfo.CurrentCulture)}%. ",
+            _ => "",
+        };
         return new ConnectionView(
-            [new("ROUTER", Value(check.Router)), new("ISP", Value(check.Isp)), new("GAME SERVER", Value(check.Server))],
-            (server is null ? "" : $"Jitter {Ms(server.JitterMs)} · loss {server.LossPercent.ToString("0.#", CultureInfo.CurrentCulture)}%. ") + check.Diagnosis);
+            [new("ROUTER", Value(check.Router)), new("ISP", Value(check.Isp)), new(check.Relay ? "VALVE RELAY" : "GAME SERVER", ServerValue(check))],
+            numbers + check.Diagnosis,
+            FootnoteOf(check));
     }
 
     /// <summary>"Ping 1 ms router · 9 ms ISP · 28 ms server", from the places that answered; null with none.</summary>
@@ -635,9 +646,18 @@ public sealed record ConnectionView(IReadOnlyList<Readout> Targets, string Summa
     {
         if (check is null)
             return null;
-        var parts = new[] { (check.Router, "router"), (check.Isp, "ISP"), (check.Server, "server") }
+        var far = check.Relay ? "relay" : "server";
+        var parts = new[] { (check.Router, "router"), (check.Isp, "ISP") }
             .Where(p => p.Item1.Numbers is not null)
             .Select(p => $"{Ms(p.Item1.Numbers!.MedianMs)} {p.Item2}")
+            .Append(check switch
+            {
+                { Server.Numbers: { } numbers } => $"{Ms(numbers.MedianMs)} {far}",
+                { LastRouter.Numbers: { } numbers } => $"{Ms(numbers.MedianMs)}* {far}",
+                { Server.Silent: true } => $"{far} doesn't answer ping",
+                _ => null,
+            })
+            .OfType<string>()
             .ToList();
         return parts.Count == 0 ? null : $"Ping {string.Join(" · ", parts)}";
     }
@@ -645,9 +665,31 @@ public sealed record ConnectionView(IReadOnlyList<Readout> Targets, string Summa
     private static string Value(PingTarget target) => target switch
     {
         { Numbers: { } numbers } => Ms(numbers.MedianMs),
+        { Silent: true } => "Doesn't answer ping",
         { Address: null } => "Not found",
-        _ => "No answer",
+        _ => "Waiting",
     };
+
+    /// <summary>The server's ping, or the last router's in its place with a star.</summary>
+    private static string ServerValue(ConnectionCheck check) => check switch
+    {
+        { Server.Silent: true, LastRouter.Numbers: { } numbers } => $"{Ms(numbers.MedianMs)}*",
+        _ => Value(check.Server),
+    };
+
+    private static string? FootnoteOf(ConnectionCheck check)
+    {
+        var who = check.Relay ? "Valve's relay" : "The server";
+        return check switch
+        {
+            { Server.Silent: true, LastRouter.Numbers: not null } => $"*{who} doesn't answer ping, so this is the last router before it.",
+            { Server.Silent: true, Downstream: not null } =>
+                $"{who} doesn't answer ping, and nor does any router before it past your ISP, so jitter and stalls are timed from the gaps between the game's own incoming packets. A stall is a gap of a quarter of a second or more; loss can't be counted this way.",
+            { Server.Silent: true } => $"{who} doesn't answer ping.",
+            { Relay: true } => "This game plays through Valve's relays, which hide the game server, so this measures the nearest relay.",
+            _ => null,
+        };
+    }
 
     /// <summary>"28 ms", or "&lt;1 ms" for a router on a cable.</summary>
     private static string Ms(double ms) => ms < 0.5 ? "<1 ms" : $"{ms.ToString("0", CultureInfo.CurrentCulture)} ms";

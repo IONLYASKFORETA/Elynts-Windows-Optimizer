@@ -109,7 +109,7 @@ public sealed class SessionRecorder : IDisposable
             return null;
         try
         {
-            return ConnectionWatch.Start(recording.Process.ProcessId, _network, _clock, _log,
+            return ConnectionWatch.Start(recording.Process.ProcessId, recording.Process.ExePath, _network, _clock, _log,
                 check => recording.Live?.Update(readout => readout with { Connection = check }));
         }
         catch (Exception ex)

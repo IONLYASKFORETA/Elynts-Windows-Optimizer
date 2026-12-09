@@ -39,8 +39,9 @@
                 <TextBlock Grid.Column="1" Style="{StaticResource Text.Body}" Foreground="{StaticResource Theme.Text}" Text="{Binding Value}" />
             </Grid>
         </DataTemplate>
-        <!-- A connection check: the median ping to the router, the ISP and the game's server as three cards side by side,
-             then the server's jitter and loss and where a problem is. -->
+        <!-- A connection check: the median ping to the router, the ISP and the game's server (or Valve's relay) as three
+             cards side by side, then the far end's jitter and loss and where a problem is, and what stands in for a
+             server that doesn't answer ping. -->
         <DataTemplate x:Key="ConnectionParts" DataType="{x:Type vm:ConnectionView}">
             <StackPanel>
                 <ItemsControl ItemsSource="{Binding Targets}" Focusable="False" Margin="-4,0">
@@ -62,6 +63,8 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <TextBlock Style="{StaticResource Text.Body}" Margin="0,8,0,0" Text="{Binding Summary}" />
+                <TextBlock Style="{StaticResource Text.Dim}" Margin="0,6,0,0" Text="{Binding Footnote}"
+                           Visibility="{Binding HasFootnote, Converter={StaticResource Visible}}" />
             </StackPanel>
         </DataTemplate>
     </UserControl.Resources>

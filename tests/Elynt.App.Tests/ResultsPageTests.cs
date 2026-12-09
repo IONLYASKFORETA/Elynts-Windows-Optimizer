@@ -128,7 +128,7 @@ public sealed class ResultsPageTests : IAsyncLifetime
         var page = await OpenAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(
-            ["Ping 1 ms router · 9 ms ISP · 34 ms server", "Ping 1 ms router · 9 ms ISP · 28 ms server", "Ping 1 ms router · 9 ms ISP · 33 ms server", null],
+            ["Ping 1 ms router · 9 ms ISP · 34 ms server", "Ping 1 ms router · 9 ms ISP · 28 ms server", "Ping 1 ms router · 9 ms ISP · 31 ms* relay", null],
             page.Games.Select(g => g.Ping));
     }
 
@@ -145,8 +145,24 @@ public sealed class ResultsPageTests : IAsyncLifetime
             connection.Summary);
         Assert.Contains("Jitter is the 95th-percentile ping minus the lowest.", connection.Note);
 
+        Assert.False(connection.HasFootnote);
+
         await page.SelectAsync(page.Games.Single(g => g.Name == "The Witcher 3: Wild Hunt")).WaitAsync(ct);
         Assert.False(page.Report!.HasConnection);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task A_relay_that_doesnt_answer_ping_shows_the_last_router_before_it_in_its_place()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var page = await OpenAsync(ct);
+
+        await page.SelectAsync(page.Games.Single(g => g.Name == "Counter-Strike 2")).WaitAsync(ct);
+
+        var connection = page.Report!.Connection!;
+        Assert.Equal([("ROUTER", "1 ms"), ("ISP", "9 ms"), ("VALVE RELAY", "31 ms*")], connection.Targets.Select(t => (t.Label, t.Value)));
+        Assert.Equal("*Valve's relay doesn't answer ping, so this is the last router before it.", connection.Footnote);
+        Assert.StartsWith("Jitter 2 ms · loss 0%. Steady all the way to Valve's relay", connection.Summary);
     }
 
     [Fact(Timeout = 10_000)]

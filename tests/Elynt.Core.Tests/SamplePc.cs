@@ -263,7 +263,8 @@ public static class SamplePc
 
     /// <summary>
     /// The servers the online games play on, in the address ranges kept for examples, and the PC's router and ISP.
-    /// Fortnite's connection is steady, and VALORANT's spikes at its server only.
+    /// Fortnite's connection is steady, VALORANT's spikes at its server only, and Counter-Strike 2 plays through a
+    /// Valve relay that doesn't answer ping, so the last router before it stands in.
     /// </summary>
     private static readonly Dictionary<string, string> Servers = new()
     {
@@ -274,15 +275,17 @@ public static class SamplePc
 
     private const string Router = "192.168.1.1";
     private const string Isp = "198.51.100.1";
+    private const string LastRouter = "198.51.100.17";
 
     /// <summary>The router at 1 ms on its cable, the ISP at 9 ms, and each server's pings, round and round.</summary>
     private static FakePinger Pings()
     {
         var pings = new FakePinger().Answers(Router, 1).Answers(Isp, 9)
             .Answers(Servers[Fortnite], 28, 27, 29, 28)
-            .Answers(Servers[Cs2], 33, 34, 32, 33);
+            .Answers(Servers[Cs2], [null])
+            .Answers(LastRouter, 31, 30, 32, 31);
         foreach (var server in Servers.Values)
-            pings.Route(server, Router, Isp, "198.51.100.9", "198.51.100.17");
+            pings.Route(server, Router, Isp, "198.51.100.9", LastRouter);
         return SpikyServer(pings);
     }
 
