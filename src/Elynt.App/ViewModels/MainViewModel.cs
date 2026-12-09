@@ -100,9 +100,12 @@ public sealed class MainViewModel(
     /// <summary>The search box at the top of the sidebar, which opens a tweak, repair tool or app on its page.</summary>
     public SidebarSearchViewModel Search => _search ??= new SidebarSearchViewModel(() => IsConnected ? _client : null, Open);
 
+    /// <summary>A BIOS guide <see cref="Open"/> unfolded, for the Overclocking page to scroll to.</summary>
+    public event Action<BiosPageViewModel.GuideItem>? GuideOpened;
+
     /// <summary>
-    /// Opens a page with one of its rows selected: a search result, or a tweak, repair tool or app another page links
-    /// to. A row the page doesn't list leaves the page's own selection.
+    /// Opens a page with one of its rows selected: a search result, or a tweak, repair tool, app, PC check or BIOS guide
+    /// another page links to. A row the page doesn't list leaves the page's own selection.
     /// </summary>
     public void Open(PageTarget target)
     {
@@ -118,6 +121,8 @@ public sealed class MainViewModel(
             Catalogue.Select(id);
         else if (IsPcChecksPage)
             PcChecks.Select(id);
+        else if (IsBiosPage && Bios!.Unfold(id) is { } guide)
+            GuideOpened?.Invoke(guide);
     }
 
     private HomeViewModel? _home;
@@ -400,7 +405,10 @@ public sealed class MainViewModel(
     /// </summary>
     internal Task RecheckAsync() => IsConnected ? PcChecks.RunAsync() : Task.CompletedTask;
 
-    /// <summary>A finding's fix button: its tweak's row, a cleanup scan, or Windows' advanced display settings.</summary>
+    /// <summary>
+    /// A finding's fix button: its tweak's row, a cleanup scan, Windows' advanced display settings, or its BIOS guide
+    /// unfolded on Overclocking.
+    /// </summary>
     private async Task FixAsync(FixView fix)
     {
         switch (fix.Kind)
@@ -414,6 +422,9 @@ public sealed class MainViewModel(
                 break;
             case CheckFixKind.DisplaySettings:
                 Links.OpenSettings(Links.AdvancedDisplaySettings);
+                break;
+            case CheckFixKind.BiosGuide when fix.Page is { } page:
+                Open(new PageTarget(page, fix.GuideId));
                 break;
         }
     }

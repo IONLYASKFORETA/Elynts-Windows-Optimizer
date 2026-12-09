@@ -32,6 +32,7 @@
     <Compile Include="..\..\src\Elynt.App\ViewModels\ProfilesPageViewModel.cs" Link="App\ViewModels\ProfilesPageViewModel.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\ResultsPageViewModel.cs" Link="App\ViewModels\ResultsPageViewModel.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\PcChecksPageViewModel.cs" Link="App\ViewModels\PcChecksPageViewModel.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\BiosPageViewModel.cs" Link="App\ViewModels\BiosPageViewModel.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\PageTarget.cs" Link="App\ViewModels\PageTarget.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\SidebarSearchViewModel.cs" Link="App\ViewModels\SidebarSearchViewModel.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\PageNotesViewModel.cs" Link="App\ViewModels\PageNotesViewModel.cs" />

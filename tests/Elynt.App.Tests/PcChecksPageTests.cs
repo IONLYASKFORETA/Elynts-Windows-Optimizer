@@ -60,10 +60,15 @@ public sealed class PcChecksPageTests : IAsyncLifetime
         var page = await RunAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(
-            ["LG 27GL850 runs at 60 Hz", "Variable refresh rate is off", "The Witcher 3: Wild Hunt is on a hard drive"],
+            [
+                "LG 27GL850 runs at 60 Hz", "Variable refresh rate is off", "The slot holds the card back to PCIe 3.0 x16",
+                "The Witcher 3: Wild Hunt is on a hard drive",
+            ],
             Titles(page, PcChecksPageViewModel.FoundSection));
-        Assert.Equal(2, Titles(page, PcChecksPageViewModel.CantTellSection).Count);
-        Assert.All(Titles(page, PcChecksPageViewModel.CantTellSection), title => Assert.Contains("ASUS ZenScreen MB16AC", title));
+        var cantTell = Titles(page, PcChecksPageViewModel.CantTellSection);
+        Assert.Equal(4, cantTell.Count);
+        Assert.Equal(2, cantTell.Count(title => title.Contains("ASUS ZenScreen MB16AC")));
+        Assert.Equal(["Can't tell whether Resizable BAR is on", "Memory channels"], cantTell.Where(title => !title.Contains("ZenScreen")));
         Assert.Equal(2, Titles(page, PcChecksPageViewModel.DismissedSection).Count);
         Assert.True(Titles(page, PcChecksPageViewModel.OkSection).Count >= 4);
 
@@ -147,9 +152,10 @@ public sealed class PcChecksPageTests : IAsyncLifetime
             await page.FixAsync(row);
 
         Assert.Equal(
-            [(CheckFixKind.DisplaySettings, null), (CheckFixKind.Tweak, Sections.Gaming)],
+            [(CheckFixKind.DisplaySettings, null), (CheckFixKind.Tweak, Sections.Gaming), (CheckFixKind.BiosGuide, Sections.Overclocking)],
             _fixes.Select(f => (f.Kind, f.Page)));
         Assert.Equal(GamingTweaks.VariableRefreshRateOn.Id, _fixes[1].TweakId);
+        Assert.Equal(Elynt.Core.Bios.BiosGuideIds.PcieSlot, _fixes[2].GuideId);
     }
 
     [Fact(Timeout = 10_000)]

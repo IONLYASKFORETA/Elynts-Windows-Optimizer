@@ -85,7 +85,9 @@ public class BiosReportTests
     {
         var guides = Report().Guides;
 
-        Assert.Equal([BiosGuideIds.MemoryProfile, BiosGuideIds.IntelUndervolt], guides.Select(g => g.Id));
+        Assert.Equal(
+            [BiosGuideIds.MemoryProfile, BiosGuideIds.IntelUndervolt, BiosGuideIds.ResizableBar, BiosGuideIds.PcieSlot],
+            guides.Select(g => g.Id));
         var memory = guides[0];
         Assert.Contains("XMP", memory.Title);
         Assert.Contains(memory.Steps, s => s.Contains("Ai Overclock Tuner"));
@@ -102,7 +104,9 @@ public class BiosReportTests
 
         var guides = Report().Guides;
 
-        Assert.Equal([BiosGuideIds.MemoryProfile, BiosGuideIds.Pbo, BiosGuideIds.CurveOptimizer], guides.Select(g => g.Id));
+        Assert.Equal(
+            [BiosGuideIds.MemoryProfile, BiosGuideIds.Pbo, BiosGuideIds.CurveOptimizer, BiosGuideIds.ResizableBar, BiosGuideIds.PcieSlot],
+            guides.Select(g => g.Id));
         Assert.Contains("EXPO", guides[0].Title);
         Assert.Contains(guides[0].Steps, s => s.Contains("OC"));
         Assert.Contains(guides[1].Steps, s => s.Contains("AMD Overclocking"));
@@ -119,7 +123,9 @@ public class BiosReportTests
 
         var guides = Report().Guides;
 
-        Assert.Equal([BiosGuideIds.MemoryProfile, BiosGuideIds.Pbo], guides.Select(g => g.Id));
+        Assert.Equal(
+            [BiosGuideIds.MemoryProfile, BiosGuideIds.Pbo, BiosGuideIds.ResizableBar, BiosGuideIds.PcieSlot],
+            guides.Select(g => g.Id));
         Assert.Contains("Tweaker", string.Join(" ", guides[0].Steps));
     }
 
@@ -145,15 +151,53 @@ public class BiosReportTests
     }
 
     [Fact]
-    public void Every_guide_ends_with_a_stability_test_and_cites_a_source()
+    public void Every_guide_ends_with_a_test_of_what_it_changed_and_cites_a_source()
     {
         _hardware.Snapshot = AmdBoard("ASUSTeK COMPUTER INC.", "TUF GAMING X670E-PLUS", "AMD Ryzen 9 9950X 16-Core Processor");
 
         Assert.All(Report().Guides, g =>
         {
-            Assert.Contains("OCCT", g.Steps[^1]);
+            Assert.Contains("3DMark", g.Steps[^1]);
             Assert.NotEmpty(g.Sources);
         });
+    }
+
+    [Theory]
+    [InlineData("ASUSTeK COMPUTER INC.", "PCI Subsystem Settings")]
+    [InlineData("Micro-Star International Co., Ltd.", "PCI Subsystem Settings")]
+    [InlineData("Gigabyte Technology Co., Ltd.", "IO Ports")]
+    [InlineData("ASRock", "PCI Configuration")]
+    public void The_Resizable_BAR_guide_turns_on_Above_4G_Decoding_and_Re_Size_BAR_and_CSM_off_where_the_board_keeps_them(
+        string board, string menu)
+    {
+        _hardware.Snapshot = _hardware.Snapshot with { BoardManufacturer = board };
+
+        var guide = Report().Guides.Single(g => g.Id == BiosGuideIds.ResizableBar);
+
+        var steps = string.Join(" ", guide.Steps);
+        Assert.Contains("Above 4G Decoding", steps);
+        Assert.Contains("Re-Size BAR", steps);
+        Assert.Contains("CSM", steps);
+        Assert.Contains(menu, steps);
+        // CSM off stops a Windows installed in legacy mode from starting, so the guide checks that first.
+        Assert.Contains("UEFI", guide.Steps[0]);
+        Assert.Contains("only for games on its own list", guide.Summary);
+    }
+
+    [Theory]
+    [InlineData("ASUSTeK COMPUTER INC.", "PCIEX16_1")]
+    [InlineData("Gigabyte Technology Co., Ltd.", "PCIEX16")]
+    [InlineData("Dell Inc.", "locked")]
+    public void The_PCIe_slot_guide_moves_the_card_to_the_top_slot_and_sets_the_slot_speed_back_to_Auto(string board, string where)
+    {
+        _hardware.Snapshot = _hardware.Snapshot with { BoardManufacturer = board };
+
+        var guide = Report().Guides.Single(g => g.Id == BiosGuideIds.PcieSlot);
+
+        var steps = string.Join(" ", guide.Steps);
+        Assert.Contains("top", guide.Steps[0]);
+        Assert.Contains("Auto", steps);
+        Assert.Contains(where, steps);
     }
 
     private static HardwareSnapshot AmdBoard(string vendor, string board, string cpu) =>
