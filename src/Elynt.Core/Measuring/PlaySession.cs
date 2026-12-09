@@ -34,6 +34,12 @@ public sealed record PlaySession(Guid Id, string GameId, string Game, string Exe
     /// running. Empty for an ordinary session.
     /// </summary>
     public IReadOnlyList<string> Marks { get; init; } = [];
+
+    /// <summary>
+    /// Its connection check as it stood when the game closed, or null when the game talked to no server (or the PC
+    /// has no network to check).
+    /// </summary>
+    public Connection.ConnectionCheck? Connection { get; init; }
 }
 
 /// <summary>One measured minute of a play session.</summary>

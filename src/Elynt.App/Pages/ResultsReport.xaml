@@ -1,6 +1,7 @@
 <!-- The selected game's report on Results, in the detail pane, in the mock-up's order: the live readout while the game
      runs, its verdict and why, the changes compared, before-and-after range bars (or its last measured session's numbers
-     until there are some), what limited it, its frame times, its play sessions, then its own switch and Clear. -->
+     until there are some), what limited it, its frame times, its last session's connection check, its play sessions,
+     then its own switch and Clear. -->
 <UserControl x:Class="Elynt.App.Pages.ResultsReport"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -38,6 +39,31 @@
                 <TextBlock Grid.Column="1" Style="{StaticResource Text.Body}" Foreground="{StaticResource Theme.Text}" Text="{Binding Value}" />
             </Grid>
         </DataTemplate>
+        <!-- A connection check: the median ping to the router, the ISP and the game's server as three cards side by side,
+             then the server's jitter and loss and where a problem is. -->
+        <DataTemplate x:Key="ConnectionParts" DataType="{x:Type vm:ConnectionView}">
+            <StackPanel>
+                <ItemsControl ItemsSource="{Binding Targets}" Focusable="False" Margin="-4,0">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Columns="3" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:Readout}">
+                            <Border Style="{StaticResource Card}" Margin="4,0" Padding="10,8">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource Text.Label}" Margin="0" Text="{Binding Label}" TextWrapping="Wrap" />
+                                    <TextBlock FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource Theme.Text}" TextWrapping="Wrap"
+                                               Text="{Binding Value}" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Style="{StaticResource Text.Body}" Margin="0,8,0,0" Text="{Binding Summary}" />
+            </StackPanel>
+        </DataTemplate>
     </UserControl.Resources>
 
     <StackPanel>
@@ -69,6 +95,11 @@
                 </StackPanel>
                 <TextBlock Style="{StaticResource Text.Dim}" Margin="0,6,0,0"
                            Text="Over the last second of play, from Windows' own graphics events. Nothing is drawn over the game." />
+                <!-- The connection check so far, once the game's server is found. -->
+                <StackPanel Visibility="{Binding HasConnection, Converter={StaticResource Visible}}">
+                    <TextBlock Style="{StaticResource Text.Label}" Margin="0,14,0,6" Text="CONNECTION" />
+                    <ContentControl Content="{Binding Connection}" ContentTemplate="{StaticResource ConnectionParts}" Focusable="False" />
+                </StackPanel>
             </StackPanel>
         </Border>
 
@@ -133,6 +164,15 @@
                     </Canvas>
                 </Viewbox>
                 <TextBlock Style="{StaticResource Text.Dim}" Margin="0,6,0,0" Text="{Binding ChartNote}" />
+            </StackPanel>
+
+            <!-- The newest session's connection check, with how its numbers are measured. -->
+            <StackPanel Visibility="{Binding HasConnection, Converter={StaticResource Visible}}">
+                <TextBlock Style="{StaticResource Text.Label}" Text="CONNECTION, LAST SESSION" />
+                <StackPanel DataContext="{Binding Connection}">
+                    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ConnectionParts}" Focusable="False" />
+                    <TextBlock Style="{StaticResource Text.Dim}" Margin="0,6,0,0" Text="{Binding Note}" />
+                </StackPanel>
             </StackPanel>
 
             <TextBlock Style="{StaticResource Text.Label}" Text="PLAY SESSIONS" />

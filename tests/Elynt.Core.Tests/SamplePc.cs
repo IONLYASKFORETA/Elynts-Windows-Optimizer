@@ -1,6 +1,7 @@
 using Elynt.Core.Apps;
 using Elynt.Core.Bios;
 using Elynt.Core.Checks;
+using Elynt.Core.Connection;
 using Elynt.Core.Drivers;
 using Elynt.Core.Journal;
 using Elynt.Core.Measuring;
@@ -11,6 +12,7 @@ using Elynt.Core.Sensors;
 using Elynt.Core.Services;
 using Elynt.Core.Startup;
 using Elynt.Core.Tests.Checks;
+using Elynt.Core.Tests.Connection;
 using Elynt.Core.Tests.Measuring;
 using Elynt.Core.Tests.Profiles;
 using Elynt.Core.Tests.Services;
@@ -18,6 +20,7 @@ using Elynt.Core.Tests.Startup;
 using Elynt.Core.Tuning;
 using Elynt.Core.Tuning.Cpu;
 using Elynt.Core.Tweaks;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Elynt.Core.Tests;
 
@@ -259,12 +262,46 @@ public static class SamplePc
     private const string Witcher3 = @"D:\GOG Games\The Witcher 3 Wild Hunt\bin\x64\witcher3.exe";
 
     /// <summary>
+    /// The servers the online games play on, in the address ranges kept for examples, and the PC's router and ISP.
+    /// Fortnite's connection is steady, and VALORANT's spikes at its server only.
+    /// </summary>
+    private static readonly Dictionary<string, string> Servers = new()
+    {
+        [Fortnite] = "203.0.113.30",
+        [Cs2] = "203.0.113.40",
+        [Valorant] = "203.0.113.7",
+    };
+
+    private const string Router = "192.168.1.1";
+    private const string Isp = "198.51.100.1";
+
+    /// <summary>The router at 1 ms on its cable, the ISP at 9 ms, and each server's pings, round and round.</summary>
+    private static FakePinger Pings()
+    {
+        var pings = new FakePinger().Answers(Router, 1).Answers(Isp, 9)
+            .Answers(Servers[Fortnite], 28, 27, 29, 28)
+            .Answers(Servers[Cs2], 33, 34, 32, 33);
+        foreach (var server in Servers.Values)
+            pings.Route(server, Router, Isp, "198.51.100.9", "198.51.100.17");
+        return SpikyServer(pings);
+    }
+
+    /// <summary>
+    /// VALORANT's server from its first ping: every fifth one is 20 ms late, and one in 25 is lost. Scripted again for
+    /// the game running now, so its live readout is the same whether or not this build recorded the earlier sessions.
+    /// </summary>
+    private static FakePinger SpikyServer(FakePinger pings) =>
+        pings.Answers(Servers[Valorant], 34, 33, 35, 34, 55, 34, 33, 35, 34, 56, 34, 33, 35, 34, 54, 34, 33, 35, 34, 55, 34, 33, null, 34, 54);
+
+    /// <summary>
     /// Play sessions for Results, recorded by the real session recorder from scripted frames over the past few days, with
     /// two changes made between them: Fortnite's 1% lows rose ("Better"), Counter-Strike 2's average FPS fell ("Worse"),
     /// VALORANT has one session since ("Not enough play yet"), and The Witcher 3 updated with the changes ("Started again
     /// after an update"). Then Fortnite yesterday, GPU-bound, and VALORANT today, a capture that stopped early. Times are
     /// from now, so the window says "Yesterday" and "Today". VALORANT is running again now, "Playing now" with one second
-    /// of play in its live readout, which holds still so the shots stay the same.
+    /// of play and the connection check's first quarter-minute in its live readout, which holds still so the shots stay
+    /// the same. Each online game's sessions have their connection check (The Witcher 3 plays offline), from scripted
+    /// network events and pings.
     ///
     /// Cutting a million scripted frames into minutes takes most of a second, the same every time, and many tests build
     /// a sample PC. So the first build in a test run keeps the sessions the recorder saved, and later builds save copies
@@ -275,13 +312,17 @@ public static class SamplePc
     {
         var events = new FakeProcessEvents();
         var capture = new FakeFrameCapture();
+        var packets = new FakeNetworkEvents();
+        var pings = Pings();
         var now = DateTimeOffset.Now;
-        var clock = new FakeClock(now.AddDays(-6));
+        // Its timers run the connection check's pings as the clock moves on.
+        var clock = new FakeTimeProvider(now.AddDays(-6));
         var recorded = _recorded;
         var keeping = recorded is null ? new KeepingSessions(engine) : null;
         var played = 0;
         // Never disposed, which would end the game left running at the end.
-        _ = new SessionRecorder(events, capture, _ => keeping ?? (IRecordingEngine)engine, clock, live: live);
+        _ = new SessionRecorder(events, capture, _ => keeping ?? (IRecordingEngine)engine, clock, live: live,
+            network: new NetworkAdapters(packets, pings, new FakeNetworkInterfaces(Router)));
         var pid = 4000;
         games.Version(Fortnite, "5.4.39.0").Version(Cs2, "1.40.8.1").Version(Valorant, "10.2.0.3118").Version(Witcher3, "4.0.4.65");
 
@@ -325,7 +366,10 @@ public static class SamplePc
         // Running now: 236 frames over a second, one of them a 14 ms hitch.
         capture.Next([.. Enumerable.Repeat(new FrameRow(4.2, DisplayedTimeMs: 4.2, PresentMode: "Hardware: Independent Flip", FrameType: "Application"), 235),
             new FrameRow(14, DisplayedTimeMs: 14, PresentMode: "Hardware: Independent Flip", FrameType: "Application")]);
+        SpikyServer(pings);
         events.Start(++pid, Valorant, User);
+        Online(Valorant);
+        clock.Advance(TimeSpan.FromSeconds(15));
 
         // Minutes of play: the CPU the limit, now and then a stutter, and clicks for the input lag.
         static IEnumerable<FrameRow> Played(double fps, double lows, int minutes = 5) => FakeFrameCapture.Session(fps, lows, TimeSpan.FromMinutes(minutes), (i, f) =>
@@ -344,9 +388,17 @@ public static class SamplePc
             var rows = frames.ToList();
             capture.Next(rows, stopsEarly);
             events.Start(++pid, exe, User);
+            Online(exe);
             clock.Advance(TimeSpan.FromMilliseconds(rows.Sum(f => f.FrameTimeMs)));
             events.Exit(pid);
             clock.Advance(breakAfter ?? TimeSpan.FromHours(4));
+        }
+
+        // An online game swaps packets with its server from the start, 50 a second for the first 6 seconds.
+        void Online(string exe)
+        {
+            if (Servers.TryGetValue(exe, out var server))
+                packets.Play(FakeNetworkEvents.Traffic(pid, server, 300, clock.GetUtcNow(), TimeSpan.FromMilliseconds(20)));
         }
 
         static FrameRow Slow(double? ms, FrameRow frame) => ms is { } slow ? frame with { FrameTimeMs = slow, DisplayedTimeMs = slow } : frame;

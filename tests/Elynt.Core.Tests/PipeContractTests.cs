@@ -5,6 +5,7 @@ using Elynt.Core.Apps;
 using Elynt.Core.Bios;
 using Elynt.Core.Checks;
 using Elynt.Core.Cleanup;
+using Elynt.Core.Connection;
 using Elynt.Core.Drivers;
 using Elynt.Core.Games;
 using Elynt.Core.Profiles;
@@ -572,6 +573,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         Assert.Equal("ListResults", _engine.LastCall);
         AssertSameJson(_engine.ListResults(), results);
         Assert.Equal(Verdict.Better, results.Games[0].Newest?.Verdict);
+        Assert.Equal(ConnectionProblem.RouteOrServer, results.Games[1].Latest?.Connection?.Problem);
     }
 
     [Fact(Timeout = 10_000)]
@@ -616,6 +618,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         Assert.Equal(@"WatchLive C:\Riot Games\VALORANT\live\VALORANT.exe", _engine.LastCall);
         AssertSameJson(StubEngine.LiveReadouts, readouts);
         AssertSameJson(StubEngine.LiveEnded, end);
+        Assert.Equal("185.40.64.69", readouts[^1].Connection?.Server.Address);
     }
 
     [Fact]
@@ -1165,10 +1168,18 @@ public sealed class PipeContractTests : IAsyncLifetime
             TweaksOn: 12, TweaksApplicable: 58, PendingReboots: 2,
             [new Overview.SectionCount(Sections.Gaming, 5, 20), new Overview.SectionCount(Sections.Repair, 0, 0)]);
 
+        /// <summary>A connection check with every part filled in, so each one is seen to cross the pipe.</summary>
+        public static readonly ConnectionCheck Connection = new(
+            new PingTarget("192.168.1.1", new PingNumbers(1.2, 0.8, 0, 100)),
+            new PingTarget("100.72.0.1", new PingNumbers(9.4, 3.1, 1, 100)),
+            new PingTarget("185.40.64.69", new PingNumbers(28.5, 12.2, 2, 96)),
+            ConnectionProblem.RouteOrServer,
+            "Only the server spikes, so the problem is the route to it or the server itself, which nothing on this PC can fix.");
+
         private static readonly SessionView Measured = new(
             Guid.Parse("0b7c6a6e-3f5d-4b8e-9f00-1a2b3c4d5e6f"),
             new DateTimeOffset(2026, 11, 20, 19, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 11, 20, 20, 5, 0, TimeSpan.Zero),
-            Failure: null, new SessionTotals(63, 221.4, 153.2, 98.7, 2.3, 18.5, 0.35), FrameDetail: true);
+            Failure: null, new SessionTotals(63, 221.4, 153.2, 98.7, 2.3, 18.5, 0.35), FrameDetail: true) { Connection = Connection };
 
         private static readonly SessionView Failed = new(
             Guid.Parse("1c8d7b7f-4a6e-4c9f-8a11-2b3c4d5e6f70"),
@@ -1234,7 +1245,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         public static readonly IReadOnlyList<LiveReadout> LiveReadouts =
         [
             new(@"C:\Riot Games\VALORANT\live\VALORANT.exe", "VALORANT"),
-            new(@"C:\Riot Games\VALORANT\live\VALORANT.exe", "VALORANT") { Frames = new LiveFrames(238.4, 4.19, 9.8) },
+            new(@"C:\Riot Games\VALORANT\live\VALORANT.exe", "VALORANT") { Frames = new LiveFrames(238.4, 4.19, 9.8), Connection = Connection },
         ];
 
         public static readonly MeasuringResult LiveEnded = new(true, "VALORANT has closed, so its live readout has ended.");

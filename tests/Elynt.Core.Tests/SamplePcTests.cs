@@ -1,4 +1,5 @@
 using Elynt.Core.Checks;
+using Elynt.Core.Connection;
 using Elynt.Core.Drift;
 using Elynt.Core.Games;
 using Elynt.Core.Measuring;
@@ -170,6 +171,17 @@ public sealed class SamplePcTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => watching);
         var readout = Assert.Single(readouts);
         Assert.Equal(("VALORANT", 236, 4.2, 14), (readout.Game, Math.Round(readout.Frames!.Fps), Math.Round(readout.Frames.FrameTimeMs, 1), readout.Frames.SlowestMs));
+        Assert.Equal(ConnectionProblem.RouteOrServer, readout.Connection?.Problem);
+    }
+
+    [Fact]
+    public void Results_has_a_steady_connection_one_that_spikes_at_the_server_and_a_game_played_offline()
+    {
+        var games = NewEngine().ListResults().Games.ToDictionary(g => g.Name);
+
+        Assert.Equal(ConnectionProblem.None, games["Fortnite"].Latest?.Connection?.Problem);
+        Assert.Equal(ConnectionProblem.RouteOrServer, games["VALORANT"].Latest?.Connection?.Problem);
+        Assert.Null(games["The Witcher 3: Wild Hunt"].Latest?.Connection);
     }
 
     private sealed class Collect(List<LiveReadout> into) : IProgress<LiveReadout>
