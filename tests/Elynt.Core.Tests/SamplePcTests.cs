@@ -61,6 +61,17 @@ public sealed class SamplePcTests : IDisposable
             t.Id.StartsWith("gaming.amd-", StringComparison.Ordinal) || t.Group?.Contains("AMD", StringComparison.Ordinal) == true);
 
     [Fact]
+    public void Gaming_has_a_Network_group_with_Wi_Fi_off_a_OneDrive_cap_and_notes_so_the_tour_draws_them()
+    {
+        var engine = NewEngine();
+
+        var network = engine.ListTweaks().Where(t => t.Group == NetworkTweaks.NetworkGroup && t.Tier != EvidenceTier.PossiblePlacebo).ToList();
+        Assert.Contains(network, t => t.Id == NetworkTweaks.WifiMaximumPerformance.Id && t.State == TweakState.Off);
+        Assert.Contains(network, t => t.TakesEffect == TakesEffect.OneDriveRestart);
+        Assert.True(engine.ListAdvice().Count(a => a.Group == NetworkTweaks.NetworkGroup) >= 2);
+    }
+
+    [Fact]
     public void Drift_includes_a_driver_setting_changed_in_NVIDIAs_app() =>
         Assert.Contains(NewEngine().CheckDrift().Drifted, d => d.TweakId == SamplePc.DriftedDriverSetting);
 

@@ -103,8 +103,16 @@ public sealed partial class WindowsSystemInfo : ISystemInfo
         traits |= Try(ReadMemory);
         traits |= Try(ReadGpuCount);
         traits |= Try(ReadMonitors);
+        traits |= Try(ReadWifi);
         return traits;
     }
+
+    /// <summary>A Wi-Fi adapter that is turned on, connected or not.</summary>
+    private static HardwareTraits ReadWifi() =>
+        System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+            .Any(n => n.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Wireless80211)
+            ? HardwareTraits.WifiAdapter
+            : HardwareTraits.None;
 
     private static HardwareTraits Try(Func<HardwareTraits> read)
     {

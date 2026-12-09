@@ -99,6 +99,7 @@ internal sealed class EngineHost(
     private readonly WindowsPowerPlans _power = new();
     private readonly WindowsScanExclusions _scanExclusions = new();
     private readonly WindowsDefenderState _defenderState = new();
+    private readonly WindowsQosPolicies _qos = new();
     private readonly WindowsDisks _disks = new();
 
     // Each vendor's driver, read for the PC checks' Resizable BAR and PCIe slot. NVIDIA's BAR1 rule stays off until it
@@ -180,6 +181,7 @@ internal sealed class EngineHost(
                 Power = _power,
                 ScanExclusions = _scanExclusions,
                 DefenderState = _defenderState,
+                Qos = _qos,
                 Disks = _disks,
                 GpuLinks = _gpuLinks,
                 Services = _services,

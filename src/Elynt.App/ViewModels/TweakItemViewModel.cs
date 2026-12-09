@@ -56,10 +56,14 @@ public sealed class TweakItemViewModel(TweakView view, Func<TweakItemViewModel, 
 
     public bool HasPurpose => PurposeText is not null;
 
-    /// <summary>When the change reaches games, where that isn't straight away: "Next time the game starts" for a driver setting.</summary>
+    /// <summary>
+    /// When the change takes effect, where that isn't straight away: "Next time the game starts" for a driver setting,
+    /// "When OneDrive restarts" for OneDrive's caps.
+    /// </summary>
     public string? TakesEffectText => View.TakesEffect switch
     {
         TakesEffect.NextGameStart => "Next time the game starts",
+        TakesEffect.OneDriveRestart => "When OneDrive restarts",
         _ => null,
     };
 

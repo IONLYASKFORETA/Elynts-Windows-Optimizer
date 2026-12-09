@@ -12,14 +12,15 @@
                 <PropertyGroupDescription PropertyName="Group" />
             </CollectionViewSource.GroupDescriptions>
         </CollectionViewSource>
-
+        <theme:GroupNotes x:Key="GroupNotes" />
     </UserControl.Resources>
 
     <!-- Pixel scrolling: with groups, item scrolling would jump a whole group at a time. -->
     <ListBox Style="{StaticResource CardList}" ItemsSource="{Binding Source={StaticResource TweaksByGroup}}"
              SelectedItem="{Binding SelectedTweak}" ScrollViewer.CanContentScroll="False" SelectionChanged="ShowSelected">
         <!-- The page's plain tweaks are listed first with no header, then each catalogue group under its small-caps
-             header (TELEMETRY on Debloat & Privacy); the possible-placebo group is folded away underneath. -->
+             header (TELEMETRY on Debloat & Privacy) with the group's notes as folds (Network's); the possible-placebo
+             group is folded away underneath. -->
         <ListBox.GroupStyle>
             <GroupStyle>
                 <GroupStyle.ContainerStyle>
@@ -29,6 +30,14 @@
                                 <ControlTemplate TargetType="GroupItem">
                                     <StackPanel>
                                         <TextBlock Style="{StaticResource Text.Label}" Text="{Binding Name, Converter={StaticResource Caps}}" />
+                                        <local:AdviceFolds>
+                                            <local:AdviceFolds.DataContext>
+                                                <MultiBinding Converter="{StaticResource GroupNotes}">
+                                                    <Binding Path="Name" />
+                                                    <Binding Path="DataContext.Notes.GroupAdvice" RelativeSource="{RelativeSource AncestorType=ListBox}" />
+                                                </MultiBinding>
+                                            </local:AdviceFolds.DataContext>
+                                        </local:AdviceFolds>
                                         <ItemsPresenter />
                                     </StackPanel>
                                 </ControlTemplate>

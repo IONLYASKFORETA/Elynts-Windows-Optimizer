@@ -139,6 +139,13 @@ internal static partial class Tour
                     ?? throw new InvalidOperationException("No Gaming tweak has a result on this PC.");
                 await SettleAsync();
                 Shoot(window, folder, $"{name}-on-this-pc", screen);
+
+                // The OneDrive cap, so the list scrolls to the Network group with its notes, and the row and the detail
+                // pane draw "When OneDrive restarts".
+                model.SelectedTweak = model.Tweaks.FirstOrDefault(t => t.Lists(NetworkTweaks.OneDriveBandwidthCap.Id))
+                    ?? throw new InvalidOperationException("Gaming has no OneDrive cap on the sample PC.");
+                await SettleAsync();
+                Shoot(window, folder, $"{name}-network", screen);
             }
             // A game its launcher gave no .exe for (Steam), so the editor draws its "Choose its .exe…" state too.
             if (model.HasGameSelection)

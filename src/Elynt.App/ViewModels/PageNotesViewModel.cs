@@ -5,8 +5,9 @@ using Elynt.Core.Tweaks;
 namespace Elynt.App.ViewModels;
 
 /// <summary>
-/// What a tweak page says above its tweaks: Gaming's note on what to expect from them, and the advice for this PC that
-/// the app can't act on itself, such as Xbox mode on a handheld.
+/// What a tweak page says about its tweaks: above them, Gaming's note on what to expect and the advice for this PC that
+/// the app can't act on itself, such as Xbox mode on a handheld; under a group's header, that group's notes, such as
+/// Network's on other programs' downloads.
 /// </summary>
 public sealed class PageNotesViewModel : ObservableObject
 {
@@ -17,6 +18,7 @@ public sealed class PageNotesViewModel : ObservableObject
         "game running on the integrated graphics.";
 
     private IReadOnlyList<AdviceView> _advice = [];
+    private IReadOnlyList<AdviceView> _groupAdvice = [];
     private string? _whatToExpect;
 
     /// <summary>The page's note on what to expect from its tweaks; null on a page without one.</summary>
@@ -32,8 +34,22 @@ public sealed class PageNotesViewModel : ObservableObject
 
     public bool HasWhatToExpect => WhatToExpect is not null;
 
-    /// <summary>The advice for this PC on the page shown, which the app can't act on itself.</summary>
+    /// <summary>The advice for this PC about the whole page shown, which the app can't act on itself.</summary>
     public ObservableCollection<AdviceView> Advice { get; } = [];
+
+    /// <summary>
+    /// The notes of the shown page's tweak groups, each shown under its group's header (see <see cref="ForGroup"/>).
+    /// Replaced whole when the page changes, so a group's header picks up its notes.
+    /// </summary>
+    public IReadOnlyList<AdviceView> GroupAdvice
+    {
+        get => _groupAdvice;
+        private set => Set(ref _groupAdvice, value);
+    }
+
+    /// <summary>One group's notes, in the order the service lists them.</summary>
+    public static IReadOnlyList<AdviceView> ForGroup(IEnumerable<AdviceView> groupAdvice, string group) =>
+        groupAdvice.Where(a => a.Group == group).ToList();
 
     /// <summary>Whether the page says anything above its tweaks.</summary>
     public bool HasAny => HasWhatToExpect || Advice.Count > 0;
@@ -41,13 +57,14 @@ public sealed class PageNotesViewModel : ObservableObject
     /// <summary>Asks the service for the advice that fits this PC; each page shows its own from the next <see cref="Show"/>.</summary>
     public async Task LoadAsync(EnginePipeClient client) => _advice = await client.ListAdviceAsync();
 
-    /// <summary>Shows what this page says: its note, and its advice that fits this PC.</summary>
+    /// <summary>Shows what this page says: its note, its advice that fits this PC, and its groups' notes.</summary>
     public void Show(string page)
     {
         WhatToExpect = page == Sections.Gaming ? GamingNote : null;
         Advice.Clear();
-        foreach (var advice in _advice.Where(a => a.Section == page))
+        foreach (var advice in _advice.Where(a => a.Section == page && a.Group is null))
             Advice.Add(advice);
+        GroupAdvice = _advice.Where(a => a.Section == page && a.Group is not null).ToList();
         OnPropertyChanged(nameof(HasAny));
     }
 
@@ -56,6 +73,7 @@ public sealed class PageNotesViewModel : ObservableObject
     {
         _advice = [];
         Advice.Clear();
+        GroupAdvice = [];
         OnPropertyChanged(nameof(HasAny));
     }
 }

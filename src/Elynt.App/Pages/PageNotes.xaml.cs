@@ -1,5 +1,4 @@
 using System.Windows.Controls;
-using System.Windows.Navigation;
 
 namespace Elynt.App.Pages;
 
@@ -7,6 +6,4 @@ namespace Elynt.App.Pages;
 public partial class PageNotes : UserControl
 {
     public PageNotes() => InitializeComponent();
-
-    private void OpenLink(object sender, RequestNavigateEventArgs e) => Links.Open(e);
 }

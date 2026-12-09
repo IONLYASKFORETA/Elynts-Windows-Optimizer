@@ -29,7 +29,7 @@ public sealed class RealRegistryRoundTripTests : IDisposable
     /// Machine-wide changes (HKLM, boot settings, power plans) only run on CI's throwaway Windows machines, as admin,
     /// never on a developer's own PC.
     /// </summary>
-    private static bool OnDisposableRunner =>
+    internal static bool OnDisposableRunner =>
         OperatingSystem.IsWindows() &&
         string.Equals(Environment.GetEnvironmentVariable("CI"), "true", StringComparison.OrdinalIgnoreCase) &&
         new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent())
@@ -178,8 +178,17 @@ public sealed class RealRegistryRoundTripTests : IDisposable
         new(_registry, new WindowsSystemInfo())
         {
             Boot = _boot, Power = _power, PnpDevices = new WindowsDevices(),
-            ScanExclusions = _scanExclusions, DefenderState = _defenderState,
+            ScanExclusions = _scanExclusions, DefenderState = _defenderState, Qos = new WindowsQosPolicies(),
         };
+
+    /// <summary>OneDrive's bandwidth caps, which the catalogue hides on a PC without OneDrive (as CI runners are).</summary>
+    [Fact]
+    public void OneDrives_bandwidth_caps_are_set_and_put_back()
+    {
+        var tweak = NetworkTweaks.OneDriveBandwidthCap with { ForApp = null, Applicability = Applicability.Always };
+
+        CatalogueRoundTrip.Run(NewEngine(new Catalogue([tweak])), Adapters(), tweak);
+    }
 
     /// <summary>
     /// Turning Microsoft Defender off and back on, against the real registry, but only on a throwaway CI machine where

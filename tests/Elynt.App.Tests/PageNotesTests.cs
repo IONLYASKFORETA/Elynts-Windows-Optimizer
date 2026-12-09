@@ -92,6 +92,31 @@ public sealed class PageNotesTests : IAsyncDisposable
     }
 
     [Fact(Timeout = 10_000)]
+    public async Task Gamings_Network_notes_sit_under_the_Network_group_rather_than_above_the_list()
+    {
+        var notes = await LoadAsync(HardwareTraits.NvidiaGpu | HardwareTraits.AmdCpu, TestContext.Current.CancellationToken);
+
+        notes.Show(Sections.Gaming);
+
+        Assert.Empty(notes.Advice);
+        Assert.Equal(
+            [NetworkTweaks.OtherDownloadsAdvice.Id, NetworkTweaks.GameNetworkStatsAdvice.Id],
+            PageNotesViewModel.ForGroup(notes.GroupAdvice, NetworkTweaks.NetworkGroup).Select(a => a.Id));
+        Assert.Empty(PageNotesViewModel.ForGroup(notes.GroupAdvice, "Telemetry"));
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task Another_page_has_no_group_notes()
+    {
+        var notes = await LoadAsync(HardwareTraits.NvidiaGpu | HardwareTraits.AmdCpu, TestContext.Current.CancellationToken);
+        notes.Show(Sections.Gaming);
+
+        notes.Show(Sections.DebloatAndPrivacy);
+
+        Assert.Empty(notes.GroupAdvice);
+    }
+
+    [Fact(Timeout = 10_000)]
     public async Task Disconnected_the_advice_is_gone_until_it_loads_again()
     {
         var notes = await LoadAsync(HardwareTraits.LowMemory, TestContext.Current.CancellationToken);

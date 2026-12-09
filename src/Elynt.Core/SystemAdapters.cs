@@ -74,6 +74,9 @@ public sealed record SystemAdapters(
     /// <summary>Microsoft Defender's scan exclusions. Exclusion tweaks fail without it.</summary>
     public Security.IScanExclusions? ScanExclusions { get; init; }
 
+    /// <summary>Windows' QoS policies (priority marks and send-rate limits per program). QoS policy tweaks fail without it.</summary>
+    public Qos.IQosPolicies? Qos { get; init; }
+
     /// <summary>
     /// Microsoft Defender's Tamper Protection and running state, read only. Without it, the Defender-off tweak fails
     /// safe and refuses (it can't confirm Tamper Protection is off).

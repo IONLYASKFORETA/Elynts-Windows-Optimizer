@@ -39,6 +39,8 @@ public enum TakesEffect
     Usual,
     /// <summary>A game picks it up the next time it starts, as the graphics driver reads its settings then.</summary>
     NextGameStart,
+    /// <summary>OneDrive picks it up the next time it starts, as it reads its policies then (its bandwidth caps).</summary>
+    OneDriveRestart,
 }
 
 /// <summary>Risks shown on every tweak they apply to. Anti-cheat conflicts are listed separately, by anti-cheat.</summary>
@@ -112,6 +114,8 @@ public enum HardwareTraits
     LowMemory = 1 << 12,
     /// <summary>An Intel Core Ultra processor, whose built-in Arc graphics Intel Graphics Software can give more shared memory.</summary>
     CoreUltraCpu = 1 << 13,
+    /// <summary>A Wi-Fi adapter, so the power plan's Wi-Fi power saving matters.</summary>
+    WifiAdapter = 1 << 14,
 }
 
 /// <summary>A warning shown on a tweak only when this PC has all of <paramref name="When"/>.</summary>
@@ -179,6 +183,7 @@ public sealed record Applicability(
             HardwareTraits.Handheld => "a handheld gaming PC",
             HardwareTraits.LowMemory => "16 GB of memory or less",
             HardwareTraits.CoreUltraCpu => "an Intel Core Ultra CPU",
+            HardwareTraits.WifiAdapter => "a Wi-Fi adapter",
             _ => t.ToString(),
         }));
 }

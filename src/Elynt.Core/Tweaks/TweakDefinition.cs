@@ -88,6 +88,12 @@ public sealed record TweakDefinition(
     /// <summary>The hardware, edition and build this tweak fits.</summary>
     public Applicability Applicability { get; init; } = Applicability.Always;
 
+    /// <summary>
+    /// The app whose own settings the tweak changes (OneDrive's bandwidth caps). On a PC without that app installed the
+    /// tweak doesn't apply, and with <see cref="Applicability.Hide"/> it isn't listed at all.
+    /// </summary>
+    public Apps.RemovableApp? ForApp { get; init; }
+
     /// <summary>Warnings that only show on PCs with particular hardware, e.g. dual-CCD X3D CPUs.</summary>
     public IReadOnlyList<HardwareNote> HardwareNotes { get; init; } = [];
 

@@ -94,7 +94,7 @@ public sealed class ProfilesPageTests : IAsyncLifetime
         // The sample PC's Fortnite profile holds High performance and Game Mode.
         Assert.Equal(("Power plan", "No change / High performance / Ultimate", "High performance"), shown);
         Assert.Equal("Ultimate", chosen);
-        Assert.Equal(["Keep Game Mode on"], page.Tweaks.Select(t => t.Name));
+        Assert.Equal(["Keep Game Mode on", "Wi-Fi power saving: Maximum Performance"], page.Tweaks.Select(t => t.Name));
         var saved = Assert.Single(await _client.ListProfilesAsync(TestContext.Current.CancellationToken));
         Assert.Equal(["gaming.ultimate-performance-plan", "gaming.game-mode-on"], saved.TweakIds);
 

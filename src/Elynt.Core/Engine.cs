@@ -672,7 +672,24 @@ public sealed partial class Engine(
         UnsupportedReason(tweak.Id) ??
         tweak.Applicability.WhyNot(system.System) ??
         WhyNoDriverSettings(tweak) ??
+        WhyAppMissing(tweak) ??
         tweak.Steps.Select(step => step.WhyNotHere(system)).FirstOrDefault(reason => reason is not null);
+
+    /// <summary>Why a tweak for one app's settings doesn't apply: the app isn't installed, or that can't be read.</summary>
+    private string? WhyAppMissing(TweakDefinition tweak)
+    {
+        if (tweak.ForApp is not { } app)
+            return null;
+        try
+        {
+            return system.Apps.IsInstalled(app) ? null : $"{app.Name} isn't installed on this PC.";
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Couldn't tell whether {App} is installed", app.Name);
+            return $"Couldn't tell whether {app.Name} is installed on this PC.";
+        }
+    }
 
     /// <summary>For the list: a setting that can't be read right now (e.g. bcdedit failing) shows as off, not as an error.</summary>
     private TweakState SafeDetect(TweakDefinition tweak)

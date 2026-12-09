@@ -125,6 +125,8 @@ public static class SamplePc
         // What a fresh Windows install provisions for every new account, for the destructive tweak to remove.
         foreach (var app in AppRemovalTweaks.Preinstalled.Prepend(AppRemovalTweaks.Copilot))
             apps.Provision(app.PackageName);
+        // OneDrive is installed, so Gaming's Network group offers its cap.
+        apps.Install(AppRemovalTweaks.OneDrive.PackageName);
         var (gpuTuning, cpuTuning, nvml) = Tuning();
         var games = Games();
         var clock = new EarlierClock();
@@ -136,12 +138,12 @@ public static class SamplePc
             new SystemAdapters(
                 registry,
                 // An HDR monitor with FreeSync, where Auto HDR is on from Settings and variable refresh rate is off. 16 GB,
-                // so Gaming advises Xbox mode.
+                // so Gaming advises Xbox mode. Wi-Fi as well as its cable, so Network offers Wi-Fi power saving.
                 new FakeSystemInfo
                 {
                     OsBuild = "26100.4652",
                     Hardware = HardwareTraits.NvidiaGpu | HardwareTraits.AmdCpu | HardwareTraits.HdrDisplay | HardwareTraits.VrrDisplay
-                        | HardwareTraits.LowMemory,
+                        | HardwareTraits.LowMemory | HardwareTraits.WifiAdapter,
                 },
                 new FakeHardwareInfo { Snapshot = Hardware },
                 Packages(),
@@ -206,9 +208,13 @@ public static class SamplePc
         foreach (var step in Catalogue.Default.Get(SetByWindows).Steps.OfType<RegistryListItemStep>())
             registry.SetValue(step.Location, RegistryValue.String("SwapEffectUpgradeEnable=1;AutoHDREnable=1;"));
         Check(engine.Choose(GamingTweaks.PowerPlanChoice.Id, ChosenPowerPlan).Succeeded, $"choosing {ChosenPowerPlan}");
-        // Every plan lets the processor reach full speed, as Windows' own plans do, so the power check is OK.
+        // Every plan lets the processor reach full speed, as Windows' own plans do, so the power check is OK, and saves
+        // Wi-Fi power on battery, as they do too, so Network's Wi-Fi row is off.
         foreach (var plan in power.Plans)
+        {
             power.SetSetting(plan, PowerSettings.ProcessorSubgroup, PowerSettings.MaxProcessorState, PowerSource.Ac, 100);
+            power.SetSetting(plan, PowerSettings.WirelessAdapterSubgroup, PowerSettings.WifiPowerSavingMode, PowerSource.Dc, 2);
+        }
         // What another tweak tool left behind: the delay's own policy values, written straight to the registry.
         foreach (var step in Catalogue.Default.Get(UpdateDelaySetElsewhere).Steps.OfType<RegistryValueStep>())
             registry.SetValue(step.Location, step.Desired);

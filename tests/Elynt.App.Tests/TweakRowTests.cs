@@ -88,6 +88,14 @@ public class TweakRowTests
     }
 
     [Fact]
+    public void A_OneDrive_setting_says_it_takes_effect_when_OneDrive_restarts()
+    {
+        var row = Row(Tweak(TweakState.Off) with { TakesEffect = TakesEffect.OneDriveRestart });
+
+        Assert.Equal(("When OneDrive restarts", true), (row.TakesEffectText, row.HasTakesEffect));
+    }
+
+    [Fact]
     public void A_tweak_that_takes_effect_straight_away_for_everything_has_neither_label()
     {
         var row = Row(Tweak(TweakState.Off));
