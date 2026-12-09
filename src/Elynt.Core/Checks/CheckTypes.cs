@@ -133,6 +133,9 @@ public sealed record CheckView(
 public sealed record PcChecksReport(IReadOnlyList<CheckView> Checks, DateTimeOffset CheckedAt)
 {
     public static PcChecksReport None { get; } = new([], DateTimeOffset.MinValue);
+
+    /// <summary>The last result of each test the user starts on PC checks: null for a test not run yet.</summary>
+    public TestResults Tests { get; init; } = TestResults.None;
 }
 
 /// <summary>The answer to "This is on purpose" or "Show again", with the checks as they now stand.</summary>

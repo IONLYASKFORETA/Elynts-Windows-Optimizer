@@ -32,6 +32,26 @@ public sealed class RealNetworkTests
             Assert.False(IPAddress.IsLoopback(gateway));
     }
 
+    [Fact]
+    public void The_adapters_are_read_from_Windows_interface_table_as_dotnet_names_them_and_only_one_carries_internet()
+    {
+        var adapters = new WindowsNetworkInterfaces().Adapters();
+
+        // Read at the right places in each row: every adapter .NET lists is there under its own name, of the same kind.
+        var listed = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces();
+        Assert.NotEmpty(listed);
+        foreach (var adapter in listed)
+        {
+            var read = adapters.FirstOrDefault(a => a.Name == adapter.Description);
+            Assert.True(read is not null, $"{adapter.Description} wasn't read from the interface table.");
+            if (adapter.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Wireless80211)
+                Assert.Equal(NetworkMedium.WiFi, read.Medium);
+            if (adapter.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Loopback)
+                Assert.False(read.Physical);
+        }
+        Assert.InRange(adapters.Count(a => a.CarriesInternet), 0, 1);
+    }
+
     [Fact(Timeout = 30_000)]
     public async Task The_kernel_network_session_reads_this_processs_own_packets_and_can_start_again_after_stopping()
     {

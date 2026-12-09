@@ -89,6 +89,7 @@ try
         new Elynt.Core.Measuring.PresentMonTool(ServicePaths.BundledPresentMon, ServicePaths.PresentMon),
         sp.GetRequiredService<ILogger<PresentMonCapture>>()));
     // What every play session's connection check reads and pings: kernel network events, ICMP and the routing table.
+    // Each window's Engine shares them too, for the connection tests the user starts and the Wi-Fi check.
     builder.Services.AddSingleton(sp => new Elynt.Core.Connection.NetworkAdapters(
         new KernelNetworkEvents(sp.GetRequiredService<ILogger<KernelNetworkEvents>>()), new WindowsPinger(), new WindowsNetworkInterfaces()));
     // What is sampled beside every play session, for the checks that run during a game and each minute's temperatures

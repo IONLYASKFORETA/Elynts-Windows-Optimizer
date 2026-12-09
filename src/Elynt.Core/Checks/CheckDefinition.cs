@@ -55,6 +55,7 @@ public sealed class CheckReading(
     private IReadOnlyList<Volume>? _volumes;
     private IReadOnlyList<MemoryModule>? _memory;
     private IReadOnlyList<GpuLinkReading>? _cards;
+    private IReadOnlyList<Connection.NetworkAdapterReading>? _networkAdapters;
 
     public SystemAdapters System => system;
 
@@ -78,6 +79,10 @@ public sealed class CheckReading(
 
     /// <summary>Every graphics card the GPU vendors' drivers list, with their Resizable BAR and best PCIe links.</summary>
     public IReadOnlyList<GpuLinkReading> GraphicsCards => _cards ??= [.. system.GpuLinks.SelectMany(links => links.Cards())];
+
+    /// <summary>The PC's network adapters, physical and virtual, or null when this PC's network can't be read from here.</summary>
+    public IReadOnlyList<Connection.NetworkAdapterReading>? NetworkAdapters =>
+        system.Network is { } network ? _networkAdapters ??= network.Interfaces.Adapters() : null;
 
     /// <summary>A tweak's state on this PC, or null when the catalogue has no such tweak.</summary>
     public TweakState? StateOf(string tweakId) => tweakState(tweakId);

@@ -89,6 +89,12 @@ public sealed record SystemAdapters(
     /// </summary>
     public IReadOnlyList<IDriverSettings> DriverSettings { get; init; } = [];
 
+    /// <summary>
+    /// The PC's network: its adapters, ICMP echoes and kernel network events, for the connection tests the user starts
+    /// and the Wi-Fi check. Without it, the tests say they can't tell and the Wi-Fi check lists nothing.
+    /// </summary>
+    public Connection.NetworkAdapters? Network { get; init; }
+
     /// <summary>The fixed drives, their free space and kind, for the PC checks. Without it, the storage checks list nothing.</summary>
     public Checks.IDisks? Disks { get; init; }
 

@@ -214,6 +214,25 @@ internal static partial class Tour
                     await SettleAsync();
                     Shoot(window, folder, $"{name}-{shot}", screen);
                 }
+                // Each test's card with its last result, so the pane draws its readings, its verdict and, for the bufferbloat
+                // test, the router advice. Then the bufferbloat test at the step where the user runs a speed test, from its
+                // steps alone: the tour never runs a test. Then a row again, so the next size takes the same shots.
+                foreach (var test in model.PcChecks.Tests)
+                {
+                    if (!test.HasResult)
+                        throw new InvalidOperationException($"The sample PC hasn't run {test.Name}.");
+                    model.PcChecks.SelectedTest = test;
+                    await SettleAsync();
+                    Shoot(window, folder, $"{name}-test-{test.Id}", screen);
+                }
+                var bufferbloat = model.PcChecks.Tests.Single(test => test.Id == TestIds.Bufferbloat);
+                var last = bufferbloat.Result!;
+                bufferbloat.Begin();
+                bufferbloat.Report(new TestProgress(TestIds.Bufferbloat, "Run a speed test now", 47, 0.3) { UserActs = true });
+                await SettleAsync();
+                Shoot(window, folder, $"{name}-test-running", screen);
+                bufferbloat.Finish(last);
+                model.PcChecks.SelectedCheck = model.PcChecks.Checks[0];
             }
             if (model.HasRepairSelection && model.RepairTools.Count > 1)
             {

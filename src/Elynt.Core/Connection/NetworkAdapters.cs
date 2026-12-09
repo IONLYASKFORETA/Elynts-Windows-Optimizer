@@ -96,4 +96,30 @@ public interface INetworkInterfaces
 {
     /// <summary>The router this PC sends internet traffic through (the default gateway), or null when there is none.</summary>
     IPAddress? DefaultGateway();
+
+    /// <summary>
+    /// Every network adapter Windows lists, physical and virtual. Reads only what any program may read: never Wi-Fi
+    /// details that need location permission.
+    /// </summary>
+    IReadOnlyList<NetworkAdapterReading> Adapters();
 }
+
+/// <summary>What kind of link a network adapter is.</summary>
+public enum NetworkMedium
+{
+    /// <summary>Anything else: a VPN tunnel, a phone's mobile data, a loopback.</summary>
+    Other,
+    Ethernet,
+    WiFi,
+}
+
+/// <summary>One of the PC's network adapters, as the Wi-Fi check reads it.</summary>
+/// <param name="Name">Windows' name for it, e.g. "Intel(R) Wi-Fi 6E AX211 160MHz".</param>
+/// <param name="Medium">Ethernet, Wi-Fi or something else.</param>
+/// <param name="Physical">
+/// A real port or radio in the PC (or a dock or USB adapter plugged into it), not a virtual adapter (Hyper-V, a VPN,
+/// Docker, Bluetooth) that also calls itself Ethernet.
+/// </param>
+/// <param name="Connected">Its cable is in, or it has joined a Wi-Fi network.</param>
+/// <param name="CarriesInternet">Windows sends internet traffic through it: the routing table's choice.</param>
+public sealed record NetworkAdapterReading(string Name, NetworkMedium Medium, bool Physical, bool Connected, bool CarriesInternet);

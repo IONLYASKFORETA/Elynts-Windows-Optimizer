@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Elynt.Core.Apps;
 using Elynt.Core.Bios;
 using Elynt.Core.Checks;
+using Elynt.Core.Connection;
 using Elynt.Core.Services;
 using Elynt.Core.Tweaks;
 using Elynt.Core.Startup;
@@ -105,6 +106,8 @@ namespace Elynt.Core.Ipc;
 [JsonDerivedType(typeof(ListChecksRequest), "listChecks")]
 [JsonDerivedType(typeof(DismissCheckRequest), "dismissCheck")]
 [JsonDerivedType(typeof(ShowCheckAgainRequest), "showCheckAgain")]
+[JsonDerivedType(typeof(RunConnectionTestRequest), "runConnectionTest")]
+[JsonDerivedType(typeof(RunBufferbloatTestRequest), "runBufferbloatTest")]
 public abstract record EngineRequest;
 
 public sealed record ListTweaksRequest : EngineRequest;
@@ -234,6 +237,7 @@ public sealed record SetCpuAutoApplyRequest(bool On) : EngineRequest;
 [JsonDerivedType(typeof(CleanupProgressEvent), "cleanupProgress")]
 [JsonDerivedType(typeof(DriverInstallProgressEvent), "driverInstallProgress")]
 [JsonDerivedType(typeof(LiveReadoutEvent), "liveReadout")]
+[JsonDerivedType(typeof(TestProgressEvent), "testProgress")]
 public abstract record EngineEvent;
 
 public sealed record InstallProgressEvent(InstallProgress Progress) : EngineEvent;
@@ -245,6 +249,9 @@ public sealed record DriverInstallProgressEvent(DriverInstallProgress Progress) 
 
 /// <summary>A running game's newest live readout, streamed while the window watches it (<see cref="WatchLiveRequest"/>).</summary>
 public sealed record LiveReadoutEvent(LiveReadout Readout) : EngineEvent;
+
+/// <summary>How far a test the user started from PC checks has got. Every such test streams this one event.</summary>
+public sealed record TestProgressEvent(TestProgress Progress) : EngineEvent;
 
 /// <summary>
 /// One line from the service. <see cref="Error"/> is set only when the service itself failed. A line carrying
@@ -304,7 +311,9 @@ public sealed record EngineResponse(
     IReadOnlyList<ChangeResult>? ResultsByChange = null,
     MeasuringResult? Measuring = null,
     PcChecksReport? Checks = null,
-    CheckCommandResult? CheckResult = null)
+    CheckCommandResult? CheckResult = null,
+    ConnectionTestResult? ConnectionTest = null,
+    BufferbloatResult? BufferbloatTest = null)
 {
     [JsonIgnore]
     public bool IsEvent => Event is not null;
@@ -421,6 +430,10 @@ public static class EngineProtocol
         ListChecksRequest list => new(Checks: engine.ListChecks(list.Desktop)),
         DismissCheckRequest dismiss => new(CheckResult: engine.DismissCheck(dismiss.Key)),
         ShowCheckAgainRequest show => new(CheckResult: engine.ShowCheckAgain(show.Key)),
+        RunConnectionTestRequest => new(ConnectionTest: await engine.RunConnectionTestAsync(
+            Relay<TestProgress>(p => new TestProgressEvent(p), sendEvent), cancellation)),
+        RunBufferbloatTestRequest => new(BufferbloatTest: await engine.RunBufferbloatTestAsync(
+            Relay<TestProgress>(p => new TestProgressEvent(p), sendEvent), cancellation)),
         _ => new(Error: $"Unknown command {request.GetType().Name}."),
     };
 
@@ -433,7 +446,7 @@ public static class EngineProtocol
     public static bool IsLongRunning(EngineRequest request) =>
         request is RunRepairRequest or InstallDriverRequest or ScanCleanupRequest or CleanRequest
             or InstallPawnIoRequest or UninstallPawnIoRequest or CleanDriversRequest or RestoreDriversRequest
-            or RunCpuStressTestRequest;
+            or RunCpuStressTestRequest or RunConnectionTestRequest or RunBufferbloatTestRequest;
 
     /// <summary>
     /// Whether the command is a stream: it sends events for as long as something lasts (a game's live readout, until the
