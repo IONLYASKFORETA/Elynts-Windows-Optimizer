@@ -90,6 +90,12 @@ public sealed record SystemAdapters(
     public Checks.IDisks? Disks { get; init; }
 
     /// <summary>
+    /// Each GPU vendor's driver, read for the graphics cards' Resizable BAR and PCIe links. Without any, the
+    /// graphics card checks list nothing.
+    /// </summary>
+    public IReadOnlyList<Checks.IGpuLinks> GpuLinks { get; init; } = [];
+
+    /// <summary>
     /// The PC's clock, for steps whose value depends on today (the update pause's end date). The Engine uses it too
     /// unless it is given its own.
     /// </summary>

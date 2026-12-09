@@ -8,6 +8,8 @@ public static class BiosGuideIds
     public const string Pbo = "bios.guide.pbo";
     public const string CurveOptimizer = "bios.guide.curve-optimizer";
     public const string IntelUndervolt = "bios.guide.intel-undervolt";
+    public const string ResizableBar = "bios.guide.resizable-bar";
+    public const string PcieSlot = "bios.guide.pcie-slot";
 }
 
 /// <summary>
@@ -52,7 +54,96 @@ public static class BiosGuides
         {
             guides.Add(IntelUndervolt(vendor, cpu));
         }
+        // The two the PC checks' graphics card findings open.
+        guides.Add(ResizableBar(vendor));
+        guides.Add(PcieSlot(vendor));
         return guides;
+    }
+
+    private static readonly Source MicrosoftResizableBar = new(
+        "Microsoft: Resizable BAR support", "https://learn.microsoft.com/en-us/windows-hardware/drivers/display/resizable-bar-support");
+    private static readonly Source IntelResizableBar = new(
+        "Intel: Resizable BAR on Intel Arc graphics", "https://www.intel.com/content/www/us/en/support/articles/000092416/graphics.html");
+    private static readonly Source NvidiaResizableBarTest = new(
+        "TechPowerUp: NVIDIA Resizable BAR performance test",
+        "https://www.techpowerup.com/review/nvidia-pci-express-resizable-bar-performance-test/27.html");
+    private static readonly Source Mbr2Gpt = new(
+        "Microsoft: MBR2GPT (moving Windows to UEFI)", "https://learn.microsoft.com/en-us/windows/deployment/mbr-to-gpt");
+    private static readonly Source PcieScaling = new(
+        "TechPowerUp: RTX 5090 PCI Express scaling", "https://www.techpowerup.com/review/nvidia-geforce-rtx-5090-pci-express-scaling/33.html");
+    private static readonly Source IntelArcLink = new(
+        "Intel: checking an Arc card's PCIe link", "https://www.intel.com/content/www/us/en/support/articles/000094587/graphics.html");
+
+    private static BiosGuide ResizableBar(BoardVendor vendor)
+    {
+        var where = vendor switch
+        {
+            BoardVendor.Asus => "Press F7 for Advanced Mode, open Advanced > PCI Subsystem Settings, set Above 4G Decoding to Enabled, then Re-Size BAR Support to Enabled (or Auto).",
+            BoardVendor.Msi => "Press F7 for Advanced mode, open Settings > Advanced > PCI Subsystem Settings, set Above 4G Decoding (Above 4G memory/Crypto Currency mining on some boards) to Enabled, then Re-Size BAR Support to Enabled.",
+            BoardVendor.Gigabyte => "Press F2 for Advanced Mode, open Settings > IO Ports, set Above 4G Decoding to Enabled, then Re-Size BAR Support to Auto (or Enabled).",
+            BoardVendor.AsRock => "Press F6 for Advanced Mode, open Advanced > PCI Configuration, set Above 4G Decoding to Enabled, then Re-Size BAR Support (C.A.M. on some AMD boards) to Enabled.",
+            _ => "Look for Above 4G Decoding and Re-Size BAR Support (AMD boards may call it Smart Access Memory), usually under Advanced, PCI or Chipset settings, and set both to Enabled. Many PC makers (Dell, HP, Lenovo and others) only offer it after a BIOS update, or not at all; if it isn't there, it is locked on this PC.",
+        };
+        var csm = vendor switch
+        {
+            BoardVendor.Asus => "Open Boot > CSM (Compatibility Support Module) and set Launch CSM to Disabled.",
+            BoardVendor.Msi => "Open Settings > Advanced > Windows OS Configuration and set BIOS UEFI/CSM Mode to UEFI.",
+            BoardVendor.Gigabyte => "Open Boot and set CSM Support to Disabled.",
+            BoardVendor.AsRock => "Open Boot > CSM (Compatibility Support Module) and set CSM to Disabled.",
+            _ => "Look for CSM, Legacy Support or Boot Mode under Boot, and set it to UEFI only (CSM Disabled).",
+        };
+        return new BiosGuide(
+            BiosGuideIds.ResizableBar,
+            "Turn on Resizable BAR",
+            "Resizable BAR lets the processor reach all of the graphics card's memory at once, instead of through a 256 MB " +
+            "window. AMD calls it Smart Access Memory. NVIDIA uses it only for games on its own list, where TechPowerUp " +
+            "measured 2–4% on average; Intel says its Arc cards need it for full performance. It needs Above 4G Decoding on, " +
+            "CSM off, and Windows started in UEFI mode.",
+            [
+                "First check Windows starts in UEFI mode: press Start, type System Information and open it, and look at BIOS Mode. " +
+                "It must say UEFI. If it says Legacy, stop here: with CSM off, Windows wouldn't start until it is moved to UEFI " +
+                "with Microsoft's MBR2GPT tool.",
+                EnterBios,
+                where,
+                csm,
+                SaveAndExit,
+                "Back in Windows, open PC checks to see Resizable BAR on, then play a game you know or run a few 3DMark Time Spy " +
+                "runs. If the PC doesn't start, or the screen stays black, clear CMOS as the board's manual describes.",
+            ],
+            [MicrosoftResizableBar, IntelResizableBar, NvidiaResizableBarTest, Mbr2Gpt]);
+    }
+
+    private static BiosGuide PcieSlot(BoardVendor vendor)
+    {
+        var where = vendor switch
+        {
+            BoardVendor.Asus => "Press F7 for Advanced Mode, open Advanced > PCI Subsystem Settings (on Intel boards: Advanced > System Agent (SA) Configuration > PEG Port Configuration) and set PCIEX16_1 Link Mode (or PCIEX16_1 Link Speed) to Auto.",
+            BoardVendor.Msi => "Press F7 for Advanced mode, open Settings > Advanced > PCI Subsystem Settings and set PCI_E1 Gen Switch (or PCIe Slot Configuration) to Auto.",
+            BoardVendor.Gigabyte => "Press F2 for Advanced Mode, open Settings > IO Ports and set PCIEX16 Slot Configuration (or PCIe Slot Configuration) to Auto.",
+            BoardVendor.AsRock => "Press F6 for Advanced Mode, open Advanced > Chipset Configuration and set PCIE1 Link Speed to Auto.",
+            _ => "Look for a Link Speed, PCIe Speed, Gen Switch or PCIe Slot Configuration setting for the top graphics slot, usually under Advanced, PCI or Chipset settings, and set it to Auto. Many PC makers don't offer it; if it isn't there, it is locked on this PC.",
+        };
+        return new BiosGuide(
+            BiosGuideIds.PcieSlot,
+            "Give the graphics card its full PCIe link",
+            "A graphics card slows down when its slot runs an older PCIe generation, or fewer lanes, than the card supports. " +
+            "A slot set to an older generation in the BIOS, a lower slot wired through the chipset, a riser cable, or an M.2 " +
+            "drive sharing the slot's lanes can each hold it back. Cards slow their link down while idle on purpose, so judge " +
+            "it by PC checks, not by a link read at the desktop.",
+            [
+                "Shut the PC down and check the card sits in the top long slot, the one nearest the processor: on most boards it " +
+                "is the only one wired to the processor with all 16 lanes. Move it there if it is lower down.",
+                "If the card stands upright on a riser cable, the cable may only carry an older PCIe generation: the BIOS " +
+                "setting below then has to stay where it is, or the riser replaced.",
+                "If the board's manual says an M.2 slot shares lanes with the top slot, move that drive to another M.2 slot.",
+                EnterBios,
+                where,
+                SaveAndExit,
+                "Back in Windows, open PC checks to see the slot's link, then play a demanding game for half an hour or run a few " +
+                "3DMark Time Spy runs. Black screens, crashes or the card missing after a restart mean the slot or riser can't " +
+                "hold the faster speed: set the old speed back.",
+            ],
+            [PcieScaling, IntelArcLink]);
     }
 
     private static MemoryType MemoryTypeOf(HardwareSnapshot hardware) =>

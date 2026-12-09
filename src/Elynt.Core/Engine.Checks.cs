@@ -101,7 +101,7 @@ public sealed partial class Engine
         outcome.Title,
         outcome.Line,
         outcome.Reading,
-        check.Cost,
+        outcome.Cost ?? check.Cost,
         check.Evidence,
         check.Sources,
         FixOf(check.Fix))
@@ -109,13 +109,17 @@ public sealed partial class Engine
         Note = outcome.Note,
     };
 
-    /// <summary>A check's fix as the window shows it: a tweak's fix opens its row, and only while its page lists it.</summary>
+    /// <summary>
+    /// A check's fix as the window shows it: a tweak's fix opens its row, and only while its page lists it; a BIOS
+    /// guide's opens Overclocking with the guide unfolded.
+    /// </summary>
     private FixView FixOf(CheckFix fix) => fix.Kind switch
     {
         CheckFixKind.Tweak when fix.TweakId is { } id && catalogue.TryGet(id, out var tweak) && IsListed(tweak) =>
             new(fix.Kind, fix.HowTo, fix.Button ?? $"Open in {tweak.Section}", id, tweak.Section),
         CheckFixKind.Tweak => new(CheckFixKind.Advice, fix.HowTo, null, null, null),
         CheckFixKind.Cleanup => new(fix.Kind, fix.HowTo, fix.Button ?? "Clean up", null, Sections.Cleanup),
+        CheckFixKind.BiosGuide => new(fix.Kind, fix.HowTo, fix.Button ?? "Open the BIOS guide", null, Sections.Overclocking) { GuideId = fix.GuideId },
         _ => new(fix.Kind, fix.HowTo, fix.Button, null, null),
     };
 }

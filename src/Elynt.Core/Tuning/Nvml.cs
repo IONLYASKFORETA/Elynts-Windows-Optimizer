@@ -26,6 +26,21 @@ public sealed record NvmlReadings(
     int? UtilizationPercent = null,
     int? FanPercent = null);
 
+/// <summary>
+/// A card's PCIe links at their best, as NVML reports them. Each is null when the card doesn't report it (NVML
+/// documents these for fully supported devices, which may leave out some GeForce cards).
+/// </summary>
+/// <param name="GpuMaxGeneration">The most the GPU itself supports (nvmlDeviceGetGpuMaxPcieLinkGeneration).</param>
+/// <param name="MaxGeneration">The most this GPU and its slot reach together (nvmlDeviceGetMaxPcieLinkGeneration).</param>
+/// <param name="MaxWidth">The most lanes this GPU and its slot reach together (nvmlDeviceGetMaxPcieLinkWidth).</param>
+public sealed record NvmlPcieLinks(int? GpuMaxGeneration, int? MaxGeneration, int? MaxWidth);
+
+/// <summary>
+/// The BAR1 window, through which the processor reaches the card's memory, and the card's memory, both in bytes. With
+/// Resizable BAR on, the window covers all of the memory.
+/// </summary>
+public sealed record NvmlBar1(long Bar1Bytes, long MemoryBytes);
+
 /// <summary>An NVML call returned an error code instead of success.</summary>
 public sealed class NvmlException(int code, string message) : Exception(message)
 {
@@ -68,4 +83,10 @@ public interface INvml
     void ResetGraphicsClocks(int card);
 
     NvmlReadings Readings(int card);
+
+    /// <summary>The card's PCIe links at their best: never the live link, which drops while the card idles.</summary>
+    NvmlPcieLinks PcieLinks(int card);
+
+    /// <summary>The BAR1 window and the card's memory, or null when the card doesn't report them.</summary>
+    NvmlBar1? Bar1(int card);
 }

@@ -1,4 +1,6 @@
 using System.Globalization;
+using Elynt.Core.Bios;
+using Elynt.Core.Drivers;
 using Elynt.Core.Tweaks;
 
 namespace Elynt.Core.Checks;
@@ -16,6 +18,8 @@ public sealed class CheckCatalogue(IReadOnlyList<CheckDefinition> checks)
     public static class Areas
     {
         public const string Display = "Display";
+        public const string GraphicsCard = "Graphics card";
+        public const string Memory = "Memory";
         public const string Storage = "Storage";
         public const string Power = "Power";
     }
@@ -194,6 +198,268 @@ public sealed class CheckCatalogue(IReadOnlyList<CheckDefinition> checks)
                 "A monitor can do variable refresh rate, but Windows' variable refresh rate switch for games is off.", "off");
     }
 
+    private static readonly Source NvmlDeviceQueries = new(
+        "NVIDIA: NVML device queries (BAR1 memory, PCIe links)", "https://docs.nvidia.com/deploy/nvml-api/group__nvmlDeviceQueries.html");
+
+    private static readonly Source TechPowerUpResizableBar = new(
+        "TechPowerUp: NVIDIA Resizable BAR performance test",
+        "https://www.techpowerup.com/review/nvidia-pci-express-resizable-bar-performance-test/27.html");
+
+    public static CheckDefinition ResizableBar { get; } = new(
+        Id: "gpu.resizable-bar",
+        Name: "Resizable BAR",
+        Area: Areas.GraphicsCard,
+        Reads: "Whether the graphics card's driver has Resizable BAR on. AMD's and Intel's drivers say so; NVIDIA's gives the " +
+               "size of the window the processor reaches the card's memory through.",
+        RunsIn: CheckRunsIn.Service,
+        Cost: new(
+            "Frames in some games. Without it, the processor reaches the card's memory through a small window, commonly " +
+            "256 MB, instead of all at once. NVIDIA turns it on only for games on its own list, and Intel says its Arc cards " +
+            "need it for full performance. A measured number exists only for NVIDIA cards, so none is shown here."),
+        Evidence:
+            "AMD's driver (which calls it Smart Access Memory) and Intel's report whether it is on and whether this card and " +
+            "PC can use it at all. NVIDIA's driver has no such switch to read: it reports the window's size, which covers all " +
+            "of the card's memory when Resizable BAR is on and is about 256 MB when it is off. That rule waits for a check on " +
+            "a real NVIDIA card, so until then NVIDIA cards say can't tell.",
+        Sources:
+        [
+            new("Microsoft: Resizable BAR support", "https://learn.microsoft.com/en-us/windows-hardware/drivers/display/resizable-bar-support"),
+            new("AMD: ADLX Smart Access Memory", "https://github.com/GPUOpen-LibrariesAndSDKs/ADLX/blob/main/SDK/Include/ISmartAccessMemory.h"),
+            new("Intel: Graphics Control Library (PCI properties)", "https://github.com/intel/drivers.gpu.control-library/blob/master/include/igcl_api.h"),
+            new("Intel: Resizable BAR on Intel Arc graphics", "https://www.intel.com/content/www/us/en/support/articles/000092416/graphics.html"),
+            NvmlDeviceQueries,
+        ],
+        Fix: new(CheckFixKind.BiosGuide,
+            "In the BIOS, turn on Above 4G Decoding and Re-Size BAR, and turn CSM off. The guide on the Overclocking page has " +
+            "the steps for your board, and what to check in Windows first.",
+            Button: "Open the BIOS guide",
+            GuideId: BiosGuideIds.ResizableBar),
+        Judge: JudgeResizableBar)
+    {
+        // A laptop's maker sets it in firmware its owner can't change, so the BIOS guide doesn't fit.
+        Fits = new(DesktopsOnly: true),
+    };
+
+    /// <summary>What Resizable BAR can cost on an NVIDIA card: the one measured.</summary>
+    private static readonly CheckCost NvidiaResizableBarCost = new(
+        "NVIDIA turns it on only for games on its own list. In those, TechPowerUp measured 2–4% on average on RTX 30 " +
+        "cards, about 20% in one game, and a small loss in one other. Other games don't use it.",
+        "2–4%",
+        TechPowerUpResizableBar);
+
+    private static IEnumerable<CheckOutcome> JudgeResizableBar(CheckReading reading)
+    {
+        foreach (var card in reading.GraphicsCards)
+        {
+            var read = card.ResizableBarRead;
+            CheckOutcome? outcome = card.ResizableBar switch
+            {
+                ResizableBarState.On => new(card.Id, CheckState.Ok, "Resizable BAR on",
+                    $"{card.Name} reaches all of its memory at once.", read, "on"),
+                ResizableBarState.Off => new(card.Id, CheckState.Found, "Resizable BAR is off",
+                    $"{card.Name} can use it, but it's off. It's turned on in the BIOS.", read, "off"),
+                ResizableBarState.Unknown => new(card.Id, CheckState.CantTell, "Can't tell whether Resizable BAR is on",
+                    card.Vendor == GpuVendor.Nvidia
+                        ? $"NVIDIA's driver has no switch for it, and judging it by {card.Name}'s memory window waits for a check on a real PC."
+                        : $"{card.Name}'s driver didn't say.",
+                    read, "unknown"),
+                // A card or PC that can't use it is not a finding: there is nothing to turn on.
+                _ => null,
+            };
+            if (outcome is not null)
+                yield return card.Vendor == GpuVendor.Nvidia ? outcome with { Cost = NvidiaResizableBarCost } : outcome;
+        }
+    }
+
+    private static readonly Source TechPowerUpPcieScaling = new(
+        "TechPowerUp: RTX 5090 PCI Express scaling", "https://www.techpowerup.com/review/nvidia-geforce-rtx-5090-pci-express-scaling/33.html");
+
+    public static CheckDefinition PcieSlot { get; } = new(
+        Id: "gpu.pcie-slot",
+        Name: "PCIe slot",
+        Area: Areas.GraphicsCard,
+        Reads: "The fastest PCIe link the graphics card supports, and the fastest the card and its slot reach together.",
+        RunsIn: CheckRunsIn.Service,
+        Cost: new(
+            "Frames in games that send a lot to the graphics card, most at 1080p and 1440p: an older PCIe generation or fewer " +
+            "lanes gives the card less bandwidth. How much depends on the card. Only an RTX 5090 was measured on every link, " +
+            "so other cards show no number."),
+        Evidence:
+            "Both are the most the link can do, which the card's driver reports even at the desktop. The live link isn't " +
+            "used: cards slow their link down while idle to save power and speed it up again in a game, so a link read at " +
+            "the desktop often looks slow when nothing is wrong. NVIDIA's driver doesn't say how many lanes the card itself " +
+            "has, so on NVIDIA a link narrower than 16 lanes says can't tell.",
+        Sources:
+        [
+            TechPowerUpPcieScaling,
+            NvmlDeviceQueries,
+            new("Microsoft: PCI device properties (link speed and width)",
+                "https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntddndis/ns-ntddndis-_ndis_pci_device_custom_properties"),
+        ],
+        Fix: new(CheckFixKind.BiosGuide,
+            "Move the card to the top long slot, the one nearest the processor. If it's there already, the guide shows how to " +
+            "set the slot's PCIe speed back to Auto in the BIOS. A riser cable, or an M.2 drive sharing the slot's lanes, can " +
+            "hold it back too: the board's manual says which M.2 slots share them.",
+            Button: "Open the BIOS guide",
+            GuideId: BiosGuideIds.PcieSlot),
+        Judge: JudgePcieSlots)
+    {
+        // A laptop's graphics are soldered to the board, with no slot to move.
+        Fits = new(DesktopsOnly: true),
+    };
+
+    private static IEnumerable<CheckOutcome> JudgePcieSlots(CheckReading reading)
+    {
+        foreach (var card in reading.GraphicsCards)
+        {
+            if (card.CardBest is not { } best || card.WithSlotBest is not { } reached)
+            {
+                yield return new(card.Id, CheckState.CantTell, $"Can't tell {card.Name}'s PCIe link",
+                    card.LinkUnknownBecause ?? "Its driver didn't report it.",
+                    $"{card.Name}'s driver didn't report the fastest link it and its slot can reach.", "unknown");
+                continue;
+            }
+
+            var read = $"{card.Name} supports up to {best.Label}{(best.Lanes is null ? " (its driver doesn't say how many lanes)" : "")}. " +
+                       $"With this slot, the most it reaches is {reached.Label}. Both are the most the link can do, so idling doesn't change them.";
+            var fingerprint = $"{best.Label}|{reached.Label}";
+            var olderGeneration = reached.Generation < best.Generation;
+            var fewerLanes = best.Lanes is { } cardLanes && reached.Lanes is { } slotLanes && slotLanes < cardLanes;
+            // 16 lanes is the most any graphics card has, so it is enough even when the card's own count is unknown.
+            var lanesKnownEnough = reached.Lanes >= 16 || (best.Lanes is { } own && reached.Lanes >= own);
+            if (olderGeneration || fewerLanes)
+                yield return new(card.Id, CheckState.Found, $"The slot holds the card back to {reached.Label}",
+                    $"{card.Name} can do {best.Label}, but in this slot it reaches {reached.Label} at most.", read, fingerprint)
+                {
+                    Cost = MeasuredPcieCost(card, best, reached),
+                };
+            else if (!lanesKnownEnough)
+                yield return new(card.Id, CheckState.CantTell, "Can't tell whether the slot holds the card back",
+                    $"{card.Name} and its slot reach {reached.Label} together, and its driver doesn't say whether the card has more " +
+                    "lanes. Most graphics cards have 16.", read, fingerprint);
+            else
+                yield return new(card.Id, CheckState.Ok, $"{reached.Label}, as fast as the card goes",
+                    $"{card.Name} reaches its best link in this slot.", read, fingerprint);
+        }
+    }
+
+    /// <summary>
+    /// TechPowerUp's measured loss for an RTX 5090, the one card measured on every link, against its best link (PCIe
+    /// 5.0 x16). Null for every other card and link, which then show no number.
+    /// </summary>
+    private static CheckCost? MeasuredPcieCost(GpuLinkReading card, PcieLink best, PcieLink reached)
+    {
+        if (!card.Name.Contains("RTX 5090", StringComparison.OrdinalIgnoreCase) || best is not { Generation: 5, Lanes: null or 16 })
+            return null;
+        (string Range, string Detail)? measured = (reached.Generation, reached.Lanes) switch
+        {
+            (4, 16) or (5, 8) => ("about 1%", "about 1% slower"),
+            (3, 16) or (4, 8) => ("2–4%", "about 4% slower at 1080p and 1440p, and 2% at 4K"),
+            (4, 4) => ("6–11%", "6–11% slower: this is a typical slot wired through the chipset"),
+            (3, 4) => ("16–26%", "16–26% slower"),
+            _ => null,
+        };
+        return measured is { } m
+            ? new($"TechPowerUp measured an RTX 5090 on {reached.Label} against its best link, PCIe 5.0 x16: {m.Detail}.", m.Range, TechPowerUpPcieScaling)
+            : null;
+    }
+
+    public static CheckDefinition Memory { get; } = new(
+        Id: "memory.sticks",
+        Name: "Memory",
+        Area: Areas.Memory,
+        Reads: "How many memory sticks are fitted, their sizes, and the board's names for the slots they're in.",
+        RunsIn: CheckRunsIn.Service,
+        Cost: new(
+            "Frames in games that lean on memory: with one channel the processor gets half the memory bandwidth two give " +
+            "it. How much that costs depends on the game. No number is shown until a full measured test has been read."),
+        Evidence:
+            "Read from the firmware's own list of memory sticks (SMBIOS), the list Windows shows too. One stick and the " +
+            "sizes are certain. Which channel a slot is on comes only from the slot names the board maker wrote, and makers " +
+            "write them differently, so two sticks sharing a channel is found only when both names say the same channel. " +
+            "Otherwise the check says it can't tell.",
+        Sources:
+        [
+            new("Microsoft: Win32_PhysicalMemory (DeviceLocator, BankLabel)",
+                "https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-physicalmemory"),
+            new("DMTF: SMBIOS reference specification (memory device, type 17)", "https://www.dmtf.org/standards/smbios"),
+        ],
+        Fix: new(CheckFixKind.Advice,
+            "Fit a second stick that matches the first, or move the sticks to the two slots the board's manual names for two " +
+            "sticks (often A2 and B2). Sticks of different sizes only run fully in two channels as a matching pair."),
+        Judge: JudgeMemory)
+    {
+        // A laptop's memory is often soldered plus one slot, and some have one channel by design, which nobody can fix.
+        Fits = new(DesktopsOnly: true),
+    };
+
+    private static IEnumerable<CheckOutcome> JudgeMemory(CheckReading reading)
+    {
+        if (reading.Memory is not { } sticks)
+            yield break;
+        if (sticks.Count == 0)
+        {
+            yield return new("sticks", CheckState.CantTell, "Can't tell which memory is fitted", "The firmware listed no memory sticks.",
+                "The firmware's list of memory sticks (SMBIOS) was empty.", "none");
+            yield break;
+        }
+        var read = $"The firmware lists {Sticks(sticks.Count)}: {string.Join("; ", sticks.Select(MemoryChannels.Describe))}.";
+        if (sticks.Count == 1)
+        {
+            yield return new("sticks", CheckState.Found, "One memory stick",
+                "Memory runs in single channel: the processor gets half the memory bandwidth two sticks would give it.", read, "1 stick");
+            yield break;
+        }
+
+        var sizes = sticks.Select(stick => stick.SizeMb).Distinct().OrderDescending().ToList();
+        var fingerprint = string.Join("+", sticks.Select(stick => stick.SizeMb).Order());
+        if (sizes.Contains(0))
+            yield return new("sticks", CheckState.CantTell, "Can't tell the memory sticks' sizes",
+                "The firmware didn't give every stick's size, so the check can't tell whether they match.", read, fingerprint);
+        else if (sizes.Count > 1)
+            yield return new("sticks", CheckState.Found, "Memory sticks of different sizes",
+                $"{string.Join(" and ", sizes.Select(MemoryChannels.Size))}: the part only the bigger stick covers runs in single channel.",
+                read, fingerprint);
+        else
+            yield return new("sticks", CheckState.Ok, $"{Capitalised(Count(sticks.Count))} sticks, same size",
+                $"{sticks.Count} × {MemoryChannels.Size(sizes[0])}.", read, fingerprint);
+
+        // Only the slot names say which channel a slot is on; a stick whose names don't say leaves the channels unknown.
+        var slots = $"The slot names are {string.Join(" and ", sticks.Select(MemoryChannels.SlotName).Select(name => name.Length == 0 ? "missing" : name))}.";
+        var channels = sticks.Select(MemoryChannels.Of).ToList();
+        var named = channels.OfType<string>().Distinct().ToList();
+        var channelPrint = string.Join("|", channels.Select(channel => channel ?? "?"));
+        if (channels.Contains(null))
+            yield return new("channels", CheckState.CantTell, "Memory channels",
+                $"{Capitalised(Count(sticks.Count))} sticks, but the board's slot names don't say which channel each is in. Your board manual names the right slots.",
+                $"{read} {slots}", channelPrint);
+        else if (named.Count == 1)
+            yield return new("channels", CheckState.Found,
+                sticks.Count == 2 ? "Both memory sticks share one channel" : $"All {sticks.Count} memory sticks share one channel",
+                $"Their slot names all say {named[0]}, so memory runs in single channel.", $"{read} {slots}", channelPrint);
+        else
+            yield return new("channels", CheckState.Ok, $"Memory in {Count(named.Count)} channels",
+                $"The slot names put the sticks in {string.Join(" and ", named)}.", $"{read} {slots}", channelPrint);
+    }
+
+    /// <summary>"two", "three", "4": small counts in words.</summary>
+    private static string Count(int count) => count switch
+    {
+        2 => "two",
+        3 => "three",
+        _ => count.ToString(CultureInfo.InvariantCulture),
+    };
+
+    private static string Capitalised(string words) => words.Length == 0 ? words : char.ToUpperInvariant(words[0]) + words[1..];
+
+    /// <summary>"one memory stick", "two memory sticks", "4 memory sticks".</summary>
+    private static string Sticks(int count) => count switch
+    {
+        1 => "one memory stick",
+        2 => "two memory sticks",
+        _ => $"{count} memory sticks",
+    };
+
     public static CheckDefinition GameOnHardDrive { get; } = new(
         Id: "storage.game-on-hard-drive",
         Name: "Games on a hard drive",
@@ -336,5 +602,6 @@ public sealed class CheckCatalogue(IReadOnlyList<CheckDefinition> checks)
     private static string Hz(double rate) => rate.ToString("0.##", CultureInfo.InvariantCulture);
 
     /// <summary>The checks, in page order. Declared last: static members start in the order they are written.</summary>
-    public static CheckCatalogue Default { get; } = new([RefreshRate, MonitorCable, VariableRefreshRate, GameOnHardDrive, FreeSpace, PowerPlanCap]);
+    public static CheckCatalogue Default { get; } = new(
+        [RefreshRate, MonitorCable, VariableRefreshRate, ResizableBar, PcieSlot, Memory, GameOnHardDrive, FreeSpace, PowerPlanCap]);
 }

@@ -105,7 +105,7 @@ public static class SamplePc
         // What a fresh Windows install provisions for every new account, for the destructive tweak to remove.
         foreach (var app in AppRemovalTweaks.Preinstalled.Prepend(AppRemovalTweaks.Copilot))
             apps.Provision(app.PackageName);
-        var (gpuTuning, cpuTuning) = Tuning();
+        var (gpuTuning, cpuTuning, nvml) = Tuning();
         var games = Games();
         var clock = new EarlierClock();
         var nvidia = new FakeNvidiaDrs();
@@ -134,6 +134,8 @@ public static class SamplePc
                 Boot = new FakeBootConfig(),
                 Power = power,
                 Disks = Disks(),
+                // The RTX 3080's Resizable BAR (can't tell on NVIDIA) and its slot, held back to PCIe 3.0.
+                GpuLinks = [new NvidiaGpuLinks(nvml)],
                 Services = Services(),
                 Startup = Startup(),
                 PnpDevices = new FakeDevices(),
@@ -232,8 +234,9 @@ public static class SamplePc
 
     /// <summary>
     /// The checks the owner marked as on purpose, so PC checks has a Dismissed section: the Dell on the motherboard,
-    /// and the nearly full hard drive. Found stays with the LG's refresh rate, variable refresh rate and The Witcher 3 on
-    /// the hard drive; the USB display is can't tell twice.
+    /// and the nearly full hard drive. Found stays with the LG's refresh rate, variable refresh rate, the RTX 3080's slot
+    /// at PCIe 3.0 (with its BIOS guide) and The Witcher 3 on the hard drive. Can't tell: the USB display twice, the RTX
+    /// 3080's Resizable BAR, and the memory channels, whose slot names name none.
     /// </summary>
     private static void DismissChecks(Engine engine)
     {
@@ -349,28 +352,33 @@ public static class SamplePc
     /// which this PC hasn't turned on (for Home's hint); here the CPU answers anyway, so Overclocking draws both
     /// panels' sliders. Nothing disposes these services: the tour never changes a setting, so no countdown ever runs.
     /// </summary>
-    private static (GpuTuning Gpu, CpuTuning Cpu) Tuning()
+    private static (GpuTuning Gpu, CpuTuning Cpu, FakeNvml Nvml) Tuning()
     {
         var safety = new TuningSafety(new InMemoryTuningStore());
         var session = safety.BeginSession();
 
         var nvml = new FakeNvml();
-        nvml.Add("NVIDIA GeForce RTX 3080").Readings = new NvmlReadings(
+        var card = nvml.Add("NVIDIA GeForce RTX 3080");
+        card.Readings = new NvmlReadings(
             TemperatureC: 47, GraphicsClockMHz: 1710, MemoryClockMHz: 9501, PowerMilliwatts: 38_500, UtilizationPercent: 4, FanPercent: 30);
+        // A PCIe 4.0 card in a slot set to PCIe 3.0, with the classic 256 MB window into its 10 GB.
+        card.PcieLinks = new NvmlPcieLinks(GpuMaxGeneration: 4, MaxGeneration: 3, MaxWidth: 16);
+        card.Bar1 = new NvmlBar1(256L << 20, 10L << 30);
         var gpu = new GpuTuning([new NvidiaGpuTuning(nvml)], safety);
         gpu.RecoverAtStartup(session);
 
         var processor = FakeCpu.Raphael7800X3D();
         var cpu = new CpuTuning(processor, safety, new InMemoryCpuProfileStore(), processor, processor);
         cpu.RecoverAtStartup(session);
-        return (gpu, cpu);
+        return (gpu, cpu, nvml);
     }
 
     private static readonly HardwareSnapshot Hardware = new(
         "ASUSTeK COMPUTER INC.", "ROG STRIX B650E-F GAMING WIFI", "AMD Ryzen 7 7800X3D 8-Core Processor",
         [
-            new MemoryModule(MemoryType.Ddr5, RatedMts: 4800, ConfiguredMts: 6000) { SizeMb = 8192 },
-            new MemoryModule(MemoryType.Ddr5, RatedMts: 4800, ConfiguredMts: 6000) { SizeMb = 8192 },
+            // Slot names with no channel in them, so PC checks can't tell the memory channels.
+            new MemoryModule(MemoryType.Ddr5, RatedMts: 4800, ConfiguredMts: 6000) { SizeMb = 8192, DeviceLocator = "DIMM 1", BankLocator = "BANK 0" },
+            new MemoryModule(MemoryType.Ddr5, RatedMts: 4800, ConfiguredMts: 6000) { SizeMb = 8192, DeviceLocator = "DIMM 2", BankLocator = "BANK 1" },
         ],
         ReadoutState.Unknown);
 

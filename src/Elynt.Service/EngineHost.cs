@@ -41,6 +41,8 @@ internal sealed class EngineHost(
     Elynt.Core.CommandLane commandLane,
     NvmlLibrary nvml,
     NvapiDrs nvapi,
+    AdlxGpuTuning adlx,
+    IgclGpuTuning igcl,
     ILoggerFactory loggers) : BackgroundService
 {
     // One per vendor, shared by every connection, so each takes turns on its driver's one settings session.
@@ -100,6 +102,10 @@ internal sealed class EngineHost(
     private readonly WindowsScanExclusions _scanExclusions = new();
     private readonly WindowsDefenderState _defenderState = new();
     private readonly WindowsDisks _disks = new();
+
+    // Each vendor's driver, read for the PC checks' Resizable BAR and PCIe slot. NVIDIA's BAR1 rule stays off until it
+    // passes on a real PC, so NVIDIA cards say can't tell for Resizable BAR.
+    private readonly IReadOnlyList<IGpuLinks> _gpuLinks = [new NvidiaGpuLinks(nvml), adlx, igcl];
     private readonly IDismissalStore _checkDismissals = new JsonFileDismissalStore(ServicePaths.Checks);
     private bool _firstPipe = true;
 
@@ -177,6 +183,7 @@ internal sealed class EngineHost(
                 ScanExclusions = _scanExclusions,
                 DefenderState = _defenderState,
                 Disks = _disks,
+                GpuLinks = _gpuLinks,
                 Services = _services,
                 Devices = _devices,
                 PnpDevices = _pnpDevices,

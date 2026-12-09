@@ -9,6 +9,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Elynt.App.Theme;
 using Elynt.App.ViewModels;
+using Elynt.Core.Checks;
 using Elynt.Core.Search;
 using Elynt.Core.Tests;
 using Elynt.Core.Tweaks;
@@ -55,6 +56,7 @@ internal static partial class Tour
         }
 
         await CheckWorthALookOpensItsRowAsync(window, model, Path.Combine(output, Sizes[0].Name));
+        await CheckBiosGuideFixOpensItsGuideAsync(window, model, Path.Combine(output, Sizes[0].Name));
         await ShootConfirmationAsync(window, model, output);
         await CheckWaveHoldsStillAsync(window, model);
         // Last: the window has nothing else to show once refused.
@@ -177,6 +179,18 @@ internal static partial class Tour
                     await SettleAsync();
                     Shoot(window, folder, $"{name}-{Slug(section)}", screen);
                 }
+                // The graphics card's finding, so the pane draws a BIOS guide fix, and a row with a measured cost
+                // (Resizable BAR on NVIDIA), so it draws the measured range and its source.
+                foreach (var (shot, row) in new[]
+                         {
+                             ("bios-guide-fix", model.PcChecks.Checks.FirstOrDefault(c => c.IsFound && c.View.Fix.Kind == CheckFixKind.BiosGuide)),
+                             ("measured-cost", model.PcChecks.Checks.FirstOrDefault(c => c.HasMeasuredCost)),
+                         })
+                {
+                    model.PcChecks.SelectedCheck = row ?? throw new InvalidOperationException($"The sample PC's PC checks have no row for {shot}.");
+                    await SettleAsync();
+                    Shoot(window, folder, $"{name}-{shot}", screen);
+                }
             }
             if (model.HasRepairSelection && model.RepairTools.Count > 1)
             {
@@ -272,6 +286,28 @@ internal static partial class Tour
         await SettleAsync();
         if (model.SelectedPage != MainViewModel.PcChecksPage || model.PcChecks.SelectedCheck?.Key != finding.Opens.RowId)
             throw new InvalidOperationException($"Worth a look's \"{finding.Button}\" for {finding.Title} showed {model.SelectedPage} without its row selected.");
+    }
+
+    /// <summary>
+    /// A graphics card finding's "Open the BIOS guide" must open Overclocking with its guide unfolded and in view,
+    /// below the tuning panels.
+    /// </summary>
+    private static async Task CheckBiosGuideFixOpensItsGuideAsync(MainWindow window, MainViewModel model, string folder)
+    {
+        model.SelectedPage = MainViewModel.PcChecksPage;
+        await SettleAsync();
+        var finding = model.PcChecks.Checks.FirstOrDefault(c => c.ShowsFixOnRow && c.View.Fix.Kind == CheckFixKind.BiosGuide)
+            ?? throw new InvalidOperationException("The sample PC's PC checks have no finding with a BIOS guide.");
+
+        await model.PcChecks.FixAsync(finding);
+        await SettleAsync();
+
+        var guide = model.Bios?.Guides.FirstOrDefault(g => g.Id == finding.View.Fix.GuideId);
+        if (model.SelectedPage != Sections.Overclocking || guide is not { IsExpanded: true })
+            throw new InvalidOperationException($"\"{finding.FixButton}\" for {finding.Title} showed {model.SelectedPage} without its guide unfolded.");
+        Shoot(window, folder, "pc-checks-bios-guide-opened", screen: false);
+        guide.IsExpanded = false;
+        await SettleAsync();
     }
 
     private static async Task SearchForAsync(MainViewModel model, string query)

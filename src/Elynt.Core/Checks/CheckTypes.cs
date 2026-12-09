@@ -36,6 +36,8 @@ public enum CheckFixKind
     Cleanup,
     /// <summary>Windows' advanced display settings.</summary>
     DisplaySettings,
+    /// <summary>A BIOS guide, opened on the Overclocking page.</summary>
+    BiosGuide,
 }
 
 /// <summary>
@@ -49,7 +51,8 @@ public sealed record CheckCost(string Affects, string? MeasuredRange = null, Sou
 /// <param name="HowTo">How to fix it, in words.</param>
 /// <param name="Button">The fix button's words (on the row and in the detail pane), or null for advice alone.</param>
 /// <param name="TweakId">For a tweak fix: the tweak, or the pick-one option, the button opens.</param>
-public sealed record CheckFix(CheckFixKind Kind, string HowTo, string? Button = null, string? TweakId = null);
+/// <param name="GuideId">For a BIOS guide fix: the guide the button opens.</param>
+public sealed record CheckFix(CheckFixKind Kind, string HowTo, string? Button = null, string? TweakId = null, string? GuideId = null);
 
 /// <summary>Which PCs a check fits. A check that doesn't fit is skipped, so it lists nothing.</summary>
 /// <param name="DesktopsOnly">Laptops skip it (a laptop's built-in screen is meant to be on its integrated graphics).</param>
@@ -70,13 +73,23 @@ public sealed record CheckOutcome(string Subject, CheckState State, string Title
 {
     /// <summary>A soft note rather than a loss (a second monitor on the motherboard), shown with a quieter mark.</summary>
     public bool Note { get; init; }
+
+    /// <summary>
+    /// What this one thing can cost, where it differs from the check's own: a measured range that holds only for some
+    /// hardware (a PCIe slot on the one card measured). Null for the check's own cost.
+    /// </summary>
+    public CheckCost? Cost { get; init; }
 }
 
 /// <summary>A check's fix as the window shows it.</summary>
 /// <param name="Button">The fix button's words, or null when there is nothing to press.</param>
 /// <param name="TweakId">For a tweak fix, the tweak or pick-one option to open.</param>
-/// <param name="Page">The page the button opens (the tweak's section, Cleanup), or null.</param>
-public sealed record FixView(CheckFixKind Kind, string HowTo, string? Button, string? TweakId, string? Page);
+/// <param name="Page">The page the button opens (the tweak's section, Cleanup, Overclocking), or null.</param>
+public sealed record FixView(CheckFixKind Kind, string HowTo, string? Button, string? TweakId, string? Page)
+{
+    /// <summary>For a BIOS guide fix, the guide to unfold on the Overclocking page.</summary>
+    public string? GuideId { get; init; }
+}
 
 /// <summary>One row of the PC checks page: one thing a check judged, with what it read, its cost, evidence and fix.</summary>
 /// <param name="Key">The row's id: the check's id, then the subject's when it has one.</param>

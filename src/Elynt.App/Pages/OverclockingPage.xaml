@@ -49,10 +49,12 @@
                     </ItemsControl>
 
                     <TextBlock Style="{StaticResource Text.Label}" Text="GUIDES FOR THIS PC" />
-                    <ItemsControl ItemsSource="{Binding Guides}" Focusable="False">
+                    <!-- A PC check's "Open the BIOS guide" unfolds its guide here and scrolls to it. -->
+                    <ItemsControl x:Name="GuideList" ItemsSource="{Binding Guides}" Focusable="False">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Expander Style="{StaticResource GuideFold}" Header="{Binding Title}" Margin="0,0,0,6">
+                                <Expander Style="{StaticResource GuideFold}" Header="{Binding Title}" Margin="0,0,0,6"
+                                          IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
                                     <StackPanel>
                                         <TextBlock Style="{StaticResource Text.Body}" Margin="0,0,0,8" Text="{Binding Summary}" />
                                         <ItemsControl ItemsSource="{Binding Steps}" Focusable="False">

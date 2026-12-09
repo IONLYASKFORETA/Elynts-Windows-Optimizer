@@ -23,6 +23,12 @@ public sealed record MemoryModule(MemoryType Type, int RatedMts, int ConfiguredM
 {
     /// <summary>The module's size in MB, or 0 when firmware doesn't say.</summary>
     public int SizeMb { get; init; }
+
+    /// <summary>The slot's name as the board maker wrote it (SMBIOS Device Locator), e.g. "DIMM_A2", or "" when firmware gives none.</summary>
+    public string DeviceLocator { get; init; } = "";
+
+    /// <summary>The slot's bank or channel name (SMBIOS Bank Locator), e.g. "P0 CHANNEL A", or "" when firmware gives none.</summary>
+    public string BankLocator { get; init; } = "";
 }
 
 /// <summary>Read-only facts about the PC's board, CPU and memory, as firmware reports them.</summary>
