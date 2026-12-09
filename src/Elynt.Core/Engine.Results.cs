@@ -1,7 +1,9 @@
 using Elynt.Core.Drivers;
 using Elynt.Core.Games;
+using Elynt.Core.Journal;
 using Elynt.Core.Measuring;
 using Elynt.Core.Profiles;
+using Elynt.Core.Tweaks;
 using Microsoft.Extensions.Logging;
 
 namespace Elynt.Core;
@@ -17,6 +19,12 @@ public partial interface IEngine : IRecordingEngine
 
     /// <summary>A game's report: its play sessions, newest first, its last measured session in full, and its switch.</summary>
     GameReport GetGameReport(string gameId);
+
+    /// <summary>
+    /// Every change a before-and-after compared, the newest made first: where it lives, and its verdict in each game.
+    /// Changes made together each list the one verdict they share.
+    /// </summary>
+    IReadOnlyList<ChangeResult> ListResultsByChange();
 
     /// <summary>
     /// Switches measuring on or off for one game, or with a null <paramref name="gameId"/> for every game. Play
@@ -87,6 +95,58 @@ public sealed partial class Engine
 
         _log.LogInformation("Kept a play session of {Game} for {User}: {Minutes} minutes measured{Failure}",
             session.Game, user, session.Totals?.Minutes ?? 0, session.Failure is null ? "" : $", failed: {session.Failure}");
+        TellVerdict(session.GameId);
+    }
+
+    /// <summary>
+    /// Posts a tray note when the game's newest verdict arrives (the first one other than "Not enough play yet" for its
+    /// newest group of changes) or changes, never after a session that leaves it as it was. What was told is kept with
+    /// the play sessions, so a restarted service doesn't tell it again. Nothing is worked out with nobody to tell.
+    /// </summary>
+    private void TellVerdict(string gameId)
+    {
+        if (profileNotes is null)
+            return;
+        var book = _sessions.Load(user);
+        if (Compare(book, gameId, newestOnly: true).Newest is not { Verdict: not Verdict.NotEnoughPlay } newest)
+            return;
+        var told = book.Told.FirstOrDefault(t => SameGame(t.GameId, gameId));
+        var was = told is not null && told.ChangedBy == newest.ChangedBy ? told.Verdict : (Verdict?)null;
+        if (was == newest.Verdict)
+            return;
+
+        _sessions.Save(user, book with
+        {
+            Told = [.. book.Told.Where(t => !SameGame(t.GameId, gameId)), new ToldVerdict(gameId, newest.ChangedBy, newest.Verdict)],
+        });
+        var name = NameOf(book, gameId);
+        var verdict = $"{VerdictWords(newest.Verdict)} after {ChangesWords(newest.Changes)}";
+        var message = was is { } before
+            ? $"Now {char.ToLowerInvariant(verdict[0])}{verdict[1..]} (it was {VerdictWords(before).ToLowerInvariant()}): {newest.Reason}."
+            : $"{verdict}: {newest.Reason}.";
+        profileNotes.Post(new ProfileNote(user, ProfileNoteKind.Verdict,
+            was is null ? $"New result in {name}" : $"{name}'s result changed",
+            $"{message} Click here to see it on Results.") { GameId = gameId });
+    }
+
+    private static string VerdictWords(Verdict verdict) => verdict switch
+    {
+        Verdict.Better => "Better",
+        Verdict.Worse => "Worse",
+        Verdict.NoClearDifference => "No clear difference",
+        _ => "Not enough play yet",
+    };
+
+    /// <summary>"Game Mode", "Game Mode and 2 other changes", or "undoing Game Mode".</summary>
+    private static string ChangesWords(IReadOnlyList<ComparedChange> changes)
+    {
+        var first = changes[0].Undone ? $"undoing {changes[0].Name}" : changes[0].Name;
+        return changes.Count switch
+        {
+            1 => first,
+            2 => $"{first} and 1 other change",
+            _ => $"{first} and {changes.Count - 1} other changes",
+        };
     }
 
     public ResultsList ListResults()
@@ -127,6 +187,63 @@ public sealed partial class Engine
             StartedAgain = compared.StartedAgain,
             WithoutBefore = compared.WithoutBefore,
         };
+    }
+
+    public IReadOnlyList<ChangeResult> ListResultsByChange()
+    {
+        var book = _sessions.Load(user);
+        var entries = journal.EntriesFor(user).Select((entry, order) => (entry, order)).ToDictionary(e => e.entry.Id);
+        var games = new Dictionary<Guid, (SessionChange Change, List<ChangeInGame> Games)>();
+        // Each game's own before-and-afters, worked out once: a change lists the verdict of the group it was made in.
+        foreach (var gameId in book.Sessions.GroupBy(s => s.GameId, StringComparer.OrdinalIgnoreCase)
+                     .OrderByDescending(g => g.Max(s => s.StartedAt))
+                     .Select(g => g.Key))
+        {
+            var compared = Compare(book, gameId, newestOnly: false);
+            var name = NameOf(book, gameId);
+            for (var i = compared.Comparisons.Count - 1; i >= 0; i--)
+            {
+                var comparison = compared.Comparisons[i];
+                var since = compared.StartedAgain is { } update && comparison.ChangedBy <= update.At ? update : null;
+                foreach (var change in compared.Made[i])
+                {
+                    if (!games.TryGetValue(change.Id, out var row))
+                        games[change.Id] = row = (change, []);
+                    // Made once, so compared once in each game; the newest stands if the history says otherwise.
+                    row.Games.RemoveAll(g => SameGame(g.GameId, gameId));
+                    row.Games.Add(new ChangeInGame(gameId, name, comparison, since));
+                }
+            }
+        }
+
+        return games.Values
+            .OrderByDescending(row => entries.TryGetValue(row.Change.Id, out var made) ? made.order : -1)
+            .Select(row =>
+            {
+                var entry = entries.TryGetValue(row.Change.Id, out var made) ? made.entry : null;
+                return new ChangeResult(row.Change.Id, row.Change.TweakId,
+                    entry is null ? NameOfTweak(row.Change.TweakId) : History.NameOf(entry),
+                    WhereItLives(row.Change.TweakId), row.Games)
+                {
+                    CanUndo = entry is not null && History.IsNewest(entry) && !History.IsDestructive(entry),
+                };
+            })
+            .ToList();
+    }
+
+    private string NameOfTweak(string tweakId) => catalogue.TryGet(tweakId, out var tweak) ? tweak.Name : tweakId;
+
+    /// <summary>The page a change lives on, and its group there: "Gaming · Graphics driver", "Startup &amp; Services".</summary>
+    private string WhereItLives(string tweakId)
+    {
+        if (UndoHistory.KindOf(tweakId) is ChangeKind.StartupSwitch or ChangeKind.Service)
+            return Sections.StartupAndServices;
+        if (!catalogue.TryGet(tweakId, out var tweak))
+            return "";
+        var group = tweak.Tier == EvidenceTier.PossiblePlacebo ? "Possible placebo"
+            : tweak.DriverVendor is not null ? GpuDriverTweaks.Group
+            : tweak.Group;
+        return group is null ? tweak.Section : $"{tweak.Section} · {group}";
     }
 
     /// <summary>
@@ -226,7 +343,11 @@ public sealed partial class Engine
         var cleared = book.Sessions.Where(s => SameGame(s.GameId, gameId)).ToList();
         if (cleared.Count == 0)
             return new(false, "That game has no play sessions to clear.");
-        _sessions.Save(user, book with { Sessions = [.. book.Sessions.Except(cleared)] });
+        _sessions.Save(user, book with
+        {
+            Sessions = [.. book.Sessions.Except(cleared)],
+            Told = [.. book.Told.Where(t => !SameGame(t.GameId, gameId))],
+        });
         foreach (var session in cleared.Where(s => s.FrameDetail))
             _sessions.DeleteFrames(user, session.Id);
         var game = cleared.MaxBy(s => s.StartedAt)!.Game;

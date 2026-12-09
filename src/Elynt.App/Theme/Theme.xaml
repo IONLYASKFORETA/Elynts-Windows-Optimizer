@@ -308,6 +308,27 @@
             </StackPanel>
         </Border>
     </DataTemplate>
+    <!-- One measure's range bar on Results (a RangeBar): its name, the likely range before (grey) and after (the accent
+         wave) on one scale, and "218 → 221 fps". The game's report and a change's result in each game both draw it. -->
+    <DataTemplate x:Key="RangeRow">
+        <Grid Margin="0,3">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="90" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Text.Dim}" VerticalAlignment="Center" Text="{Binding Label}" />
+            <Canvas Grid.Column="1" Width="80" Height="8" Margin="0,0,12,0" VerticalAlignment="Center">
+                <Border Canvas.Top="3.5" Width="80" Height="1" Background="{StaticResource Theme.Stroke}" />
+                <Border Canvas.Left="{Binding BeforeLeft}" Width="{Binding BeforeWidth}" Height="8" CornerRadius="4"
+                        Background="{StaticResource Theme.TextFaint}" />
+                <Border Canvas.Left="{Binding AfterLeft}" Width="{Binding AfterWidth}" Height="8" CornerRadius="4"
+                        Background="{DynamicResource Theme.AccentWave}" />
+            </Canvas>
+            <TextBlock Grid.Column="2" Style="{StaticResource Text.Body}" VerticalAlignment="Center" Foreground="{StaticResource Theme.Text}"
+                       Text="{Binding Values}" />
+        </Grid>
+    </DataTemplate>
     <!-- Tinted boxes for warnings: orange for "read this first", red for what can't be undone. -->
     <Style x:Key="WarningBox" TargetType="Border">
         <Setter Property="Background" Value="{StaticResource Theme.OrangeTint}" />

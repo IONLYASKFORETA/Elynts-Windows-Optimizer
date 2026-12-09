@@ -140,4 +140,10 @@ internal sealed record GameComparisons(
 {
     /// <summary>The newest before-and-after since the last update, or null when there is none.</summary>
     public Comparison? Newest => Comparisons.FirstOrDefault(c => StartedAgain is null || c.ChangedBy > StartedAgain.At);
+
+    /// <summary>
+    /// For each of <see cref="Comparisons"/>, in the same order, the Undo history's changes it compares as made (not
+    /// undone, and not the per-game profile's edits), which Results by change lists it under.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<SessionChange>> Made { get; init; } = [];
 }

@@ -220,6 +220,21 @@ public sealed class SamplePcTests : IDisposable
     }
 
     [Fact]
+    public void Results_by_change_lists_both_changes_made_between_sessions_with_a_verdict_in_three_games()
+    {
+        var changes = NewEngine().ListResultsByChange();
+
+        Assert.Equal(SamplePc.ChangedBetweenSessions.Order(), changes.Select(c => c.TweakId).Order());
+        Assert.All(changes, change =>
+        {
+            Assert.True(change.CanUndo);
+            Assert.Equal(
+                [("Counter-Strike 2", Verdict.Worse), ("Fortnite", Verdict.Better), ("VALORANT", Verdict.NotEnoughPlay)],
+                change.Games.Select(g => (g.Game, g.Comparison.Verdict)).Order());
+        });
+    }
+
+    [Fact]
     public void The_undo_history_has_an_undone_row_and_drift_whose_undo_is_refused()
     {
         var engine = NewEngine();

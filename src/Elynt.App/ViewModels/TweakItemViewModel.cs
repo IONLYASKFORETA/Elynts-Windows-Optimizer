@@ -371,6 +371,22 @@ public sealed class TweakItemViewModel(TweakView view, Func<TweakItemViewModel, 
         OnPropertyChanged(string.Empty);
     }
 
+    /// <summary>
+    /// "On this PC" in the detail pane: each game's verdict on the newest change to this tweak (or to one of a pick-one
+    /// row's options) that a before-and-after compared. Empty while there is none, and the block hides.
+    /// </summary>
+    public IReadOnlyList<ChangeVerdictView> OnThisPc { get; private set; } = [];
+
+    public bool HasResults => OnThisPc.Count > 0;
+
+    /// <summary>Takes this row's results from Results by change, whose changes come newest first.</summary>
+    public void ShowResults(IEnumerable<ResultsPageViewModel.ChangeRow> changes)
+    {
+        OnThisPc = [.. changes.Where(c => Lists(c.TweakId)).SelectMany(c => c.Games).DistinctBy(g => g.GameId, StringComparer.OrdinalIgnoreCase)];
+        OnPropertyChanged(nameof(OnThisPc));
+        OnPropertyChanged(nameof(HasResults));
+    }
+
     /// <summary>Shows the row's tweak, or each of a pick-one row's options, as the service now reports it.</summary>
     public void ShowLatest(IReadOnlyDictionary<string, TweakView> views)
     {

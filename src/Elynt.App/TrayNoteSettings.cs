@@ -64,6 +64,7 @@ public sealed class TrayNoteSettings
         NewStartupItems = Add(nameof(NewStartupItems), "Tell me in the tray when an app adds itself to startup", Sections.StartupAndServices);
         Drift = Add(nameof(Drift), "Show a tray note when an update or another app undoes changes", "Undo history");
         Profiles = Add(nameof(Profiles), "Quiet tray notes when a profile is applied, undone or skipped", "Per-game profiles");
+        Verdicts = Add(nameof(Verdicts), "Show a tray note when a game's result arrives or changes", "Results");
     }
 
     /// <summary>A note when an app adds itself to startup.</summary>
@@ -74,6 +75,9 @@ public sealed class TrayNoteSettings
 
     /// <summary>Quiet notes when a per-game profile is applied, undone or skipped.</summary>
     public TrayNoteSwitch Profiles { get; }
+
+    /// <summary>A note when a game's verdict arrives or changes, never after every play session. Clicking it opens Results.</summary>
+    public TrayNoteSwitch Verdicts { get; }
 
     /// <summary>Every tray note switch, in the order Settings' NOTIFICATIONS group lists them.</summary>
     public IReadOnlyList<TrayNoteSwitch> All => _all;

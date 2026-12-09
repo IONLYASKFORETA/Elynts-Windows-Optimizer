@@ -232,6 +232,94 @@ public sealed class ResultsPageTests : IAsyncLifetime
         page.Active = false;
     }
 
+    [Fact(Timeout = 10_000)]
+    public async Task By_change_lists_each_change_where_it_lives_and_its_verdict_in_each_game()
+    {
+        var page = await OpenAsync(TestContext.Current.CancellationToken);
+
+        // By game is the tab the page opens on.
+        Assert.Equal(ResultsPageViewModel.ByGameTab, page.SelectedTab);
+        Assert.Equal(["Turn off multiplane overlay", "Low Latency Mode: On"], page.Changes.Select(c => c.Name));
+        Assert.Equal(["Gaming", "Gaming · Graphics driver"], page.Changes.Select(c => c.Where));
+        // The Witcher 3 updated with the changes, so nothing compared them there.
+        Assert.All(page.Changes, change => Assert.Equal(
+            [("VALORANT", "Not enough play yet"), ("Fortnite", "Better"), ("Counter-Strike 2", "Worse")],
+            change.Games.Select(g => (g.Game, g.Pill.Text))));
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task Selecting_a_change_shows_its_result_in_each_game_made_with_another_change()
+    {
+        var page = await OpenAsync(TestContext.Current.CancellationToken);
+
+        page.SelectedTab = ResultsPageViewModel.ByChangeTab;
+        page.SelectedChange = page.Changes.Single(c => c.Name == "Low Latency Mode: On");
+
+        Assert.True(page.HasChange);
+        var change = page.SelectedChange!;
+        Assert.True(change.CanUndo);
+        var fortnite = change.Games.Single(g => g.Game == "Fortnite");
+        Assert.Equal((PillLook.Better, "with 1 other change"), (fortnite.Pill.Look, fortnite.With));
+        Assert.Equal(
+            "1% lows up, average FPS about the same, over 8 play sessions. Made together with 1 other change, so this can't say which one did it.",
+            fortnite.Detail);
+        Assert.Equal(["Average FPS", "1% lows"], fortnite.Ranges.Select(r => r.Label));
+        var valorant = change.Games.Single(g => g.Game == "VALORANT");
+        Assert.StartsWith("About 4 more play sessions after the changes", valorant.Detail);
+        Assert.Empty(valorant.Ranges);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task Undo_this_change_undoes_it_keeps_its_result_and_says_what_was_done()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var page = await OpenAsync(ct);
+        page.SelectedTab = ResultsPageViewModel.ByChangeTab;
+        page.SelectedChange = page.Changes.Single(c => c.Name == "Turn off multiplane overlay");
+
+        await page.UndoChangeAsync().WaitAsync(ct);
+
+        Assert.NotNull(page.ChangeMessage);
+        var change = page.SelectedChange!;
+        Assert.Equal(("Turn off multiplane overlay", false), (change.Name, change.CanUndo));
+        Assert.Equal(3, change.Games.Count);
+        Assert.Equal(Core.TweakState.Off, (await _client.ListTweaksAsync(ct)).Single(t => t.Id == "gaming.multiplane-overlay-off").State);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task A_tweak_with_results_shows_each_games_verdict_on_this_PC_and_one_without_shows_none()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var page = await OpenAsync(ct);
+        var rows = TweakItemViewModel.Rows(await _client.ListTweaksAsync(ct), (_, _) => Task.CompletedTask, (_, _) => Task.CompletedTask);
+
+        foreach (var row in rows)
+            row.ShowResults(page.Changes);
+
+        var multiplane = rows.Single(r => r.View.Id == "gaming.multiplane-overlay-off");
+        Assert.True(multiplane.HasResults);
+        Assert.Equal(
+            [("VALORANT", "Not enough play yet"), ("Fortnite", "Better"), ("Counter-Strike 2", "Worse")],
+            multiplane.OnThisPc.Select(g => (g.Game, g.Pill.Text)));
+        Assert.EndsWith("Made together with 1 other change, so this can't say which one did it.", multiplane.OnThisPc[1].Detail);
+        var gameMode = rows.Single(r => r.View.Id == "gaming.game-mode-on");
+        Assert.False(gameMode.HasResults);
+        Assert.Empty(gameMode.OnThisPc);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task The_newest_result_is_the_settled_verdict_of_the_game_played_last()
+    {
+        var page = await OpenAsync(TestContext.Current.CancellationToken);
+
+        // VALORANT was played since, but has no verdict yet.
+        var newest = page.Newest!;
+        Assert.Equal(("Fortnite", PillLook.Better), (newest.Game, newest.Pill.Look));
+        Assert.Equal("1% lows 81 → 93 fps after 2 changes, over 8 play sessions. Average FPS about the same.", newest.Line);
+        Assert.Equal(ResultsPageViewModel.Page, newest.Opens.Page);
+        Assert.Equal(page.Games.Single(g => g.Name == "Fortnite").GameId, newest.Opens.RowId);
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition, CancellationToken cancellation)
     {
         while (!condition())

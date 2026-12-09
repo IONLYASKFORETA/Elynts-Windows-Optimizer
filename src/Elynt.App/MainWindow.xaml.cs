@@ -62,7 +62,7 @@ public partial class MainWindow : Window
         Loaded += async (_, _) =>
         {
             await _model.ConnectAsync();
-            _tray = new TrayNotes(_model.Startup, ShowFromTray, () => _model.Client);
+            _tray = new TrayNotes(_model.Startup, ShowFromTray, () => _model.Client, OpenFromTray);
             // The first look after connecting takes note of what is already there.
             await _tray.CheckAsync();
             // Once per sign-in: the window starts with Windows, so this is the per-boot drift check.
@@ -199,6 +199,13 @@ public partial class MainWindow : Window
     {
         ShowFromTray();
         _model.SelectedPage = MainViewModel.UndoHistory;
+    }
+
+    /// <summary>A tray note's click: the window, with the page it is about open at its row (a game on Results).</summary>
+    private void OpenFromTray(PageTarget target)
+    {
+        ShowFromTray();
+        _model.Open(target);
     }
 
     private bool ConfirmDestructiveReapply(string names) =>

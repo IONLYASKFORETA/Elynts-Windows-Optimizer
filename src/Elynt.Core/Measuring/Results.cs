@@ -23,6 +23,35 @@ public sealed record GameResult(string GameId, string Name, int Sessions, Sessio
     public bool Playing { get; init; }
 }
 
+/// <summary>
+/// One change on the Results page's By change tab and in its tweak's "On this PC": what it is, where it lives, and its
+/// verdict in each game whose play compared it.
+/// </summary>
+/// <param name="ChangeId">Its Undo history entry, which "Undo this change" undoes.</param>
+/// <param name="TweakId">What it changed, as the tweak lists and the Undo history have it.</param>
+/// <param name="Name">What it is called, as the Undo history names it.</param>
+/// <param name="Where">Where it lives: its page, and its group there ("Gaming · Graphics driver").</param>
+/// <param name="Games">Its verdict in each game, the newest played first.</param>
+public sealed record ChangeResult(Guid ChangeId, string TweakId, string Name, string Where, IReadOnlyList<ChangeInGame> Games)
+{
+    /// <summary>It is still in place and can be undone: the newest change to its tweak, and not a destructive one.</summary>
+    public bool CanUndo { get; init; }
+}
+
+/// <summary>
+/// A change's result in one game: the game's before-and-after that compared it, whose one verdict covers every change
+/// made with it. It is never worked out for the change alone.
+/// </summary>
+/// <param name="StartedAgain">
+/// An update that has started the game's comparison again since, so the verdict is from before it; null otherwise.
+/// </param>
+public sealed record ChangeInGame(string GameId, string Game, Comparison Comparison, StartedAgain? StartedAgain = null)
+{
+    /// <summary>How many other changes were made with it, which normal play can't tell apart from it.</summary>
+    [JsonIgnore]
+    public int OtherChanges => Comparison.Changes.Count - 1;
+}
+
 /// <summary>A play session as the window shows it: when, and its numbers or why it couldn't be measured.</summary>
 /// <param name="Failure">Why it couldn't be measured, or null when it was.</param>
 /// <param name="Totals">Its numbers over its measured minutes, or null when no minute was measured.</param>

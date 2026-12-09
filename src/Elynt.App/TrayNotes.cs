@@ -11,7 +11,9 @@ namespace Elynt.App;
 
 /// <summary>
 /// The tray icon and its notes. Every minute it asks the service which startup items were added since the last look
-/// and, when there are any, shows a note; clicking the note turns them off (reversibly, like Task Manager).
+/// and, when there are any, shows a note; clicking the note turns them off (reversibly, like Task Manager). Every few
+/// seconds it collects the service's notes about per-game profiles and games' results; clicking a result's note opens
+/// the game on Results.
 /// </summary>
 public sealed class TrayNotes : IDisposable
 {
@@ -26,13 +28,17 @@ public sealed class TrayNotes : IDisposable
     private readonly StartupPageViewModel _startup;
     private readonly DispatcherTimer _profileTimer;
     private readonly Func<EnginePipeClient?> _client;
+    private readonly Action<PageTarget> _open;
     private IReadOnlyList<StartupItemView> _shown = [];
-    private Action? _driftClicked;
+    // What clicking the note last shown opens (the Undo history's drift, a game on Results), or null for nothing.
+    private Action? _clicked;
 
-    public TrayNotes(StartupPageViewModel startup, Action showWindow, Func<EnginePipeClient?> client)
+    /// <param name="open">Shows the window with a page open and its row selected.</param>
+    public TrayNotes(StartupPageViewModel startup, Action showWindow, Func<EnginePipeClient?> client, Action<PageTarget> open)
     {
         _startup = startup;
         _client = client;
+        _open = open;
         _icon = new Forms.NotifyIcon
         {
             Icon = AppIcon(),
@@ -43,10 +49,10 @@ public sealed class TrayNotes : IDisposable
         _icon.BalloonTipClicked += async (_, _) =>
         {
             // A click acts on the note last shown.
-            if (_driftClicked is { } openDrift)
+            if (_clicked is { } clicked)
             {
-                _driftClicked = null;
-                openDrift();
+                _clicked = null;
+                clicked();
                 return;
             }
             if (_shown.Count > 0)
@@ -60,7 +66,10 @@ public sealed class TrayNotes : IDisposable
         _profileTimer.Start();
     }
 
-    /// <summary>Shows the service's per-game profile notes. With profile notes turned off, only problems show.</summary>
+    /// <summary>
+    /// Shows the service's per-game profile notes (with profile notes turned off, only problems), then a game's new or
+    /// changed result, which clicking opens on Results (unless result notes are turned off).
+    /// </summary>
     private async Task CheckProfileNotesAsync()
     {
         if (_client() is not { } client)
@@ -76,16 +85,26 @@ public sealed class TrayNotes : IDisposable
             return;
         }
 
-        var shown = notes.Where(n => TrayNoteSettings.Current.Profiles.IsOn || n.Kind == ProfileNoteKind.Problem).ToList();
-        if (shown.Count == 0)
-            return;
-        // A profile note has nothing to click, so an earlier note's click action mustn't fire on it.
-        _shown = [];
-        _driftClicked = null;
-        var last = shown[^1];
-        var text = string.Join(" ", shown.Select(n => n.Message));
-        _icon.ShowBalloonTip(5_000, last.Title, text,
-            shown.Any(n => n.Kind == ProfileNoteKind.Problem) ? Forms.ToolTipIcon.Warning : Forms.ToolTipIcon.None);
+        var results = notes.Where(n => n.Kind == ProfileNoteKind.Verdict).ToList();
+        var shown = notes.Except(results).Where(n => TrayNoteSettings.Current.Profiles.IsOn || n.Kind == ProfileNoteKind.Problem).ToList();
+        if (shown.Count > 0)
+        {
+            // A profile note has nothing to click, so an earlier note's click action mustn't fire on it.
+            _shown = [];
+            _clicked = null;
+            var last = shown[^1];
+            var text = string.Join(" ", shown.Select(n => n.Message));
+            _icon.ShowBalloonTip(5_000, last.Title, text,
+                shown.Any(n => n.Kind == ProfileNoteKind.Problem) ? Forms.ToolTipIcon.Warning : Forms.ToolTipIcon.None);
+        }
+
+        // One game is measured at a time, so there is rarely more than one; the newest is the one to show.
+        if (results.LastOrDefault() is { } result && TrayNoteSettings.Current.Verdicts.IsOn)
+        {
+            _shown = [];
+            _clicked = () => _open(new PageTarget(MainViewModel.ResultsPage, result.GameId));
+            _icon.ShowBalloonTip(10_000, result.Title, result.Message, Forms.ToolTipIcon.Info);
+        }
     }
 
     /// <summary>Asks once now (the first look after connecting only takes note of what is there).</summary>
@@ -96,7 +115,7 @@ public sealed class TrayNotes : IDisposable
             return;
 
         _shown = added;
-        _driftClicked = null;
+        _clicked = null;
         var names = string.Join(", ", added.Select(i => i.Name));
         var text = added.Count == 1
             ? $"{names} added itself to startup. Click here to turn it off."
@@ -115,12 +134,12 @@ public sealed class TrayNotes : IDisposable
             return;
         if (report.Drifted.Count > 0)
         {
-            _driftClicked = openDrift;
+            _clicked = openDrift;
             _icon.ShowBalloonTip(15_000, "Some changes were undone", $"{report.Message} Click here to choose.", Forms.ToolTipIcon.Info);
         }
         else if (report.Reapplied.Count > 0 || report.NewlyUnsupported.Count > 0)
         {
-            _driftClicked = openDrift;
+            _clicked = openDrift;
             _icon.ShowBalloonTip(10_000, "After an update", report.Message, Forms.ToolTipIcon.Info);
         }
     }

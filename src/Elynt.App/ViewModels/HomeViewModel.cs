@@ -187,7 +187,10 @@ public sealed class HomeViewModel : ObservableObject
 
     // ---- Newest result ----
 
-    /// <summary>The newest result, or null until there is one. The Results page fills this in; the card shows only then.</summary>
+    /// <summary>
+    /// The newest result, or null until there is one. The Results page's read fills this in when the window connects and
+    /// each time it reads again; the card shows only then.
+    /// </summary>
     public NewestResult? NewestResult
     {
         get => _newestResult;
@@ -405,10 +408,3 @@ public sealed class HomeViewModel : ObservableObject
         public bool OpensPage => Page is not null;
     }
 }
-
-/// <summary>The newest result for Home's card: the game, its verdict and one line, with "Open Results".</summary>
-/// <param name="Game">The game, or "This PC".</param>
-/// <param name="Verdict">The verdict's words, such as "Better".</param>
-/// <param name="Line">One line on what changed, such as "1% lows 141 → 153 fps after 3 changes, over 23 play sessions."</param>
-/// <param name="Opens">The Results page, with the game selected.</param>
-public sealed record NewestResult(string Game, string Verdict, string Line, PageTarget Opens);
