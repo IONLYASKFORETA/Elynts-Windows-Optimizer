@@ -82,6 +82,11 @@ public static partial class HardRules
             $"{Path.GetFileName(process.ExePath.Replace('\\', '/'))} is part of Windows, so it is never closed or slowed",
         ProcessTarget process when IsAntiCheat(process.ExePath) =>
             $"{Path.GetFileName(process.ExePath.Replace('\\', '/'))} is anti-cheat, so it is never closed or slowed",
+        // A send-rate limit slows the program it matches, so the same programs are left alone (a profile's upload cap).
+        QosPolicyTarget { Policy.ThrottleBitsPerSecond: not null } qos when IsInWindowsFolder(qos.Policy.App) =>
+            $"{Path.GetFileName(qos.Policy.App.Replace('\\', '/'))} is part of Windows, so its uploads are never capped",
+        QosPolicyTarget { Policy.ThrottleBitsPerSecond: not null } qos when IsAntiCheat(qos.Policy.App) =>
+            $"{Path.GetFileName(qos.Policy.App.Replace('\\', '/'))} is anti-cheat, so its uploads are never capped",
         ScanExclusionTarget exclusion => ExclusionViolation(exclusion.Folder),
         UpdatePauseTarget pause when pause.Days is < 1 or > UpdateControl.UpdatePauseStep.MaxDays =>
             $"updates are paused at most {UpdateControl.UpdatePauseStep.MaxDays} days (Windows' own limit), never blocked",

@@ -16,8 +16,8 @@ public partial interface IEngine
 
 /// <summary>
 /// The newer per-game profile options. Changes to other programs while a game runs (closing background apps, lowering
-/// their priority) never touch anti-cheat, Windows itself, the game's own processes, or a launcher the game needs. The
-/// game's own cores are chosen from the processor's CPU sets.
+/// their priority, capping one app's uploads) never touch anti-cheat, Windows itself, the game's own processes, or a
+/// launcher the game needs. The game's own cores are chosen from the processor's CPU sets.
 /// </summary>
 public sealed partial class Engine
 {
@@ -40,6 +40,28 @@ public sealed partial class Engine
     /// <summary>Why the profile's core choice can't be saved on this PC, or null when it can.</summary>
     private string? WhyNotCoresInProfile(GameProfile profile) =>
         profile.Cores == CoreChoice.AllCores || ProfileCoreChoice() == profile.Cores ? null : DoesNotFit(profile.Cores);
+
+    /// <summary>
+    /// Why the profile's upload cap can't be saved, or null when it can. Anti-cheat and Windows' own programs are never
+    /// slowed, and the game's own uploads are what it needs while it runs.
+    /// </summary>
+    private static string? WhyNotUploadCapInProfile(GameProfile profile)
+    {
+        if (profile.UploadCap is not { } cap)
+            return null;
+        var name = WinPath.FileName(cap.App);
+        if (!PerGameTweak.IsProgramPath(cap.App))
+            return $"'{cap.App}' isn't a full path to a program.";
+        if (WinPath.Same(cap.App, profile.ExePath))
+            return "A profile can't cap its own game's uploads: the game would lag.";
+        if (HardRules.IsAntiCheat(cap.App))
+            return $"'{name}' is anti-cheat, so a profile never caps its uploads.";
+        if (HardRules.Violation(new ProcessTarget(cap.App)) is not null)
+            return $"'{name}' is part of Windows, so a profile never caps its uploads.";
+        if (cap.BitsPerSecond == 0)
+            return $"An upload cap of 0 would stop {name} sending anything. Choose a speed above 0.";
+        return null;
+    }
 
     private static string DoesNotFit(CoreChoice cores) => cores == CoreChoice.VCache
         ? "Keeping the game on the V-Cache cores only fits a Ryzen 9 X3D with two CCDs (7900X3D, 7950X3D, 9900X3D or " +

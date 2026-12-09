@@ -31,8 +31,14 @@ public sealed class WindowsQosPolicies : IQosPolicies
             $"-NetworkProfile All{StoreArgument(store)} | Out-Null");
     }
 
+    /// <summary>
+    /// A policy that isn't there is left at that, quietly: after a restart the active store's policies are already gone,
+    /// and Remove-NetQosPolicy alone would call that an error. A policy that is there but can't be removed still throws.
+    /// </summary>
     public void Remove(string name, QosStore store) =>
-        PowerShell($"Remove-NetQosPolicy -Name {Quote(name)}{StoreArgument(store)} -Confirm:$false");
+        PowerShell(
+            $"if (Get-NetQosPolicy -Name {Quote(name)}{StoreArgument(store)} -ErrorAction SilentlyContinue) " +
+            $"{{ Remove-NetQosPolicy -Name {Quote(name)}{StoreArgument(store)} -Confirm:$false }}; exit 0");
 
     /// <summary>
     /// One policy as Get-NetQosPolicy gives it: DSCPAction is -1 and ThrottleRateAction 0 when the policy doesn't set them.

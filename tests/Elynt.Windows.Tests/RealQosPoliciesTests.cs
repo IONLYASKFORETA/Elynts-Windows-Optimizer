@@ -56,4 +56,20 @@ public sealed class RealQosPoliciesTests
                 qos.Remove(marked.Name, store);
         }
     }
+
+    /// <summary>What undo meets after a restart: Windows has already dropped the active store's policy.</summary>
+    [Theory]
+    [InlineData(QosStore.Persistent)]
+    [InlineData(QosStore.Active)]
+    public void Removing_a_policy_that_isn_t_there_changes_nothing(QosStore store)
+    {
+        Assert.SkipUnless(RealRegistryRoundTripTests.OnDisposableRunner,
+            "Reads the PC's QoS policies as admin, so it only runs on CI's throwaway machines.");
+        var qos = new WindowsQosPolicies();
+        var name = $"Elynt test {Guid.NewGuid():N}";
+
+        qos.Remove(name, store);
+
+        Assert.Null(qos.Find(name, store));
+    }
 }

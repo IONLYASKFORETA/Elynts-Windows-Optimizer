@@ -28,6 +28,9 @@ internal enum ChangeKind
     /// </summary>
     LoweredApps,
 
+    /// <summary>An app's uploads a per-game profile capped while its game ran, saved as <c>profile.upload-cap|C:\path\app.exe</c>.</summary>
+    UploadCap,
+
     /// <summary>A startup item switched on or off, saved as <c>startup:item-id</c>.</summary>
     StartupSwitch,
 }
@@ -123,6 +126,8 @@ internal sealed class UndoHistory(
             return (ChangeKind.ClosedApp, tweakId[CloseApp.IdPrefix.Length..]);
         if (tweakId.StartsWith(LowerPriority.IdPrefix, StringComparison.Ordinal))
             return (ChangeKind.LoweredApps, tweakId[LowerPriority.IdPrefix.Length..]);
+        if (tweakId.StartsWith(CapUploads.IdPrefix, StringComparison.Ordinal))
+            return (ChangeKind.UploadCap, tweakId[CapUploads.IdPrefix.Length..]);
         return (tweakId.Contains(PerGameTweak.Separator) ? ChangeKind.PerGameTweak : ChangeKind.Tweak, tweakId);
     }
 
@@ -141,6 +146,9 @@ internal sealed class UndoHistory(
         // The apps it lowered, from what it saved, so a check for drift looks at those same processes.
         (ChangeKind.LoweredApps, var gameExe) => LowerPriority.Define(
             gameExe, change?.Steps.OfType<LoweredPriorityRecord>().Select(r => (r.ProcessId, r.ExePath)) ?? []),
+        // The cap it set, from what it saved, so a check for drift looks for that same policy.
+        (ChangeKind.UploadCap, var appExe) => CapUploads.Define(
+            appExe, change?.Steps.OfType<Qos.QosPolicyRecord>().FirstOrDefault()?.After.ThrottleBitsPerSecond),
         _ => catalogue.TryGet(tweakId, out var tweak) ? tweak : null,
     };
 

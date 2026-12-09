@@ -214,17 +214,7 @@ public static class NetworkTweaks
             Summary = "Marks one game's packets as high priority, which most home routers and providers ignore.",
             Group = NetworkGroup,
         },
-        exePath => [new Qos.QosPolicyStep(new(PriorityPolicyName(exePath), exePath, Dscp: ExpeditedForwarding), Qos.QosStore.Persistent)]);
-
-    /// <summary>
-    /// The app's QoS policy name for one game: the .exe's name, for anyone reading Windows' list, and a short hash of its
-    /// full path, so two games whose .exe is named alike get a policy each.
-    /// </summary>
-    private static string PriorityPolicyName(string exePath)
-    {
-        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(exePath.ToUpperInvariant()));
-        return $"Elynt game priority {exePath[(exePath.LastIndexOf('\\') + 1)..]} {Convert.ToHexString(hash, 0, 4)}";
-    }
+        exePath => [new Qos.QosPolicyStep(new(Qos.QosPolicy.NameFor("game priority", exePath), exePath, Dscp: ExpeditedForwarding), Qos.QosStore.Persistent)]);
 
     /// <summary>The group's per-game tweaks, listed after its other rows.</summary>
     public static IReadOnlyList<PerGameTweak> PerGame { get; } = [GameTrafficPriority];

@@ -45,6 +45,7 @@ internal sealed class ProfileHost(
     private readonly WindowsPowerPlans _power = new();
     private readonly WindowsServiceManager _services = new();
     private readonly WindowsCpuSets _cpuSets = new();
+    private readonly WindowsQosPolicies _qos = new();
     private WmiProcessEvents? _events;
     private ProfileRunner? _runner;
     private SessionRecorder? _recorder;
@@ -99,6 +100,8 @@ internal sealed class ProfileHost(
             Processes = processes,
             Timer = timer,
             CpuSets = _cpuSets,
+            // A profile's upload cap, and undoing it after a crash.
+            Qos = _qos,
             // A graphics driver setting the driver changes live can be in a profile.
             DriverSettings = driverSettings,
         },

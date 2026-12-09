@@ -16,4 +16,11 @@ public sealed class FakeQosPolicies : IQosPolicies
     public void Set(QosPolicy policy, QosStore store) => _policies[(store, policy.Name)] = policy;
 
     public void Remove(string name, QosStore store) => _policies.Remove((store, name));
+
+    /// <summary>What a restart does: Windows forgets every policy in the active store and keeps the lasting ones.</summary>
+    public void Restart()
+    {
+        foreach (var key in _policies.Keys.Where(k => k.Item1 == QosStore.Active).ToList())
+            _policies.Remove(key);
+    }
 }
