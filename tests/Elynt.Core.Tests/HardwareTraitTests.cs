@@ -19,9 +19,17 @@ public class HardwareTraitTests
     [InlineData("AMD Ryzen 7 5800X3D 8-Core Processor")]
     [InlineData("AMD Ryzen 9 7950X 16-Core Processor")]
     [InlineData("13th Gen Intel(R) Core(TM) i7-13700K")]
+    [InlineData("Intel(R) Core(TM) 7 150U")]
     [InlineData("")]
     public void Single_CCD_and_other_CPUs_are_not(string cpu) =>
         Assert.Equal(HardwareTraits.None, HardwareNames.FromCpuName(cpu));
+
+    [Theory]
+    [InlineData("Intel(R) Core(TM) Ultra 7 155H")]
+    [InlineData("Intel(R) Core(TM) Ultra 7 258V")]
+    [InlineData("Intel(R) Core(TM) Ultra 9 285H")]
+    public void Core_Ultra_CPUs_are_recognised(string cpu) =>
+        Assert.Equal(HardwareTraits.CoreUltraCpu, HardwareNames.FromCpuName(cpu));
 
     [Theory]
     [InlineData("NVIDIA GeForce RTX 4090")]

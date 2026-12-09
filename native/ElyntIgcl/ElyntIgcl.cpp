@@ -12,6 +12,12 @@
 // Controls: 0 GPU frequency offset, 1 GPU max voltage offset, 2 sustained power limit, 3 temperature limit, all
 // through the V2 calls in the units ctlOverclockGetProperties reports. Every function returns 0 on success, -1 when
 // not supported, or another ctl_result_t error code. Nothing here is verified on real hardware yet.
+//
+// Driver settings (src/Elynt.Windows/Igcl3dFeatures.cs): the elynt_igcl_3d_* functions list, read and set IGCL's 3D
+// features on one Intel graphics adapter, the card if there is one, else the processor's own graphics. A game is
+// named by its .exe file name; an empty or null name means all games. Each value is one whole number: a bool 0 or 1,
+// an int32 or uint32 its value (0 when off), an enum its value, Endurance Gaming its control plus its mode times 256,
+// and Adaptive Sync Plus its adaptive balance, 0 or 1 (Windows decides adaptive sync itself).
 
 // Empty, so the IGCL wrapper's ctl* functions stay private to this DLL; only the elynt_igcl_* functions are exported.
 #define CTL_APIEXPORT
@@ -19,12 +25,17 @@
 #include "igcl_api.h"
 
 #include <cstring>
+#include <string>
 #include <vector>
 
 namespace
 {
     ctl_api_handle_t g_api = nullptr;
     std::vector<ctl_device_adapter_handle_t> g_gpus;
+    // Every Intel graphics adapter, tunable or not, for the driver settings; a card comes before built-in graphics.
+    std::vector<ctl_device_adapter_handle_t> g_graphics;
+    // The 3D features as last listed, so a read or set knows each value's type without listing them again.
+    std::vector<ctl_3d_feature_details_t> g_features3d;
 
     enum Control { FrequencyOffset = 0, VoltageOffset = 1, PowerLimit = 2, TemperatureLimit = 3 };
 
@@ -36,6 +47,16 @@ namespace
         int barEnabled;
         int gen;
         int width;
+    };
+
+    // For the driver settings: one 3D feature as the driver reports it. carried is 1 when its value fits the one
+    // whole number elynt_igcl_3d_get and elynt_igcl_3d_set carry.
+    struct Feature3d
+    {
+        int feature;
+        int perApp;
+        int liveChange;
+        int carried;
     };
 
     struct ControlInfo
@@ -66,6 +87,141 @@ namespace
         props.Version = 1;
         return ctlOverclockGetProperties(gpu, &props);
     }
+
+    ctl_device_adapter_handle_t Graphics()
+    {
+        return g_graphics.empty() ? nullptr : g_graphics.front();
+    }
+
+    ctl_result_t Features3d(ctl_device_adapter_handle_t gpu, std::vector<ctl_3d_feature_details_t>& out)
+    {
+        ctl_3d_feature_caps_t caps;
+        std::memset(&caps, 0, sizeof(caps));
+        caps.Size = sizeof(caps);
+        ctl_result_t res = ctlGetSupported3DCapabilities(gpu, &caps);
+        if (res != CTL_RESULT_SUCCESS) return res;
+        out.assign(caps.NumSupportedFeatures, ctl_3d_feature_details_t{});
+        if (out.empty()) return CTL_RESULT_SUCCESS;
+        caps.pFeatureDetails = out.data();
+        res = ctlGetSupported3DCapabilities(gpu, &caps);
+        out.resize(caps.NumSupportedFeatures < out.size() ? caps.NumSupportedFeatures : out.size());
+        return res;
+    }
+
+    // Endurance Gaming and Adaptive Sync Plus are carried only in the structures Intel's sample uses; a driver that
+    // reports them another way leaves them out rather than have a value read the wrong way.
+    bool Carried(const ctl_3d_feature_details_t& details)
+    {
+        if (details.FeatureType == CTL_3D_FEATURE_LIVE_STATE) return false;
+        if (details.FeatureType == CTL_3D_FEATURE_ENDURANCE_GAMING || details.FeatureType == CTL_3D_FEATURE_ADAPTIVE_SYNC_PLUS)
+            return details.ValueType == CTL_PROPERTY_VALUE_TYPE_CUSTOM;
+        switch (details.ValueType)
+        {
+        case CTL_PROPERTY_VALUE_TYPE_BOOL:
+        case CTL_PROPERTY_VALUE_TYPE_INT32:
+        case CTL_PROPERTY_VALUE_TYPE_UINT32:
+        case CTL_PROPERTY_VALUE_TYPE_ENUM:
+            return true;
+        default:
+            return false;
+        }
+    }
+
+    // Reads (set false) or sets one 3D feature for all games (app null or empty) or one game, as one whole number.
+    ctl_result_t GetSet3d(int feature, const char* app, bool set, uint32_t* value)
+    {
+        auto gpu = Graphics();
+        if (!gpu) return CTL_RESULT_ERROR_INVALID_NULL_HANDLE;
+        auto find = [feature]() -> const ctl_3d_feature_details_t* {
+            for (const auto& one : g_features3d)
+                if (one.FeatureType == feature) return &one;
+            return nullptr;
+        };
+        ctl_result_t res = CTL_RESULT_SUCCESS;
+        if (!find())
+        {
+            res = Features3d(gpu, g_features3d);
+            if (res != CTL_RESULT_SUCCESS) return res;
+        }
+        const ctl_3d_feature_details_t* details = find();
+        if (!details || !Carried(*details)) return CTL_RESULT_ERROR_UNSUPPORTED_FEATURE;
+
+        std::string name = app ? app : "";
+        if (name.size() > 127) return CTL_RESULT_ERROR_INVALID_ARGUMENT;
+        std::vector<char> nameBuffer(name.begin(), name.end());
+        nameBuffer.push_back('\0');
+
+        ctl_endurance_gaming_t endurance{};
+        ctl_adaptivesync_getset_t adaptiveSync{};
+        ctl_3d_feature_getset_t getset;
+        std::memset(&getset, 0, sizeof(getset));
+        getset.Size = sizeof(getset);
+        getset.FeatureType = static_cast<ctl_3d_feature_t>(feature);
+        if (!name.empty())
+        {
+            getset.ApplicationName = nameBuffer.data();
+            getset.ApplicationNameLength = static_cast<int8_t>(name.size());
+        }
+        getset.ValueType = details->ValueType;
+        if (feature == CTL_3D_FEATURE_ENDURANCE_GAMING)
+        {
+            getset.pCustomValue = &endurance;
+            getset.CustomValueSize = sizeof(endurance);
+        }
+        else if (feature == CTL_3D_FEATURE_ADAPTIVE_SYNC_PLUS)
+        {
+            getset.pCustomValue = &adaptiveSync;
+            getset.CustomValueSize = sizeof(adaptiveSync);
+        }
+
+        // Read first: a set only changes what the value carries, and a custom structure keeps its other fields.
+        getset.bSet = false;
+        res = ctlGetSet3DFeature(gpu, &getset);
+        if (res != CTL_RESULT_SUCCESS) return res;
+        if (!set)
+        {
+            switch (details->ValueType)
+            {
+            case CTL_PROPERTY_VALUE_TYPE_BOOL: *value = getset.Value.BoolType.Enable ? 1 : 0; break;
+            case CTL_PROPERTY_VALUE_TYPE_INT32: *value = getset.Value.IntType.Enable ? static_cast<uint32_t>(getset.Value.IntType.Value) : 0; break;
+            case CTL_PROPERTY_VALUE_TYPE_UINT32: *value = getset.Value.UIntType.Enable ? getset.Value.UIntType.Value : 0; break;
+            case CTL_PROPERTY_VALUE_TYPE_ENUM: *value = getset.Value.EnumType.EnableType; break;
+            default:
+                *value = feature == CTL_3D_FEATURE_ENDURANCE_GAMING
+                    ? static_cast<uint32_t>(endurance.EGControl) | static_cast<uint32_t>(endurance.EGMode) << 8
+                    : (adaptiveSync.AdaptiveBalance ? 1 : 0);
+                break;
+            }
+            return CTL_RESULT_SUCCESS;
+        }
+
+        switch (details->ValueType)
+        {
+        case CTL_PROPERTY_VALUE_TYPE_BOOL: getset.Value.BoolType.Enable = *value != 0; break;
+        case CTL_PROPERTY_VALUE_TYPE_INT32:
+            getset.Value.IntType.Enable = *value != 0;
+            getset.Value.IntType.Value = static_cast<int32_t>(*value);
+            break;
+        case CTL_PROPERTY_VALUE_TYPE_UINT32:
+            getset.Value.UIntType.Enable = *value != 0;
+            getset.Value.UIntType.Value = *value;
+            break;
+        case CTL_PROPERTY_VALUE_TYPE_ENUM: getset.Value.EnumType.EnableType = *value; break;
+        default:
+            if (feature == CTL_3D_FEATURE_ENDURANCE_GAMING)
+            {
+                endurance.EGControl = static_cast<ctl_3d_endurance_gaming_control_t>(*value & 0xFF);
+                endurance.EGMode = static_cast<ctl_3d_endurance_gaming_mode_t>((*value >> 8) & 0xFF);
+            }
+            else
+            {
+                adaptiveSync.AdaptiveBalance = *value != 0;
+            }
+            break;
+        }
+        getset.bSet = true;
+        return ctlGetSet3DFeature(gpu, &getset);
+    }
 }
 
 extern "C"
@@ -90,8 +246,10 @@ extern "C"
             if (res != CTL_RESULT_SUCCESS) return Code(res);
         }
 
-        // Keep only Intel graphics adapters that support overclocking at all.
+        // Keep only Intel graphics adapters that support overclocking at all; every Intel one for the driver settings.
         g_gpus.clear();
+        g_graphics.clear();
+        std::vector<ctl_device_adapter_handle_t> builtIn;
         for (auto gpu : all)
         {
             LUID luid{};
@@ -102,16 +260,20 @@ extern "C"
             props.device_id_size = sizeof(luid);
             if (ctlGetDeviceProperties(gpu, &props) != CTL_RESULT_SUCCESS) continue;
             if (props.device_type != CTL_DEVICE_TYPE_GRAPHICS || props.pci_vendor_id != 0x8086) continue;
+            (props.graphics_adapter_properties & CTL_ADAPTER_PROPERTIES_FLAG_INTEGRATED ? builtIn : g_graphics).push_back(gpu);
             ctl_oc_properties_t oc;
             if (Properties(gpu, oc) != CTL_RESULT_SUCCESS || !oc.bSupported) continue;
             g_gpus.push_back(gpu);
         }
+        g_graphics.insert(g_graphics.end(), builtIn.begin(), builtIn.end());
         return 0;
     }
 
     __declspec(dllexport) void elynt_igcl_terminate()
     {
         g_gpus.clear();
+        g_graphics.clear();
+        g_features3d.clear();
         if (g_api) ctlClose(g_api);
         g_api = nullptr;
     }
@@ -230,6 +392,38 @@ extern "C"
         out->gen = props.maxSpeed.gen;
         out->width = props.maxSpeed.width;
         return 0;
+    }
+
+    // Driver settings: the 3D features this PC's Intel driver offers, up to capacity of them, and how many in count.
+    __declspec(dllexport) int elynt_igcl_3d_features(Feature3d* out, int capacity, int* count)
+    {
+        if (!out || !count || capacity < 0) return CTL_RESULT_ERROR_INVALID_ARGUMENT;
+        auto gpu = Graphics();
+        if (!gpu) return CTL_RESULT_ERROR_INVALID_NULL_HANDLE;
+        ctl_result_t res = Features3d(gpu, g_features3d);
+        if (res != CTL_RESULT_SUCCESS) return Code(res);
+        *count = 0;
+        for (const auto& details : g_features3d)
+        {
+            if (*count >= capacity) break;
+            out[*count].feature = static_cast<int>(details.FeatureType);
+            out[*count].perApp = details.PerAppSupport ? 1 : 0;
+            out[*count].liveChange = (details.FeatureMiscSupport & CTL_3D_FEATURE_MISC_FLAG_LIVE_CHANGE) ? 1 : 0;
+            out[*count].carried = Carried(details) ? 1 : 0;
+            ++*count;
+        }
+        return 0;
+    }
+
+    __declspec(dllexport) int elynt_igcl_3d_get(int feature, const char* app, uint32_t* value)
+    {
+        if (!value) return CTL_RESULT_ERROR_INVALID_ARGUMENT;
+        return Code(GetSet3d(feature, app, false, value));
+    }
+
+    __declspec(dllexport) int elynt_igcl_3d_set(int feature, const char* app, uint32_t value)
+    {
+        return Code(GetSet3d(feature, app, true, &value));
     }
 
     __declspec(dllexport) int elynt_igcl_reset(int index)

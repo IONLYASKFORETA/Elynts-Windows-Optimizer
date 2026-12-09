@@ -34,6 +34,18 @@ public sealed partial class Engine
         tweak.DriverVendor is { } vendor ? DriverSettingStep.WhyNoSettings(system, vendor) : null;
 
     /// <summary>
+    /// Whether the driver applies every change of this driver setting to a game that is already running, as it reports
+    /// it now (Intel's driver says so per setting). Such a setting takes effect straight away, and its all-games value
+    /// can go in a per-game profile. Asked each time, never kept: a driver update can change the answer. Never throws.
+    /// </summary>
+    private bool ChangesLive(TweakDefinition tweak) =>
+        tweak.DriverVendor is not null && tweak.Steps.Count > 0 &&
+        tweak.Steps.All(step => step is DriverSettingStep driver && driver.ChangesLive(system));
+
+    /// <summary>One game's instance of a per-game tweak, whose value stays on that game until it is undone.</summary>
+    private static bool IsOneGames(TweakDefinition tweak) => tweak.Id.Contains(PerGameTweak.Separator);
+
+    /// <summary>
     /// Each graphics card with its driver's version, which any driver install changes, whether the app or the vendor's
     /// own app made it. Null when it can't be read, which never counts as a change.
     /// </summary>

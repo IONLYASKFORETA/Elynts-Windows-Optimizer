@@ -29,6 +29,18 @@ public interface IDriverSettings
     /// profile the app didn't make is never deleted.
     /// </summary>
     void Restore(uint setting, string? game, DriverSettingState before);
+
+    /// <summary>
+    /// Why this PC's driver doesn't offer the setting, for all games (<paramref name="game"/> null) or for one game, or
+    /// null when it does. A driver that reports what it offers (Intel's) is asked; the others offer a fixed list.
+    /// </summary>
+    string? WhyNotOffered(uint setting, string? game) => null;
+
+    /// <summary>
+    /// Whether a change reaches a game that is already running, as the driver reports it now, so a per-game profile
+    /// can switch it on and off while the game runs. NVIDIA's driver reads its settings when a game starts.
+    /// </summary>
+    bool ChangesLive(uint setting) => false;
 }
 
 /// <summary>Where a driver setting's value comes from.</summary>
@@ -64,7 +76,11 @@ public sealed record DriverSettingStep(
         $"Set {VendorName(Vendor)}'s driver setting \"{SettingName}\" (0x{Setting:X8}) to {ValueName} ({Value}) " +
         (Game is null ? "for all games" : $"in the driver profile for {Game}");
 
-    public override string? WhyNotHere(SystemAdapters system) => WhyNoSettings(system, Vendor);
+    public override string? WhyNotHere(SystemAdapters system) =>
+        WhyNoSettings(system, Vendor) ?? Settings(system, Vendor).WhyNotOffered(Setting, Game);
+
+    /// <summary>Whether the driver applies this change to a game that is already running, as it reports it now. Never throws.</summary>
+    public bool ChangesLive(SystemAdapters system) => WhyNoSettings(system, Vendor) is null && Settings(system, Vendor).ChangesLive(Setting);
 
     public override bool IsApplied(SystemAdapters system) => Holds(Settings(system, Vendor).Read(Setting, Game), Value, Game);
 

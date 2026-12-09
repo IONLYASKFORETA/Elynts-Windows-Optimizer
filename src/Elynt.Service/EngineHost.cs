@@ -40,14 +40,11 @@ internal sealed class EngineHost(
     ProfileHost profileHost,
     Elynt.Core.CommandLane commandLane,
     NvmlLibrary nvml,
-    NvapiDrs nvapi,
+    IReadOnlyList<IDriverSettings> driverSettings,
     AdlxGpuTuning adlx,
     IgclGpuTuning igcl,
     ILoggerFactory loggers) : BackgroundService
 {
-    // One per vendor, shared by every connection, so each takes turns on its driver's one settings session.
-    private readonly IReadOnlyList<IDriverSettings> _driverSettings = [new NvidiaDriverSettings(nvapi)];
-
     private readonly ISystemInfo _systemInfo = new WindowsSystemInfo();
     private readonly WindowsHardwareInfo _hardware = new();
     private readonly WindowsServiceManager _services = new();
@@ -196,7 +193,7 @@ internal sealed class EngineHost(
                 PawnIo = _pawnIo,
                 Sensors = _sensors,
                 DriverCleaning = _driverCleaning,
-                DriverSettings = _driverSettings,
+                DriverSettings = driverSettings,
             },
             journal,
             sid,
