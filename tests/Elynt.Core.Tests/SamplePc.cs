@@ -100,6 +100,23 @@ public static class SamplePc
     private const string Discord = @"C:\Users\aden\AppData\Local\Discord\app-1.0.9170\Discord.exe";
     private const string Steam = @"C:\Program Files (x86)\Steam\steam.exe";
 
+    /// <summary>
+    /// Records the sample PC's play sessions now, which the first <see cref="NewEngine"/> of a test run would otherwise
+    /// do, so a test project can do it before any test's timeout starts.
+    /// </summary>
+    public static void RecordPlaySessions()
+    {
+        var scratch = Directory.CreateTempSubdirectory("elynt-sample-pc-");
+        try
+        {
+            NewEngine(scratch.FullName);
+        }
+        finally
+        {
+            scratch.Delete(recursive: true);
+        }
+    }
+
     /// <param name="scratch">A folder the sample PC may write to (driver backups and downloads); the caller deletes it.</param>
     public static Engine NewEngine(string scratch)
     {
@@ -315,9 +332,28 @@ public static class SamplePc
     /// Cutting a million scripted frames into minutes takes most of a second, the same every time, and many tests build
     /// a sample PC. So the first build in a test run keeps the sessions the recorder saved, and later builds save copies
     /// of them, moved to their own "now", at the same points among the changes. The Engine tags each one as it is saved,
-    /// so the before-and-afters come out the same.
+    /// so the before-and-afters come out the same. Builds that start while the first is still recording wait for it
+    /// rather than all recording at once, which on a small CI machine made each one take many seconds.
     /// </summary>
     private static void PlayGames(Engine engine, FakeGameSources games, LiveFeed live)
+    {
+        if (Volatile.Read(ref _recorded) is null)
+        {
+            lock (Recording)
+            {
+                if (_recorded is null)
+                {
+                    PlayGames(engine, games, live, recorded: null);
+                    return;
+                }
+            }
+        }
+        PlayGames(engine, games, live, _recorded);
+    }
+
+    private static readonly Lock Recording = new();
+
+    private static void PlayGames(Engine engine, FakeGameSources games, LiveFeed live, RecordedSessions? recorded)
     {
         var events = new FakeProcessEvents();
         var capture = new FakeFrameCapture();
@@ -326,7 +362,6 @@ public static class SamplePc
         var now = DateTimeOffset.Now;
         // Its timers run the connection check's pings as the clock moves on.
         var clock = new FakeTimeProvider(now.AddDays(-6));
-        var recorded = _recorded;
         var keeping = recorded is null ? new KeepingSessions(engine) : null;
         var played = 0;
         // Never disposed, which would end the game left running at the end.
@@ -370,7 +405,7 @@ public static class SamplePc
         Play(Valorant, [.. FakeFrameCapture.Steady(25, TimeSpan.FromMinutes(2)), .. FakeFrameCapture.Steady(240, TimeSpan.FromMinutes(1))], TimeSpan.Zero, StoppedCapture);
 
         if (keeping is not null && keeping.Saved.Count == played)
-            Interlocked.CompareExchange(ref _recorded, new RecordedSessions(now, keeping.Saved), null);
+            Volatile.Write(ref _recorded, new RecordedSessions(now, keeping.Saved));
 
         // Running now: 236 frames over a second, one of them a 14 ms hitch.
         capture.Next([.. Enumerable.Repeat(new FrameRow(4.2, DisplayedTimeMs: 4.2, PresentMode: "Hardware: Independent Flip", FrameType: "Application"), 235),
