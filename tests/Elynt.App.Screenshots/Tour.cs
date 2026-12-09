@@ -10,6 +10,7 @@ using System.Windows.Threading;
 using Elynt.App.Theme;
 using Elynt.App.ViewModels;
 using Elynt.Core.Checks;
+using Elynt.Core.Cleanup;
 using Elynt.Core.Search;
 using Elynt.Core.Tests;
 using Elynt.Core.Tweaks;
@@ -258,6 +259,21 @@ internal static partial class Tour
                 Shoot(window, folder, $"{name}-test-running", screen);
                 bufferbloat.Finish(last);
                 model.PcChecks.SelectedCheck = model.PcChecks.Checks[0];
+            }
+            // A clean part-way through, so the page draws its bar, from its steps alone: the tour never cleans (it would
+            // empty the sample PC's list). Then scanned again, so the next size takes the same shots.
+            if (model.IsCleanupPage)
+            {
+                if (!model.Cleanup.CanClean || model.Cleanup.CleanText == "Clean")
+                    throw new InvalidOperationException($"Cleanup's scan ticked nothing to clean ({model.Cleanup.Status}).");
+                var ticked = model.Cleanup.Categories.Where(c => c.IsTicked).ToList();
+                var under = ticked[ticked.Count / 2];
+                model.Cleanup.Begin(CleanupPhase.Cleaning);
+                model.Cleanup.Report(new CleanupProgress(CleanupPhase.Cleaning, under.View.Id, under.Name, ticked.Count / 2 + 1, ticked.Count));
+                await SettleAsync();
+                Shoot(window, folder, $"{name}-cleaning", screen);
+                model.Cleanup.End();
+                await model.Cleanup.ScanAsync();
             }
             if (model.HasRepairSelection && model.RepairTools.Count > 1)
             {

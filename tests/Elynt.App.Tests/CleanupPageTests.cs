@@ -1,5 +1,6 @@
 using System.IO.Pipes;
 using Elynt.App.ViewModels;
+using Elynt.Core.Cleanup;
 using Elynt.Core.Ipc;
 using Elynt.Core.Tests;
 
@@ -42,6 +43,44 @@ public sealed class CleanupPageTests : IAsyncLifetime
         await page.ScanAsync().WaitAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(("Scan", "Scan again"), (before, page.ScanText));
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task The_clean_button_says_how_much_the_ticked_categories_free()
+    {
+        var page = new CleanupPageViewModel(() => _client);
+        var before = page.CleanText;
+
+        await page.ScanAsync().WaitAsync(TestContext.Current.CancellationToken);
+        var scanned = page.CleanText;
+        // The sample PC's Windows Update downloads take 1,240 MB of the 1,702 MB ticked.
+        page.Categories.Single(c => c.Name == "Windows Update downloads").IsTicked = false;
+        var unticked = page.CleanText;
+        foreach (var category in page.Categories)
+            category.IsTicked = false;
+
+        Assert.Equal(("Clean", "Clean 1.7 GB", "Clean 462.0 MB", "Clean"), (before, scanned, unticked, page.CleanText));
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task A_bar_follows_the_clean_category_by_category_and_goes_when_it_ends()
+    {
+        var page = new CleanupPageViewModel(() => _client);
+        await page.ScanAsync().WaitAsync(TestContext.Current.CancellationToken);
+        var scanned = page.IsBusy;
+
+        page.Begin(CleanupPhase.Cleaning);
+        var started = (page.IsBusy, page.Progress, page.CanClean, page.Status);
+        page.Report(new CleanupProgress(CleanupPhase.Cleaning, CleanupCategoryIds.Thumbnails, "Thumbnail cache", 3, 4));
+        var reported = (page.Progress, page.Status);
+        page.End();
+        // A report the service sent just before the end can arrive after it, and mustn't bring the bar back.
+        page.Report(new CleanupProgress(CleanupPhase.Cleaning, CleanupCategoryIds.Thumbnails, "Thumbnail cache", 4, 4));
+
+        Assert.False(scanned);
+        Assert.Equal((true, 0.0, false, "Cleaning…"), started);
+        Assert.Equal((0.5, "Cleaning Thumbnail cache (3 of 4)…"), reported);
+        Assert.Equal((false, true, "Cleaning Thumbnail cache (3 of 4)…"), (page.IsBusy, page.CanScan, page.Status));
     }
 
     [Fact(Timeout = 10_000)]

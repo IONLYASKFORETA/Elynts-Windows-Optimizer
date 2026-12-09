@@ -15,9 +15,19 @@
         <theme:GroupNotes x:Key="GroupNotes" />
     </UserControl.Resources>
 
-    <!-- Pixel scrolling: with groups, item scrolling would jump a whole group at a time. -->
-    <ListBox Style="{StaticResource CardList}" ItemsSource="{Binding Source={StaticResource TweaksByGroup}}"
+    <!-- Pixel scrolling: with groups, item scrolling would jump a whole group at a time. On Cleanup the page scrolls as
+         one around the scan's categories and this list, so the list has no scroller of its own there. -->
+    <ListBox ItemsSource="{Binding Source={StaticResource TweaksByGroup}}"
              SelectedItem="{Binding SelectedTweak}" ScrollViewer.CanContentScroll="False" SelectionChanged="ShowSelected">
+        <ListBox.Style>
+            <Style TargetType="ListBox" BasedOn="{StaticResource CardList}">
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsCleanupPage}" Value="True">
+                        <Setter Property="Template" Value="{StaticResource NoScroller}" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+        </ListBox.Style>
         <!-- The page's plain tweaks are listed first with no header, then each catalogue group under its small-caps
              header (TELEMETRY on Debloat & Privacy) with the group's notes as folds (Network's); the possible-placebo
              group is folded away underneath. -->

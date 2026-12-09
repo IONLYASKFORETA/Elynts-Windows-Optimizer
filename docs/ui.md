@@ -49,7 +49,9 @@ rather than to the page's resources (CI fails on a colour outside `Theme/`).
   read this first), `DangerBox` (red: can't be undone), `CodeBox` (monospace), `GuideFold` (an Expander as a card that
   folds open: a BIOS guide, Gaming's advice).
 - **Lists:**
-  - `CardList`: a ListBox of `Row` cards (hover shade, red edge when selected, text wraps). Any list of things.
+  - `CardList`: a ListBox of `Row` cards (hover shade, red edge when selected, text wraps). Any list of things. On a
+    page that scrolls as one (Results' tabs, Cleanup), give the list `Template="{StaticResource NoScroller}"` so it
+    doesn't scroll by itself and the mouse wheel scrolls the page over it.
   - `CardRows` + `CardRow`: readouts inside one card, split by faint lines (sensor values, BIOS settings).
   - `Table.Header` + `Table.Row`: a table on the page (Undo history, drift). `Table.List` + `Table.ListRow` for one
     long enough to virtualise (the services).

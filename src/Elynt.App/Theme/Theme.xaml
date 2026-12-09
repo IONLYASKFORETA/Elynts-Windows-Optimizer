@@ -699,6 +699,11 @@
         <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
         <Setter Property="ItemContainerStyle" Value="{StaticResource Row}" />
     </Style>
+    <!-- The template of a list or table that doesn't scroll by itself, on a page that scrolls as one (Results' tabs,
+         Cleanup), so the mouse wheel scrolls the page over the list too. -->
+    <ControlTemplate x:Key="NoScroller" TargetType="ListBox">
+        <ItemsPresenter />
+    </ControlTemplate>
     <!-- A fold of rows under a list (Possible placebo, Home's other proven tweaks): a header with a chevron, and the folded
          rows underneath once opened. Give the Expander an AutomationProperties.Name, which its header takes. -->
     <Style x:Key="Fold" TargetType="Expander">
