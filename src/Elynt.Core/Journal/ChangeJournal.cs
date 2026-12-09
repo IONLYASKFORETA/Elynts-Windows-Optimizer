@@ -16,6 +16,7 @@ namespace Elynt.Core.Journal;
 [JsonDerivedType(typeof(Tweaks.AppDeprovisionRecord), "appDeprovision")]
 [JsonDerivedType(typeof(Tweaks.OptionalFeatureRecord), "optionalFeature")]
 [JsonDerivedType(typeof(Profiles.ClosedAppRecord), "closedApp")]
+[JsonDerivedType(typeof(Profiles.LoweredPriorityRecord), "loweredPriority")]
 [JsonDerivedType(typeof(Power.PowerSettingRecord), "powerSetting")]
 [JsonDerivedType(typeof(Devices.DeviceEnabledRecord), "deviceEnabled")]
 [JsonDerivedType(typeof(Security.ScanExclusionRecord), "scanExclusion")]

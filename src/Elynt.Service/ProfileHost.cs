@@ -44,6 +44,7 @@ internal sealed class ProfileHost(
     private readonly WindowsBootConfig _boot = new();
     private readonly WindowsPowerPlans _power = new();
     private readonly WindowsServiceManager _services = new();
+    private readonly WindowsCpuSets _cpuSets = new();
     private WmiProcessEvents? _events;
     private ProfileRunner? _runner;
     private SessionRecorder? _recorder;
@@ -97,6 +98,7 @@ internal sealed class ProfileHost(
             Services = _services,
             Processes = processes,
             Timer = timer,
+            CpuSets = _cpuSets,
             // A graphics driver setting the driver changes live can be in a profile.
             DriverSettings = driverSettings,
         },

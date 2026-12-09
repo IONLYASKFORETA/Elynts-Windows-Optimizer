@@ -74,16 +74,108 @@ public sealed class WindowsProcesses : IProcesses
         }
     }
 
-    public void SetPriority(int processId, GamePriority priority)
+    /// <summary>
+    /// Every process from a Toolhelp snapshot (its id and parent), with the .exe, session and priority read from the
+    /// process itself. A process that won't say (a protected one) is listed without its .exe, so the game's own
+    /// children are still found through it.
+    /// </summary>
+    public IReadOnlyList<RunningProcess> List()
     {
-        using var process = Process.GetProcessById(processId);
-        process.PriorityClass = priority switch
+        using var snapshot = Native.CreateToolhelp32Snapshot(Native.SnapProcess, 0);
+        if (snapshot.IsInvalid)
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "Windows didn't list the running programs.");
+        var processes = new List<RunningProcess>();
+        var entry = new Native.ProcessEntry { dwSize = Marshal.SizeOf<Native.ProcessEntry>() };
+        for (var more = Native.Process32First(snapshot, ref entry); more; more = Native.Process32Next(snapshot, ref entry))
         {
-            GamePriority.High => ProcessPriorityClass.High,
-            GamePriority.AboveNormal => ProcessPriorityClass.AboveNormal,
-            _ => ProcessPriorityClass.Normal,
-        };
+            var (path, priority) = Read(entry.th32ProcessID);
+            var session = Native.ProcessIdToSessionId(entry.th32ProcessID, out var id) ? (int)id : -1;
+            processes.Add(new RunningProcess(entry.th32ProcessID, path, entry.th32ParentProcessID, session, priority ?? ProcessPriority.Normal));
+        }
+        return processes;
     }
+
+    public ProcessPriority? PriorityOf(int processId, string exePath) =>
+        Read(processId) is (var path, { } priority) && string.Equals(path, exePath, StringComparison.OrdinalIgnoreCase) ? priority : null;
+
+    public void SetPriority(int processId, ProcessPriority priority)
+    {
+        using var handle = Open(processId, Native.ProcessSetInformation);
+        if (!Native.SetPriorityClass(handle, ToClass(priority)))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+    }
+
+    /// <summary>
+    /// SetProcessInformation(ProcessPowerThrottling) with the execution speed bit under the process's control: set,
+    /// Efficiency mode (EcoQoS); clear, kept out of it whatever Windows would choose.
+    /// </summary>
+    public void SetEfficiencyMode(int processId, bool on)
+    {
+        using var handle = Open(processId, Native.ProcessSetInformation);
+        var state = new Native.PowerThrottlingState
+        {
+            Version = Native.PowerThrottlingCurrentVersion,
+            ControlMask = Native.PowerThrottlingExecutionSpeed,
+            StateMask = on ? Native.PowerThrottlingExecutionSpeed : 0,
+        };
+        if (!Native.SetProcessInformation(handle, Native.ProcessPowerThrottling, ref state, Marshal.SizeOf<Native.PowerThrottlingState>()))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+    }
+
+    /// <summary>SetProcessDefaultCpuSets: the process's threads run on these CPU sets unless they ask for others; none clears it.</summary>
+    public void SetCpuSets(int processId, IReadOnlyList<int> cpuSetIds)
+    {
+        using var handle = Open(processId, Native.ProcessSetLimitedInformation);
+        var ids = cpuSetIds.Select(id => (uint)id).ToArray();
+        if (!Native.SetProcessDefaultCpuSets(handle, ids.Length == 0 ? null : ids, (uint)ids.Length))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+    }
+
+    /// <summary>Opens the process for one kind of change; Windows' own words when it refuses (an anti-cheat may protect it).</summary>
+    private static SafeProcessHandle Open(int processId, uint access)
+    {
+        var handle = Native.OpenProcess(access, false, processId);
+        if (handle.IsInvalid)
+        {
+            var error = Marshal.GetLastWin32Error();
+            handle.Dispose();
+            throw new Win32Exception(error);
+        }
+        return handle;
+    }
+
+    /// <summary>The process's .exe and priority, either null when it can't be read (it exited, or it is protected).</summary>
+    private static (string? Path, ProcessPriority? Priority) Read(int processId)
+    {
+        using var handle = Native.OpenProcess(Native.ProcessQueryLimitedInformation, false, processId);
+        if (handle.IsInvalid)
+            return (null, null);
+        var buffer = new StringBuilder(1024);
+        var size = buffer.Capacity;
+        var path = Native.QueryFullProcessImageName(handle, 0, buffer, ref size) ? buffer.ToString(0, size) : null;
+        return (path, FromClass(Native.GetPriorityClass(handle)));
+    }
+
+    private static uint ToClass(ProcessPriority priority) => priority switch
+    {
+        ProcessPriority.Idle => 0x40,
+        ProcessPriority.BelowNormal => 0x4000,
+        ProcessPriority.AboveNormal => 0x8000,
+        ProcessPriority.High => 0x80,
+        ProcessPriority.Realtime => 0x100,
+        _ => 0x20,
+    };
+
+    private static ProcessPriority? FromClass(uint priorityClass) => priorityClass switch
+    {
+        0x40 => ProcessPriority.Idle,
+        0x4000 => ProcessPriority.BelowNormal,
+        0x20 => ProcessPriority.Normal,
+        0x8000 => ProcessPriority.AboveNormal,
+        0x80 => ProcessPriority.High,
+        0x100 => ProcessPriority.Realtime,
+        _ => null,
+    };
 
     private static IEnumerable<Process> Matching(string exePath)
     {
@@ -111,7 +203,63 @@ public sealed class WindowsProcesses : IProcesses
     private static class Native
     {
         public const uint ProcessQueryLimitedInformation = 0x1000;
+        public const uint ProcessSetInformation = 0x0200;
+        public const uint ProcessSetLimitedInformation = 0x2000;
         public const uint CreateUnicodeEnvironment = 0x00000400;
+        public const uint SnapProcess = 0x00000002;
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        public struct ProcessEntry
+        {
+            public int dwSize;
+            public uint cntUsage;
+            public int th32ProcessID;
+            public IntPtr th32DefaultHeapID;
+            public uint th32ModuleID;
+            public uint cntThreads;
+            public int th32ParentProcessID;
+            public int pcPriClassBase;
+            public uint dwFlags;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+            public string szExeFile;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        public static extern SafeFileHandle CreateToolhelp32Snapshot(uint flags, int processId);
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "Process32FirstW")]
+        public static extern bool Process32First(SafeFileHandle snapshot, ref ProcessEntry entry);
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "Process32NextW")]
+        public static extern bool Process32Next(SafeFileHandle snapshot, ref ProcessEntry entry);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        public static extern bool ProcessIdToSessionId(int processId, out uint sessionId);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        public static extern uint GetPriorityClass(SafeProcessHandle process);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        public static extern bool SetPriorityClass(SafeProcessHandle process, uint priorityClass);
+
+        public const int ProcessPowerThrottling = 4;
+        public const uint PowerThrottlingCurrentVersion = 1;
+        public const uint PowerThrottlingExecutionSpeed = 0x1;
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct PowerThrottlingState
+        {
+            public uint Version;
+            public uint ControlMask;
+            public uint StateMask;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        public static extern bool SetProcessInformation(
+            SafeProcessHandle process, int informationClass, ref PowerThrottlingState information, int size);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        public static extern bool SetProcessDefaultCpuSets(SafeProcessHandle process, uint[]? cpuSetIds, uint count);
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         public struct StartupInfo

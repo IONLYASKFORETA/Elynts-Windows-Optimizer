@@ -28,6 +28,12 @@ public sealed record ProfileNote(string User, ProfileNoteKind Kind, string Title
 
     /// <summary>The PC checks row a finding's note is about, which clicking it opens; null for every other note.</summary>
     public string? CheckKey { get; init; }
+
+    /// <summary>
+    /// A tweak a problem note offers instead of what failed (setting the game's priority from its next launch), which
+    /// clicking it opens on the Gaming page; null when it offers none.
+    /// </summary>
+    public string? TweakId { get; init; }
 }
 
 /// <summary>

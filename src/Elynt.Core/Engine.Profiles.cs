@@ -71,22 +71,23 @@ public sealed partial class Engine
             Note(ApplyTweak(tweak, ApplyOptions.Default, temporary: true), problems);
         }
 
-        foreach (var app in profile.AppsToClose)
-            Note(ApplyTweak(CloseApp.Define(app, user), ApplyOptions.Default, temporary: true), problems);
+        var installed = TryGameOf(exePath);
+        CloseApps(profile, processId, installed, problems);
+        if (profile.LowerBackgroundPriority)
+            LowerBackgroundApps(profile.ExePath, processId, installed, problems);
 
-        if (profile.Priority is { } priority)
-            Try(() => system.Processes.SetPriority(processId, priority), $"Couldn't set the game's priority to {priority}", problems);
+        var offer = ChangeGameProcess(profile, processId, installed, problems);
 
         if (profile.RaiseTimerResolution)
             Try(system.Timer.Raise, "Couldn't raise the timer resolution", problems);
 
         StartProfileTuning(profile, problems);
 
-        var game = GameName(exePath);
+        var game = installed?.Name ?? GameName(exePath);
         _log.LogInformation("Started the profile for {Game} for {User}: {Problems} problems", exePath, user, problems.Count);
         return problems.Count == 0
             ? new(true, $"Profile applied for {game}.", [])
-            : new(false, $"Profile applied for {game}, except: {string.Join(" ", problems)}", problems);
+            : new(false, $"Profile applied for {game}, except: {string.Join(" ", problems)}", problems) { OfferedTweakId = offer };
     }
 
     /// <summary>The game closed (and its grace period passed): undoes every temporary change and reopens closed apps.</summary>
@@ -184,18 +185,21 @@ public sealed partial class Engine
         }
     }
 
-    private string GameName(string exePath)
+    private string GameName(string exePath) =>
+        TryGameOf(exePath)?.Name ?? Path.GetFileNameWithoutExtension(WinPath.FileName(exePath));
+
+    /// <summary>The installed game an .exe starts, or null when no listed game has it or the games can't be listed.</summary>
+    private InstalledGame? TryGameOf(string exePath)
     {
         try
         {
-            if (GameOf(exePath) is { } game)
-                return game.Name;
+            return GameOf(exePath);
         }
         catch (Exception ex)
         {
             _log.LogWarning(ex, "Couldn't list installed games");
+            return null;
         }
-        return Path.GetFileNameWithoutExtension(WinPath.FileName(exePath));
     }
 
     /// <summary>
@@ -240,17 +244,22 @@ public sealed partial class Engine
             tweaks.FirstOrDefault(t => t.Steps.OfType<Power.PowerPlanStep>().Any(p => Power.PowerModes.PlansWithoutModes.Contains(p.Plan))) is { } plan)
             return $"'{mode.Name}' only works on the Balanced power plan, and '{plan.Name}' switches away from it, so a profile can't have both.";
 
+        var game = profile.AppsToClose.Count > 0 ? TryGameOf(profile.ExePath) : null;
         foreach (var app in profile.AppsToClose)
         {
             if (!PerGameTweak.IsProgramPath(app))
                 return $"'{app}' isn't a full path to a program.";
             if (WinPath.Same(app, profile.ExePath))
                 return "A profile can't close its own game.";
+            if (HardRules.IsAntiCheat(app))
+                return $"'{WinPath.FileName(app)}' is anti-cheat, so a profile never closes it or lowers its priority.";
             if (HardRules.Violation(new ProcessTarget(app)) is not null)
                 return $"'{WinPath.FileName(app)}' is part of Windows, so a profile never closes it.";
+            if (IsLauncherNeededBy(game, app))
+                return $"{game!.Name} needs Battle.net running, so its profile never closes {WinPath.FileName(app)} or lowers its priority.";
         }
 
-        return WhyNotTuningInProfile(profile);
+        return WhyNotCoresInProfile(profile) ?? WhyNotTuningInProfile(profile);
     }
 
     private string? WhyNotInProfile(TweakDefinition tweak)

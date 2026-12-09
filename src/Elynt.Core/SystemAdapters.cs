@@ -68,6 +68,9 @@ public sealed record SystemAdapters(
 
     /// <summary>The system timer's resolution, for per-game profiles.</summary>
     public Profiles.ITimerResolution Timer { get; init; } = new Profiles.NoTimerResolution();
+
+    /// <summary>The processor's CPU sets, for keeping a game on some of its cores. Without it, profiles offer no core choice.</summary>
+    public Profiles.ICpuSets? CpuSets { get; init; }
     /// <summary>Plug and Play devices. Tweaks with device steps fail without it.</summary>
     public Devices.IDevices? PnpDevices { get; init; }
 

@@ -119,6 +119,19 @@ public class ProfileRunnerTests : IDisposable
     }
 
     [Fact]
+    public void A_game_that_refuses_its_priority_gets_a_problem_note_that_opens_the_registry_route()
+    {
+        Assert.True(EngineFor(User).SaveProfile(new GameProfile(Valorant) { Priority = GamePriority.High }).Succeeded);
+        _processes.Refuse(1);
+
+        Launch(Valorant, 1);
+
+        var note = Assert.Single(_notes.Take(User));
+        Assert.Equal((ProfileNoteKind.Problem, "gaming.high-priority-at-launch"), (note.Kind, note.TweakId));
+        Assert.Contains("\"Start a game at high priority\"", note.Message);
+    }
+
+    [Fact]
     public void A_second_game_started_during_the_first_one_s_grace_period_is_skipped_too()
     {
         Launch(Valorant, 1);

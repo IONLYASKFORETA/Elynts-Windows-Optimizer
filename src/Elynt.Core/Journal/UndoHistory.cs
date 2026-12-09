@@ -22,6 +22,12 @@ internal enum ChangeKind
     /// <summary>A background app a per-game profile closed, saved as <c>profile.close-app|C:\path\app.exe</c>.</summary>
     ClosedApp,
 
+    /// <summary>
+    /// Background apps a per-game profile set to Below normal priority while its game ran, saved as
+    /// <c>profile.lower-priority|C:\path\game.exe</c>.
+    /// </summary>
+    LoweredApps,
+
     /// <summary>A startup item switched on or off, saved as <c>startup:item-id</c>.</summary>
     StartupSwitch,
 }
@@ -115,6 +121,8 @@ internal sealed class UndoHistory(
             return (ChangeKind.Service, tweakId[ServiceChange.IdPrefix.Length..]);
         if (tweakId.StartsWith(CloseApp.IdPrefix, StringComparison.Ordinal))
             return (ChangeKind.ClosedApp, tweakId[CloseApp.IdPrefix.Length..]);
+        if (tweakId.StartsWith(LowerPriority.IdPrefix, StringComparison.Ordinal))
+            return (ChangeKind.LoweredApps, tweakId[LowerPriority.IdPrefix.Length..]);
         return (tweakId.Contains(PerGameTweak.Separator) ? ChangeKind.PerGameTweak : ChangeKind.Tweak, tweakId);
     }
 
@@ -130,6 +138,9 @@ internal sealed class UndoHistory(
         (ChangeKind.Service, var serviceName) => ServiceChange.Resolve(serviceName, change, system),
         // Reopened as the account that had it open.
         (ChangeKind.ClosedApp, var exePath) => CloseApp.Define(exePath, change?.User ?? ""),
+        // The apps it lowered, from what it saved, so a check for drift looks at those same processes.
+        (ChangeKind.LoweredApps, var gameExe) => LowerPriority.Define(
+            gameExe, change?.Steps.OfType<LoweredPriorityRecord>().Select(r => (r.ProcessId, r.ExePath)) ?? []),
         _ => catalogue.TryGet(tweakId, out var tweak) ? tweak : null,
     };
 

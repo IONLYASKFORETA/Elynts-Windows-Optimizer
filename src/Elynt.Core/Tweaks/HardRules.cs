@@ -36,6 +36,31 @@ public static partial class HardRules
         "stornvme", "iaStorVD", "storport", "CNG", "ksecdd", "Wdf01000", "WdFilter", "WdBoot", "CI", "msrpc", "fltmgr",
     };
 
+    /// <summary>
+    /// Anti-cheat programs and the programs behind the anti-cheat services above, by .exe. A per-game profile never
+    /// closes them or lowers their priority: a game whose anti-cheat stops responding is kicked or won't start.
+    /// </summary>
+    public static IReadOnlySet<string> AntiCheatPrograms { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        // Riot Vanguard
+        "vgc.exe", "vgtray.exe",
+        // FACEIT
+        "FACEIT.exe", "FACEITService.exe",
+        // BattlEye
+        "BEService.exe", "BEService_x64.exe",
+        // Easy Anti-Cheat, and the launcher it starts protected games through
+        "EasyAntiCheat.exe", "EasyAntiCheat_EOS.exe", "EasyAntiCheat_launcher.exe", "start_protected_game.exe",
+        // EA Javelin
+        "EAAntiCheat.GameService.exe", "EAAntiCheat.Installer.exe",
+        // PunkBuster
+        "PnkBstrA.exe", "PnkBstrB.exe",
+        // Tencent ACE
+        "SGuard64.exe", "SGuardSvc64.exe",
+    };
+
+    /// <summary>Whether the .exe is an anti-cheat program (see <see cref="AntiCheatPrograms"/>).</summary>
+    public static bool IsAntiCheat(string exePath) => AntiCheatPrograms.Contains(Path.GetFileName(exePath.Replace('\\', '/')));
+
     private static readonly string[] UserFolders =
     [
         "Documents", "Downloads", "Desktop", "Pictures", "Music", "Videos", "Saved Games", "Favorites", "Contacts",
@@ -54,7 +79,9 @@ public static partial class HardRules
         FileTarget file when IsUserFolder(file.Path) => "user folders and game saves are never touched",
         PackageTarget package when IsEdge(package.PackageName) => "Edge and WebView2 are never removed",
         ProcessTarget process when IsInWindowsFolder(process.ExePath) =>
-            $"{Path.GetFileName(process.ExePath.Replace('\\', '/'))} is part of Windows, so it is never closed",
+            $"{Path.GetFileName(process.ExePath.Replace('\\', '/'))} is part of Windows, so it is never closed or slowed",
+        ProcessTarget process when IsAntiCheat(process.ExePath) =>
+            $"{Path.GetFileName(process.ExePath.Replace('\\', '/'))} is anti-cheat, so it is never closed or slowed",
         ScanExclusionTarget exclusion => ExclusionViolation(exclusion.Folder),
         UpdatePauseTarget pause when pause.Days is < 1 or > UpdateControl.UpdatePauseStep.MaxDays =>
             $"updates are paused at most {UpdateControl.UpdatePauseStep.MaxDays} days (Windows' own limit), never blocked",
