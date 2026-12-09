@@ -25,6 +25,15 @@ public sealed record PlaySession(Guid Id, string GameId, string Game, string Exe
 
     /// <summary>Its frame-by-frame detail is kept: only a game's last 10 sessions keep it.</summary>
     public bool FrameDetail { get; init; }
+
+    /// <summary>What it ran with (the changes on, the profile, the versions), read when it was kept. Null only before then.</summary>
+    public SessionTags? Tags { get; init; }
+
+    /// <summary>
+    /// Why it is left out of before-and-after, besides a failed capture: an in-game finding or a spot test that was
+    /// running. Empty for an ordinary session.
+    /// </summary>
+    public IReadOnlyList<string> Marks { get; init; } = [];
 }
 
 /// <summary>One measured minute of a play session.</summary>

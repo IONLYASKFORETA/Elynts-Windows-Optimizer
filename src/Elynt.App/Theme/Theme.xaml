@@ -263,6 +263,45 @@
             </DataTrigger>
         </Style.Triggers>
     </Style>
+    <!-- A verdict on Results (a VerdictPill's Look): "Better" in the accent wave's outline, "Worse" orange as a risk,
+         "No clear difference" plain and "Not enough play yet" dim. Never green, which is the connection dot's. -->
+    <Style x:Key="VerdictPill" TargetType="Border" BasedOn="{StaticResource Pill}">
+        <Setter Property="Margin" Value="0" />
+        <Setter Property="TextElement.Foreground" Value="{StaticResource Theme.Text}" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Look}" Value="Better">
+                <Setter Property="BorderBrush" Value="{DynamicResource Theme.AccentWave}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Look}" Value="Worse">
+                <Setter Property="Background" Value="{StaticResource Theme.OrangeTint}" />
+                <Setter Property="BorderBrush" Value="{StaticResource Theme.OrangeEdge}" />
+                <Setter Property="TextElement.Foreground" Value="{StaticResource Theme.Orange}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Look}" Value="Dim">
+                <Setter Property="TextElement.Foreground" Value="{StaticResource Theme.TextDim}" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+    <!-- A verdict pill with its arrow, if it has one: the content of a ContentControl whose Content is a VerdictPill. -->
+    <DataTemplate x:Key="VerdictPillTemplate">
+        <Border Style="{StaticResource VerdictPill}">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{Binding Arrow}" Margin="0,0,5,0">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Icon}">
+                            <Setter Property="FontSize" Value="11" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasArrow}" Value="False">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <TextBlock Text="{Binding Text}" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </StackPanel>
+        </Border>
+    </DataTemplate>
     <!-- Tinted boxes for warnings: orange for "read this first", red for what can't be undone. -->
     <Style x:Key="WarningBox" TargetType="Border">
         <Setter Property="Background" Value="{StaticResource Theme.OrangeTint}" />

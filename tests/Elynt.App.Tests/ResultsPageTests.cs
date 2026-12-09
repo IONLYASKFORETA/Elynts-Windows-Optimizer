@@ -7,7 +7,7 @@ namespace Elynt.App.Tests;
 
 /// <summary>
 /// The Results page against the screenshot tour's made-up PC, served over a real pipe as the app sees it: the games
-/// with play sessions, the selected game's report in the detail pane, its switches and Clear.
+/// with play sessions and their verdicts, the selected game's report in the detail pane, its switches and Clear.
 /// </summary>
 public sealed class ResultsPageTests : IAsyncLifetime
 {
@@ -44,39 +44,61 @@ public sealed class ResultsPageTests : IAsyncLifetime
     }
 
     [Fact(Timeout = 10_000)]
-    public async Task The_page_lists_games_newest_played_first_with_their_last_session()
+    public async Task The_page_lists_games_newest_played_first_with_their_newest_verdicts()
     {
         var page = await OpenAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(["VALORANT", "Fortnite"], page.Games.Select(g => g.Name));
+        Assert.Equal(["VALORANT", "Fortnite", "Counter-Strike 2", "The Witcher 3: Wild Hunt"], page.Games.Select(g => g.Name));
         Assert.True(page.MeasureEveryGame);
         Assert.False(page.HasNoGames);
+        Assert.Equal(
+            [PillLook.Dim, PillLook.Better, PillLook.Worse, PillLook.Dim],
+            page.Games.Select(g => g.Pill!.Look));
 
         var valorant = page.Games[0];
         Assert.True(valorant.LastFailed);
-        Assert.Equal($"Couldn't measure the last session: {SamplePc.StoppedCapture}", valorant.Detail);
+        Assert.Equal(("Not enough play yet", "About 4 more play sessions after the changes"), (valorant.Pill!.Text, valorant.Detail));
         Assert.StartsWith("Today, ", valorant.When);
 
         var fortnite = page.Games[1];
-        Assert.True(fortnite.GpuBound);
-        Assert.Equal("142 fps average · 105 fps 1% lows · 4 min measured", fortnite.Detail);
+        Assert.Equal("1% lows up, average FPS about the same", fortnite.Detail);
+        Assert.Equal("Average FPS down, 1% lows about the same", page.Games[2].Detail);
+        var witcher = page.Games[3];
+        Assert.Equal("Started again after an update", witcher.Pill!.Text);
+        Assert.Matches("^Game update to 4.0.4.71 on .+: earlier play sessions aren't compared$", witcher.Detail);
     }
 
     [Fact(Timeout = 10_000)]
-    public async Task A_game_whose_newest_session_failed_shows_why_and_its_last_measured_session()
+    public async Task A_game_whose_newest_session_failed_shows_why_under_its_verdict()
     {
         var page = await OpenAsync(TestContext.Current.CancellationToken);
 
         // The newest played game is selected first.
         var report = page.Report!;
         Assert.Equal("VALORANT", report.Name);
-        Assert.Equal("2 play sessions", report.Summary);
+        Assert.Equal("6 play sessions", report.Summary);
+        Assert.Equal((PillLook.Dim, "About 4 more play sessions after the changes"), (report.Pill!.Look, report.VerdictReason));
         Assert.Equal(SamplePc.StoppedCapture, report.LatestFailure);
-        Assert.StartsWith("Yesterday, ", report.LastMeasuredWhen);
-        Assert.Equal(("Average FPS", "239 fps"), (report.Numbers[0].Label, report.Numbers[0].Value));
         Assert.False(report.GpuBound);
-        Assert.Equal([true, false], report.Sessions.Select(s => s.Failed));
+        Assert.Equal([true, false, false, false, false, false], report.Sessions.Select(s => s.Failed));
         Assert.Contains("Couldn't measure this session", report.Sessions[0].Text);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task A_game_with_a_verdict_leads_its_report_with_it_the_changes_compared_and_range_bars()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var page = await OpenAsync(ct);
+
+        await page.SelectAsync(page.Games.Single(g => g.Name == "Fortnite")).WaitAsync(ct);
+
+        var report = page.Report!;
+        Assert.Equal((PillLook.Better, "1% lows up, average FPS about the same"), (report.Pill!.Look, report.VerdictReason));
+        Assert.Equal("Low Latency Mode: On, Turn off multiplane overlay", report.ChangesCompared);
+        Assert.Equal(["Average FPS", "1% lows", "Stutters", "Input lag"], report.Ranges.Select(r => r.Label));
+        Assert.StartsWith("Bars show the likely range.", report.RangeNote);
+        Assert.Equal("4 play sessions compared from before the changes, 4 from after.", report.SessionsCompared);
+        Assert.False(report.ShowLastSession);
     }
 
     [Fact(Timeout = 10_000)]
@@ -128,8 +150,8 @@ public sealed class ResultsPageTests : IAsyncLifetime
 
         await page.ClearAsync().WaitAsync(ct);
 
-        Assert.Equal("Cleared VALORANT's 2 play sessions. Its next play starts afresh.", page.Message);
-        Assert.Equal(["Fortnite"], page.Games.Select(g => g.Name));
+        Assert.Equal("Cleared VALORANT's 6 play sessions. Its next play starts afresh.", page.Message);
+        Assert.Equal(["Fortnite", "Counter-Strike 2", "The Witcher 3: Wild Hunt"], page.Games.Select(g => g.Name));
         Assert.Equal("Fortnite", page.Report?.Name);
     }
 

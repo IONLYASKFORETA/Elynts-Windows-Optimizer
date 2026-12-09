@@ -1,11 +1,23 @@
+using System.Text.Json.Serialization;
+
 namespace Elynt.Core.Measuring;
 
 /// <summary>The Results page's list: every game with play sessions, newest played first, and the switch for all games.</summary>
 /// <param name="MeasureEveryGame">The "Measure every game I play" switch. On by default.</param>
 public sealed record ResultsList(bool MeasureEveryGame, IReadOnlyList<GameResult> Games);
 
-/// <summary>One game on the Results page: its name, how many play sessions it has and the newest of them.</summary>
-public sealed record GameResult(string GameId, string Name, int Sessions, SessionView Latest);
+/// <summary>
+/// One game on the Results page: its name, how many play sessions it has, the newest of them, and its newest
+/// before-and-after.
+/// </summary>
+public sealed record GameResult(string GameId, string Name, int Sessions, SessionView Latest)
+{
+    /// <summary>The newest before-and-after since the last update, or null when there is none.</summary>
+    public Comparison? Newest { get; init; }
+
+    /// <summary>The update that started the game's comparison again, or null when none has.</summary>
+    public StartedAgain? StartedAgain { get; init; }
+}
 
 /// <summary>A play session as the window shows it: when, and its numbers or why it couldn't be measured.</summary>
 /// <param name="Failure">Why it couldn't be measured, or null when it was.</param>
@@ -27,6 +39,22 @@ public sealed record GameReport(string GameId, string Name, bool Measured, bool 
 {
     /// <summary>The newest session with measured minutes, in full, or null when none has any.</summary>
     public SessionDetail? LastMeasured { get; init; }
+
+    /// <summary>Every before-and-after, newest first: one per group of changes made between two play sessions.</summary>
+    public IReadOnlyList<Comparison> Comparisons { get; init; } = [];
+
+    /// <summary>The update that started the game's comparison again, or null when none has.</summary>
+    public StartedAgain? StartedAgain { get; init; }
+
+    /// <summary>
+    /// Changes on in the newest play session with no before-and-after: made before the game was first measured, or
+    /// with an update. Only an on-off test or a spot test can check them.
+    /// </summary>
+    public IReadOnlyList<ComparedChange> WithoutBefore { get; init; } = [];
+
+    /// <summary>The newest before-and-after since the last update, the one the report leads with, or null when there is none.</summary>
+    [JsonIgnore]
+    public Comparison? Newest => Comparisons.FirstOrDefault(c => StartedAgain is null || c.ChangedBy > StartedAgain.At);
 }
 
 /// <summary>A measured session's minutes and, while its frame detail is kept, its frame times for the chart.</summary>

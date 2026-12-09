@@ -40,8 +40,10 @@ rather than to the page's resources (CI fails on a colour outside `Theme/`).
   `Link` (a Hyperlink). Nothing smaller than 12 px, Windows' smallest text.
 - **Boxes:** `Card`, `Pill` (sets its text to 12 px: leave the TextBlock's size unset), `Pill.Warning` (orange: a risk),
   `Pill.Danger` (red: "Destructive", "Can't be undone"), `ReversibilityPill` + `LockPill` (a tweak's reversibility and
-  lock, danger or plain), `RestartPill` + `RestartPillText` (a repair tool's restart need), `WarningBox` (orange: read
-  this first), `DangerBox` (red: can't be undone), `CodeBox` (monospace), `GuideFold` (an Expander as a card that
+  lock, danger or plain), `RestartPill` + `RestartPillText` (a repair tool's restart need), `VerdictPillTemplate` (a
+  verdict, as the template of a ContentControl showing a `VerdictPill`: "Better" in the accent wave's outline with an up
+  arrow, "Worse" orange with a down arrow, "No clear difference" plain, "Not enough play yet" dim), `WarningBox` (orange:
+  read this first), `DangerBox` (red: can't be undone), `CodeBox` (monospace), `GuideFold` (an Expander as a card that
   folds open: a BIOS guide, Gaming's advice).
 - **Lists:**
   - `CardList`: a ListBox of `Row` cards (hover shade, red edge when selected, text wraps). Any list of things.

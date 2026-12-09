@@ -38,4 +38,15 @@ public sealed class RealGameSourcesTests : IDisposable
         Assert.NotNull(pc.Value(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuild"));
         Assert.Empty(pc.SubKeys(@"SOFTWARE\Elynt\DoesNotExist"));
     }
+
+    [Fact]
+    public void Reads_an_exes_file_version_and_none_from_a_file_without_one()
+    {
+        IGameSources pc = new WindowsGameSources();
+
+        Assert.Matches(@"^\d+\.\d+\.\d+\.\d+$", pc.FileVersion(Path.Combine(Environment.SystemDirectory, "cmd.exe")));
+        // An empty file has no version, and a missing one can't be read.
+        Assert.Null(pc.FileVersion(Path.Combine(_folder, "Game", "Game.exe")));
+        Assert.Null(pc.FileVersion(Path.Combine(_folder, "missing.exe")));
+    }
 }

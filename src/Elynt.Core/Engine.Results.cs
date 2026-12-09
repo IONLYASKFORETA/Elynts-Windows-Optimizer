@@ -1,5 +1,7 @@
+using Elynt.Core.Drivers;
 using Elynt.Core.Games;
 using Elynt.Core.Measuring;
+using Elynt.Core.Profiles;
 using Microsoft.Extensions.Logging;
 
 namespace Elynt.Core;
@@ -37,6 +39,12 @@ public sealed partial class Engine
 
     private readonly ISessionStore _sessions = sessions ?? new InMemorySessionStore();
 
+    /// <summary>
+    /// Mixed into each before-and-after's bootstrap with its sessions' start times: fixed, unless a test swaps the
+    /// random source, so the same sessions always give the same range.
+    /// </summary>
+    private readonly int _resampleSeed = random?.Next() ?? 0;
+
     public MeasuredGame? MeasuredGameFor(string exePath)
     {
         if (GameOf(exePath) is not { } game)
@@ -48,6 +56,7 @@ public sealed partial class Engine
 
     public void SavePlaySession(PlaySession session, IReadOnlyList<float> frameTimesMs)
     {
+        session = session with { Tags = session.Tags ?? TagsFor(session) };
         var book = _sessions.Load(user);
         var keepFrames = frameTimesMs.Count > 0;
         if (keepFrames)
@@ -77,7 +86,15 @@ public sealed partial class Engine
             .GroupBy(s => s.GameId, StringComparer.OrdinalIgnoreCase)
             .Select(sessions => (Latest: sessions.MaxBy(s => s.StartedAt)!, Count: sessions.Count()))
             .OrderByDescending(game => game.Latest.StartedAt)
-            .Select(game => new GameResult(game.Latest.GameId, game.Latest.Game, game.Count, View(game.Latest)))
+            .Select(game =>
+            {
+                var compared = Compare(book, game.Latest.GameId, newestOnly: true);
+                return new GameResult(game.Latest.GameId, game.Latest.Game, game.Count, View(game.Latest))
+                {
+                    Newest = compared.Newest,
+                    StartedAgain = compared.StartedAgain,
+                };
+            })
             .ToList();
         return new ResultsList(book.Settings.EveryGame, games);
     }
@@ -87,11 +104,78 @@ public sealed partial class Engine
         var book = _sessions.Load(user);
         var sessions = book.Sessions.Where(s => SameGame(s.GameId, gameId)).OrderByDescending(s => s.StartedAt).ToList();
         var measured = sessions.FirstOrDefault(s => s.Totals is not null);
+        var compared = Compare(book, gameId, newestOnly: false);
         return new GameReport(gameId, NameOf(book, gameId), book.Settings.IsGameOn(gameId), book.Settings.EveryGame, [.. sessions.Select(View)])
         {
             LastMeasured = measured is null ? null : new SessionDetail(measured.Id, measured.Blocks, Chart(measured)),
+            Comparisons = compared.Comparisons,
+            StartedAgain = compared.StartedAgain,
+            WithoutBefore = compared.WithoutBefore,
         };
     }
+
+    /// <summary>
+    /// The game's before-and-afters, or with <paramref name="newestOnly"/> just the newest since the last update. The
+    /// same sessions always give the same ranges, so a verdict never changes between reads.
+    /// </summary>
+    private GameComparisons Compare(SessionBook book, string gameId, bool newestOnly)
+    {
+        var entries = journal.EntriesFor(user).ToDictionary(e => e.Id);
+        string Name(SessionChange change) =>
+            entries.TryGetValue(change.Id, out var entry) ? History.NameOf(entry)
+            : catalogue.TryGet(change.TweakId, out var tweak) ? tweak.Name
+            : change.TweakId;
+        return BeforeAndAfter.Of(book.Sessions.Where(s => SameGame(s.GameId, gameId)), Name, NameOf(book, gameId), _resampleSeed, newestOnly);
+    }
+
+    /// <summary>
+    /// What the session ran with, read as it is kept: the changes on in this account's Undo history (not the temporary
+    /// ones a per-game profile makes, which the profile stands for), the game's per-game profile and its tuning, the
+    /// Windows build, the graphics driver and the game .exe's version. A value that can't be read is left empty.
+    /// </summary>
+    private SessionTags TagsFor(PlaySession session)
+    {
+        var changes = journal.EntriesFor(user)
+            .Where(e => !e.Temporary && e.Status is Journal.EntryStatus.Applying or Journal.EntryStatus.Applied)
+            .Select(e => new SessionChange(e.Id, e.TweakId))
+            .ToList();
+        var profile = ProfileFor(session.ExePath);
+        return new SessionTags(changes, ProfileKey(profile), TuningKey(profile), Read(() => system.System.OsBuild), Read(GpuDriver),
+            Read(() => (system.Games ?? NoGameSources.Instance).FileVersion(session.ExePath)));
+
+        string? Read(Func<string?> read)
+        {
+            try
+            {
+                return read() is { Length: > 0 } value ? value : null;
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning(ex, "Couldn't read a play session's tag");
+                return null;
+            }
+        }
+    }
+
+    /// <summary>Each graphics card's driver version, as the Drivers page shows it.</summary>
+    private string? GpuDriver() => system.Drivers?.Inventory.DisplayAdapters() is { Count: > 0 } adapters
+        ? string.Join(", ", adapters.Select(a => DriverVersions.Display(a.Vendor, a.DriverVersion, a.VendorVersion)))
+        : null;
+
+    /// <summary>The profile's changes apart from its tuning, as a key that changes when they do.</summary>
+    private static string? ProfileKey(GameProfile? profile) => profile is null ? null : string.Join(";",
+        string.Join(",", profile.TweakIds),
+        string.Join(",", profile.AppsToClose.Order(StringComparer.OrdinalIgnoreCase)),
+        profile.Priority?.ToString() ?? "",
+        profile.RaiseTimerResolution ? "timer" : "");
+
+    /// <summary>The profile's GPU and CPU tuning, as a key that changes when it does; null when it has none.</summary>
+    private static string? TuningKey(GameProfile? profile) => profile is null || (profile.GpuTuning.Count == 0 && profile.CpuTuning is null)
+        ? null
+        : string.Join(";", profile.GpuTuning
+            .OrderBy(gpu => gpu.DeviceId, StringComparer.Ordinal)
+            .Select(gpu => $"{gpu.DeviceId}:{string.Join(",", gpu.Values.OrderBy(v => v.Key, StringComparer.Ordinal).Select(v => $"{v.Key}={v.Value}"))}")
+            .Append(profile.CpuTuning?.ToString() ?? ""));
 
     public MeasuringResult SetMeasuring(string? gameId, bool on)
     {

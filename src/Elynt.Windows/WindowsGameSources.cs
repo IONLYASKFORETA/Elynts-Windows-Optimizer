@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Elynt.Core.Games;
 using Microsoft.Win32;
 
@@ -42,6 +43,16 @@ public sealed class WindowsGameSources : IGameSources
         using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
         using var key = root.OpenSubKey(keyPath);
         return key?.GetValue(name) as string;
+    }, null);
+
+    public string? FileVersion(string path) => Try(() =>
+    {
+        if (!File.Exists(path))
+            return null;
+        var info = FileVersionInfo.GetVersionInfo(path);
+        return info.FileMajorPart + info.FileMinorPart + info.FileBuildPart + info.FilePrivatePart == 0
+            ? null
+            : $"{info.FileMajorPart}.{info.FileMinorPart}.{info.FileBuildPart}.{info.FilePrivatePart}";
     }, null);
 
     private static T Try<T>(Func<T> read, T fallback)
