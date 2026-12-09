@@ -415,6 +415,30 @@ public sealed class PipeContractTests : IAsyncLifetime
         await Assert.ThrowsAsync<ServiceConnectionLostException>(() => sending);
     }
 
+    [Theory(Timeout = 10_000)]
+    [InlineData(1024)]
+    [InlineData(4096)]
+    [InlineData(5000)]
+    public async Task A_whole_reply_is_answered_whatever_its_length_without_waiting_for_more(int bytes)
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        var pipeName = $"elynt-test-{Guid.NewGuid():N}";
+        await using var service = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        var accepted = service.WaitForConnectionAsync(cancellation);
+        await using var window = await EnginePipeClient.ConnectAsync(pipeName, cancellation: cancellation);
+        await accepted;
+        var asking = window.ListTweaksAsync(cancellation);
+        using (var reader = new StreamReader(service, leaveOpen: true))
+            await reader.ReadLineAsync(cancellation);
+
+        // One reply that fills the window's read exactly, and then the service waits for the next command.
+        var reply = EngineProtocol.Serialize(new EngineResponse(Tweaks: []));
+        await service.WriteAsync(System.Text.Encoding.UTF8.GetBytes(reply + new string(' ', bytes - reply.Length - 2) + "\r\n"), cancellation);
+        await service.FlushAsync(cancellation);
+
+        Assert.Empty(await asking);
+    }
+
     [Fact(Timeout = 10_000)]
     public async Task A_reply_cut_off_by_the_service_going_says_the_connection_was_lost_part_way()
     {

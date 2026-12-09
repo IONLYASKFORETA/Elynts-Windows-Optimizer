@@ -13,9 +13,10 @@ public sealed class WindowsQosPolicies : IQosPolicies
 {
     public QosPolicy? Find(string name, QosStore store)
     {
+        // A missing policy is a quiet error, but it still leaves PowerShell's exit code at 1 unless the script says 0.
         var json = PowerShell(
             $"Get-NetQosPolicy -Name {Quote(name)}{StoreArgument(store)} -ErrorAction SilentlyContinue | " +
-            "Select-Object Name, AppPathNameMatchCondition, DSCPAction, ThrottleRateAction | ConvertTo-Json -Compress");
+            "Select-Object Name, AppPathNameMatchCondition, DSCPAction, ThrottleRateAction | ConvertTo-Json -Compress; exit 0");
         return string.IsNullOrWhiteSpace(json) ? null : Parse(json);
     }
 

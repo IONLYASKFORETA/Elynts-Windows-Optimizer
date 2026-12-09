@@ -379,17 +379,18 @@ public sealed partial class EnginePipeClient : IAsyncDisposable
     private sealed class Connection : IAsyncDisposable
     {
         private readonly NamedPipeClientStream _pipe;
-        private readonly StreamReader _reader;
         private readonly StreamWriter _writer;
         private readonly SemaphoreSlim _oneAtATime = new(1, 1);
-        private readonly char[] _read = new char[4096];
+        // The service's messages as they arrive: bytes straight from the pipe, decoded as they come.
+        private readonly byte[] _bytes = new byte[4096];
+        private readonly char[] _read = new char[System.Text.Encoding.UTF8.GetMaxCharCount(4096)];
+        private readonly System.Text.Decoder _decoder = System.Text.Encoding.UTF8.GetDecoder();
         private int _readFrom, _readTo;
         private readonly System.Text.StringBuilder _line = new();
 
         private Connection(NamedPipeClientStream pipe)
         {
             _pipe = pipe;
-            _reader = new StreamReader(pipe, leaveOpen: true);
             _writer = new StreamWriter(pipe, leaveOpen: true) { AutoFlush = true };
         }
 
@@ -411,7 +412,8 @@ public sealed partial class EnginePipeClient : IAsyncDisposable
         /// <summary>
         /// The service's next message, which ends with its newline, or null when the pipe ends first. A line cut off by the
         /// service going part-way through writing it was never sent whole, so it counts as the connection being lost,
-        /// where reading lines would hand over its start as if it were a message.
+        /// where reading lines would hand over its start as if it were a message. It reads the pipe itself, which hands
+        /// over whatever has arrived: a reader that fills its buffer would wait for more after a reply that fills it.
         /// </summary>
         private async Task<string?> ReadWholeLineAsync(CancellationToken cancellation)
         {
@@ -420,10 +422,12 @@ public sealed partial class EnginePipeClient : IAsyncDisposable
             {
                 if (_readFrom == _readTo)
                 {
-                    _readTo = await _reader.ReadAsync(_read, cancellation);
-                    _readFrom = 0;
-                    if (_readTo == 0)
+                    var read = await _pipe.ReadAsync(_bytes, cancellation);
+                    if (read == 0)
                         return null;
+                    _readTo = _decoder.GetChars(_bytes, 0, read, _read, 0);
+                    _readFrom = 0;
+                    continue;
                 }
                 var newline = Array.IndexOf(_read, '\n', _readFrom, _readTo - _readFrom);
                 if (newline < 0)
@@ -499,7 +503,6 @@ public sealed partial class EnginePipeClient : IAsyncDisposable
         public async ValueTask DisposeAsync()
         {
             await _pipe.DisposeAsync();
-            _reader.Dispose();
             try
             {
                 await _writer.DisposeAsync();
