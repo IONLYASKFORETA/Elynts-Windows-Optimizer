@@ -411,6 +411,28 @@ public sealed class PipeContractTests : IAsyncLifetime
     }
 
     [Fact(Timeout = 10_000)]
+    public async Task A_reply_cut_off_by_the_service_going_says_the_connection_was_lost_part_way()
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        var pipeName = $"elynt-test-{Guid.NewGuid():N}";
+        var service = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        var accepted = service.WaitForConnectionAsync(cancellation);
+        await using var window = await EnginePipeClient.ConnectAsync(pipeName, cancellation: cancellation);
+        await accepted;
+        var asking = window.ListTweaksAsync(cancellation);
+        using (var reader = new StreamReader(service, leaveOpen: true))
+            await reader.ReadLineAsync(cancellation);
+
+        // The service stops while writing its reply: the window gets the start of a line, then the end of the pipe.
+        await service.WriteAsync("{\"tweaks\":[{\"id\":\"gaming.game-mode-on\",\"name\":\"Keep Game"u8.ToArray(), cancellation);
+        await service.FlushAsync(cancellation);
+        await service.DisposeAsync();
+
+        var lost = await Assert.ThrowsAsync<ServiceConnectionLostException>(() => asking);
+        Assert.True(lost.MayHaveChanged);
+    }
+
+    [Fact(Timeout = 10_000)]
     public async Task Closing_the_window_while_a_long_job_runs_lets_go_and_the_job_says_the_connection_was_lost()
     {
         var cancellation = TestContext.Current.CancellationToken;

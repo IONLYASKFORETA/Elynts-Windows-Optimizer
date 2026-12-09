@@ -382,6 +382,9 @@ public sealed partial class EnginePipeClient : IAsyncDisposable
         private readonly StreamReader _reader;
         private readonly StreamWriter _writer;
         private readonly SemaphoreSlim _oneAtATime = new(1, 1);
+        private readonly char[] _read = new char[4096];
+        private int _readFrom, _readTo;
+        private readonly System.Text.StringBuilder _line = new();
 
         private Connection(NamedPipeClientStream pipe)
         {
@@ -405,6 +408,38 @@ public sealed partial class EnginePipeClient : IAsyncDisposable
             }
         }
 
+        /// <summary>
+        /// The service's next message, which ends with its newline, or null when the pipe ends first. A line cut off by the
+        /// service going part-way through writing it was never sent whole, so it counts as the connection being lost,
+        /// where reading lines would hand over its start as if it were a message.
+        /// </summary>
+        private async Task<string?> ReadWholeLineAsync(CancellationToken cancellation)
+        {
+            _line.Clear();
+            while (true)
+            {
+                if (_readFrom == _readTo)
+                {
+                    _readTo = await _reader.ReadAsync(_read, cancellation);
+                    _readFrom = 0;
+                    if (_readTo == 0)
+                        return null;
+                }
+                var newline = Array.IndexOf(_read, '\n', _readFrom, _readTo - _readFrom);
+                if (newline < 0)
+                {
+                    _line.Append(_read, _readFrom, _readTo - _readFrom);
+                    _readFrom = _readTo;
+                    continue;
+                }
+                _line.Append(_read, _readFrom, newline - _readFrom);
+                _readFrom = newline + 1;
+                if (_line.Length > 0 && _line[^1] == '\r')
+                    _line.Length--;
+                return _line.ToString();
+            }
+        }
+
         public async Task<EngineResponse> SendAsync(EngineRequest request, CancellationToken cancellation, Action<EngineEvent>? onEvent)
         {
             await _oneAtATime.WaitAsync(cancellation);
@@ -424,7 +459,7 @@ public sealed partial class EnginePipeClient : IAsyncDisposable
                     string? line;
                     try
                     {
-                        line = await _reader.ReadLineAsync(cancellation);
+                        line = await ReadWholeLineAsync(cancellation);
                     }
                     catch (Exception ex) when (IsLost(ex, cancellation))
                     {
