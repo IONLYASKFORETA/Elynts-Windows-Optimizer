@@ -265,6 +265,11 @@ public static class SamplePc
     /// after an update"). Then Fortnite yesterday, GPU-bound, and VALORANT today, a capture that stopped early. Times are
     /// from now, so the window says "Yesterday" and "Today". VALORANT is running again now, "Playing now" with one second
     /// of play in its live readout, which holds still so the shots stay the same.
+    ///
+    /// Cutting a million scripted frames into minutes takes most of a second, the same every time, and many tests build
+    /// a sample PC. So the first build in a test run keeps the sessions the recorder saved, and later builds save copies
+    /// of them, moved to their own "now", at the same points among the changes. The Engine tags each one as it is saved,
+    /// so the before-and-afters come out the same.
     /// </summary>
     private static void PlayGames(Engine engine, FakeGameSources games, LiveFeed live)
     {
@@ -272,8 +277,11 @@ public static class SamplePc
         var capture = new FakeFrameCapture();
         var now = DateTimeOffset.Now;
         var clock = new FakeClock(now.AddDays(-6));
+        var recorded = _recorded;
+        var keeping = recorded is null ? new KeepingSessions(engine) : null;
+        var played = 0;
         // Never disposed, which would end the game left running at the end.
-        _ = new SessionRecorder(events, capture, _ => engine, clock, live: live);
+        _ = new SessionRecorder(events, capture, _ => keeping ?? (IRecordingEngine)engine, clock, live: live);
         var pid = 4000;
         games.Version(Fortnite, "5.4.39.0").Version(Cs2, "1.40.8.1").Version(Valorant, "10.2.0.3118").Version(Witcher3, "4.0.4.65");
 
@@ -311,6 +319,9 @@ public static class SamplePc
                 f with { GpuBusyMs = f.FrameTimeMs * 0.97, CpuBusyMs = 4.1, InputLagMs = i % 60 == 0 ? 25 : null }))], TimeSpan.FromHours(26));
         Play(Valorant, [.. FakeFrameCapture.Steady(25, TimeSpan.FromMinutes(2)), .. FakeFrameCapture.Steady(240, TimeSpan.FromMinutes(1))], TimeSpan.Zero, StoppedCapture);
 
+        if (keeping is not null && keeping.Saved.Count == played)
+            Interlocked.CompareExchange(ref _recorded, new RecordedSessions(now, keeping.Saved), null);
+
         // Running now: 236 frames over a second, one of them a 14 ms hitch.
         capture.Next([.. Enumerable.Repeat(new FrameRow(4.2, DisplayedTimeMs: 4.2, PresentMode: "Hardware: Independent Flip", FrameType: "Application"), 235),
             new FrameRow(14, DisplayedTimeMs: 14, PresentMode: "Hardware: Independent Flip", FrameType: "Application")]);
@@ -322,6 +333,14 @@ public static class SamplePc
 
         void Play(string exe, IEnumerable<FrameRow> frames, TimeSpan? breakAfter = null, string? stopsEarly = null)
         {
+            played++;
+            if (recorded is not null)
+            {
+                var (session, frameTimes) = recorded.Sessions[played - 1];
+                var moved = now - recorded.Now;
+                engine.SavePlaySession(session with { StartedAt = session.StartedAt + moved, EndedAt = session.EndedAt + moved }, frameTimes);
+                return;
+            }
             var rows = frames.ToList();
             capture.Next(rows, stopsEarly);
             events.Start(++pid, exe, User);
@@ -331,6 +350,25 @@ public static class SamplePc
         }
 
         static FrameRow Slow(double? ms, FrameRow frame) => ms is { } slow ? frame with { FrameTimeMs = slow, DisplayedTimeMs = slow } : frame;
+    }
+
+    /// <summary>The play sessions the first sample PC of a test run saved, untagged, and the "now" they were played to.</summary>
+    private static RecordedSessions? _recorded;
+
+    private sealed record RecordedSessions(DateTimeOffset Now, IReadOnlyList<(PlaySession Session, IReadOnlyList<float> FrameTimes)> Sessions);
+
+    /// <summary>Saves each finished session to the Engine, keeping a copy of what the recorder handed over.</summary>
+    private sealed class KeepingSessions(Engine engine) : IRecordingEngine
+    {
+        public List<(PlaySession Session, IReadOnlyList<float> FrameTimes)> Saved { get; } = [];
+
+        public MeasuredGame? MeasuredGameFor(string exePath) => engine.MeasuredGameFor(exePath);
+
+        public void SavePlaySession(PlaySession session, IReadOnlyList<float> frameTimesMs)
+        {
+            Saved.Add((session, [.. frameTimesMs]));
+            engine.SavePlaySession(session, frameTimesMs);
+        }
     }
 
     private static void Check(bool succeeded, string what)

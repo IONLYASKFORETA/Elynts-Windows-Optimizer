@@ -62,7 +62,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         await _server;
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task ListTweaks_arrives_unchanged()
     {
         var tweaks = await _client.ListTweaksAsync(TestContext.Current.CancellationToken);
@@ -70,7 +70,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.ListTweaks(), tweaks);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task ListApps_arrives_unchanged()
     {
         var apps = await _client.ListAppsAsync(TestContext.Current.CancellationToken);
@@ -78,7 +78,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.ListApps(), apps);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task InstallApps_streams_progress_while_it_runs_then_the_report()
     {
         var seen = new List<InstallProgress>();
@@ -95,7 +95,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(StubEngine.Report, report);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task InstallApps_carries_the_not_reviewed_acceptance()
     {
         await _client.InstallAppsAsync(["Some.Tool"], allRuntimes: false, allowNotReviewed: true, cancellation: TestContext.Current.CancellationToken);
@@ -103,7 +103,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         Assert.Equal("InstallApps Some.Tool runtimes=False notReviewed=True", _engine.LastCall);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task SearchApps_arrives_unchanged()
     {
         var search = await _client.SearchAppsAsync("steam", TestContext.Current.CancellationToken);
@@ -112,7 +112,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.SearchApps("steam"), search);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task ListInstalledApps_arrives_unchanged()
     {
         var installed = await _client.ListInstalledAppsAsync(TestContext.Current.CancellationToken);
@@ -121,7 +121,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         Assert.True(installed.Apps[0].CanUpdate);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task Updates_and_uninstalls_stream_progress_then_the_report()
     {
         var seen = new List<InstallProgress>();
@@ -149,7 +149,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         Assert.False(EngineProtocol.IsExclusive(new SearchAppsRequest("a")));
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task Apply_arrives_unchanged()
     {
         var result = await _client.ApplyAsync("some.tweak", cancellation: TestContext.Current.CancellationToken);
@@ -158,7 +158,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.Apply("some.tweak"), result);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task Apply_carries_the_destructive_confirmation_and_advanced_mode()
     {
         await _client.ApplyAsync("some.tweak", new ApplyOptions(ConfirmDestructive: true, Advanced: true), TestContext.Current.CancellationToken);
@@ -166,7 +166,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         Assert.Equal(new ApplyOptions(ConfirmDestructive: true, Advanced: true), _engine.LastOptions);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task UndoTweak_arrives_unchanged()
     {
         var result = await _client.UndoTweakAsync("some.tweak", TestContext.Current.CancellationToken);
@@ -184,7 +184,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         Assert.Equal(new UndoTweakRequest("some.tweak"), EngineProtocol.Deserialize<EngineRequest>(line));
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task ListServices_arrives_unchanged()
     {
         var services = await _client.ListServicesAsync(TestContext.Current.CancellationToken);
@@ -192,7 +192,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.ListServices(), services);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task SetServiceStart_arrives_unchanged_with_advanced_mode()
     {
         var result = await _client.SetServiceStartAsync("Spooler", ServiceStart.Disabled, new ApplyOptions(Advanced: true), TestContext.Current.CancellationToken);
@@ -202,7 +202,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.SetServiceStart("Spooler", ServiceStart.Disabled), result);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task UndoServiceChange_arrives_unchanged()
     {
         var result = await _client.UndoServiceChangeAsync("Spooler", TestContext.Current.CancellationToken);
@@ -211,7 +211,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.UndoServiceChange("Spooler"), result);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task ListHistory_arrives_unchanged()
     {
         var history = await _client.ListHistoryAsync(TestContext.Current.CancellationToken);
@@ -219,7 +219,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.ListHistory(), history);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task UndoChange_arrives_unchanged()
     {
         var result = await _client.UndoChangeAsync(StubEngine.Change, TestContext.Current.CancellationToken);
@@ -228,7 +228,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.UndoChange(StubEngine.Change), result);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task RestoreEverything_arrives_unchanged()
     {
         var result = await _client.RestoreEverythingAsync(TestContext.Current.CancellationToken);
@@ -237,7 +237,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.RestoreEverything(), result);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task ListRepairTools_arrives_unchanged()
     {
         var tools = await _client.ListRepairToolsAsync(TestContext.Current.CancellationToken);
@@ -245,7 +245,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.ListRepairTools(), tools);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task RunRepair_streams_every_progress_line_then_the_result_unchanged()
     {
         var progress = new List<RepairProgress>();
@@ -257,7 +257,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(StubEngine.Repaired, result);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task Other_commands_still_answer_while_a_repair_runs()
     {
         _engine.HoldLongJob = new TaskCompletionSource();
@@ -272,7 +272,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         Assert.True((await repair).Succeeded);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task An_install_waits_for_a_running_repair_while_tweak_commands_still_answer()
     {
         _engine.HoldLongJob = new TaskCompletionSource();
@@ -445,7 +445,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         public void Report(RepairProgress value) => into.Add(value);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task ScanCleanup_streams_each_category_then_the_scan_unchanged()
     {
         var progress = new List<CleanupProgress>();
@@ -456,7 +456,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(StubEngine.Scan, scan);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task Clean_carries_the_ticked_categories_and_the_destructive_confirmation()
     {
         var progress = new List<CleanupProgress>();
@@ -469,7 +469,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(StubEngine.Cleaned, report);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task Weekly_cleaning_schedule_arrives_unchanged()
     {
         var set = await _client.SetWeeklyCleanupAsync(true, TestContext.Current.CancellationToken);
@@ -479,7 +479,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.GetCleanupSchedule(), await _client.GetCleanupScheduleAsync(TestContext.Current.CancellationToken));
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task Drift_commands_arrive_unchanged()
     {
         var token = TestContext.Current.CancellationToken;
@@ -497,7 +497,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         Assert.True((await _client.GetDriftSettingsAsync(token)).AutoReapply);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task Other_commands_still_answer_while_a_clean_runs()
     {
         _engine.HoldLongJob = new TaskCompletionSource();
@@ -516,7 +516,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         public void Report(CleanupProgress value) => into.Add(value);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task Choose_arrives_unchanged_for_an_option_and_for_the_default()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -531,7 +531,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         Assert.Equal("Choose gaming.power-plan default", _engine.LastCall);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task GetBiosReport_arrives_unchanged()
     {
         var report = await _client.GetBiosReportAsync(TestContext.Current.CancellationToken);
@@ -539,7 +539,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.GetBiosReport(), report);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task ListAdvice_arrives_unchanged()
     {
         var advice = await _client.ListAdviceAsync(TestContext.Current.CancellationToken);
@@ -547,7 +547,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.ListAdvice(), advice);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task GetPcOverview_arrives_unchanged()
     {
         var overview = await _client.GetPcOverviewAsync(TestContext.Current.CancellationToken);
@@ -555,7 +555,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.GetPcOverview(), overview);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task Search_arrives_unchanged()
     {
         var results = await _client.SearchAsync("steam", TestContext.Current.CancellationToken);
@@ -564,7 +564,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.Search("steam"), results);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task ListResults_arrives_unchanged()
     {
         var results = await _client.ListResultsAsync(TestContext.Current.CancellationToken);
@@ -574,7 +574,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         Assert.Equal(Verdict.Better, results.Games[0].Newest?.Verdict);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task GetGameReport_carries_the_game_and_arrives_unchanged()
     {
         var report = await _client.GetGameReportAsync(@"C:\Riot Games\VALORANT\live\VALORANT.exe", TestContext.Current.CancellationToken);
@@ -584,7 +584,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         Assert.Equal((Verdict.Better, 2, "Game update to 2.31.0.0"), (report.Newest?.Verdict, report.Comparisons.Count, report.StartedAgain?.What));
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task SetMeasuring_carries_one_game_or_every_game_and_the_switch()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -597,7 +597,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         Assert.Equal("SetMeasuring every game True", _engine.LastCall);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task ClearSessions_carries_the_game_and_arrives_unchanged()
     {
         var result = await _client.ClearSessionsAsync(@"C:\Riot Games\VALORANT\live\VALORANT.exe", TestContext.Current.CancellationToken);
@@ -665,7 +665,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         Assert.Single(await _client.ListTweaksAsync(cancellation));
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task ListChecks_carries_the_windows_desktop_readings_and_arrives_unchanged()
     {
         var desktop = new DesktopReadings(new DisplaySetup(
@@ -684,7 +684,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.ListChecks(desktop), checks);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task DismissCheck_and_ShowCheckAgain_carry_the_row_and_arrive_unchanged()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -699,7 +699,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.ShowCheckAgain(key), shown);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task ListStartupItems_arrives_unchanged()
     {
         var items = await _client.ListStartupItemsAsync(TestContext.Current.CancellationToken);
@@ -707,7 +707,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.ListStartupItems(), items);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task SetStartupItemEnabled_arrives_unchanged()
     {
         var result = await _client.SetStartupItemEnabledAsync("run:HKCU:Discord", false, TestContext.Current.CancellationToken);
@@ -716,7 +716,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.SetStartupItemEnabled("run:HKCU:Discord", false), result);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task DeleteStartupItem_carries_the_destructive_confirmation()
     {
         var result = await _client.DeleteStartupItemAsync("run:HKCU:Discord", true, TestContext.Current.CancellationToken);
@@ -725,7 +725,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.DeleteStartupItem("run:HKCU:Discord", true), result);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task CheckNewStartupItems_arrives_unchanged()
     {
         var items = await _client.CheckNewStartupItemsAsync(TestContext.Current.CancellationToken);
@@ -734,7 +734,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.CheckNewStartupItems(), items);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task StartWindowsUpdate_arrives_unchanged()
     {
         var status = await _client.StartWindowsUpdateAsync(TestContext.Current.CancellationToken);
@@ -743,7 +743,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.StartWindowsUpdate(), status);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task GetWindowsUpdateStatus_arrives_unchanged()
     {
         var status = await _client.GetWindowsUpdateStatusAsync(TestContext.Current.CancellationToken);
@@ -751,7 +751,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.GetWindowsUpdateStatus(), status);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task GetDrivers_arrives_unchanged()
     {
         var report = await _client.GetDriversAsync(TestContext.Current.CancellationToken);
@@ -759,7 +759,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.GetDrivers(), report);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task CheckDriver_arrives_unchanged()
     {
         var request = new DriverRequest(@"PCI\VEN_10DE&DEV_2786", DriverBranch.Studio, CleanInstall: true);
@@ -770,7 +770,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.CheckDriver(request), check);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task InstallDriver_arrives_unchanged()
     {
         var request = new DriverRequest(@"PCI\VEN_10DE&DEV_2786", DriverBranch.GameReady, CleanInstall: true);
@@ -798,7 +798,7 @@ public sealed class PipeContractTests : IAsyncLifetime
             Assert.IsType<DriverInstallProgressEvent>(EngineProtocol.Deserialize<EngineResponse>(line).Event).Progress);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task GetDriverCleaning_arrives_unchanged()
     {
         var report = await _client.GetDriverCleaningAsync(TestContext.Current.CancellationToken);
@@ -806,7 +806,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.GetDriverCleaning(), report);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task CleanDrivers_arrives_unchanged_and_runs_in_the_long_running_lane()
     {
         var request = new DriverCleanRequest(GpuVendor.Amd, DriverCleanMethod.Ddu, Confirmed: true);
@@ -818,7 +818,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         Assert.True(EngineProtocol.IsLongRunning(new CleanDriversRequest(request)));
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task RestoreDrivers_arrives_unchanged_and_runs_in_the_long_running_lane()
     {
         var result = await _client.RestoreDriversAsync("20261016-120000-Nvidia", TestContext.Current.CancellationToken);
@@ -833,7 +833,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         public void Report(T value) => into.Add(value);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task ListGames_arrives_unchanged()
     {
         var games = await _client.ListGamesAsync(TestContext.Current.CancellationToken);
@@ -841,7 +841,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.ListGames(), games);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task AddGame_and_RemoveGame_arrive_unchanged()
     {
         var added = await _client.AddGameAsync(@"C:\Games\Game.exe", TestContext.Current.CancellationToken);
@@ -853,7 +853,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.RemoveGame(@"C:\Games\Game.exe"), removed);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task GetGpuTuning_arrives_unchanged()
     {
         var report = await _client.GetGpuTuningAsync(TestContext.Current.CancellationToken);
@@ -861,7 +861,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.GetGpuTuning(), report);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task GPU_tuning_commands_arrive_unchanged()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -881,7 +881,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         Assert.Equal("AcceptGpuWarning intel:0", _engine.LastCall);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task PawnIO_and_sensor_commands_arrive_unchanged()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -896,7 +896,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         Assert.Equal("UninstallPawnIo", _engine.LastCall);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task CPU_tuning_commands_arrive_unchanged()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -924,7 +924,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         Assert.True(EngineProtocol.IsLongRunning(new RunCpuStressTestRequest()));
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task Profile_commands_arrive_unchanged()
     {
         var cancellation = TestContext.Current.CancellationToken;
@@ -946,7 +946,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         AssertSameJson(_engine.TakeProfileNotes(), await _client.TakeProfileNotesAsync(cancellation));
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task A_standard_account_is_refused_with_a_plain_message_and_no_command_runs()
     {
         _administrators.ConnectingAccountIsAdministrator = false;
@@ -963,7 +963,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         Assert.Equal(0, _enginesBuilt);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task An_administrator_account_is_served_as_before()
     {
         _administrators.ConnectingAccountIsAdministrator = true;
@@ -974,7 +974,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         Assert.Equal("Apply some.tweak", _engine.LastCall);
     }
 
-    [Fact]
+    [Fact(Timeout = 10_000)]
     public async Task A_failing_command_reports_an_error_and_keeps_the_connection()
     {
         _engine.Throw = true;

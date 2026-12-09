@@ -52,7 +52,8 @@ internal sealed class SessionCutter
     {
         if (_blocks.Count == 0)
             return ([], null, []);
-        var shown = _shownFps.Order().ToList();
+        var shown = _shownFps.ToArray();
+        Array.Sort(shown);
         var gpu = _blocks.Where(b => b.GpuBusyShare is not null).ToList();
         var totals = new SessionTotals(
             Minutes: _blocks.Count,
@@ -65,47 +66,88 @@ internal sealed class SessionCutter
         return (_blocks, totals, _frameTimes);
     }
 
+    /// <summary>
+    /// Closes the minute in one pass over its frames, since a minute can hold thousands of them and an hour of play
+    /// closes sixty.
+    /// </summary>
     private void CloseBlock()
     {
-        var frames = _block.ToList();
         var blockMs = _blockMs;
-        _block.Clear();
         _blockMs = 0;
-        if (frames.Where(f => f.ShaderCompile).Sum(f => f.FrameTimeMs) > blockMs / 2)
+        var count = _block.Count;
+        var shaderMs = 0d;
+        foreach (var frame in _block)
+            if (frame.ShaderCompile)
+                shaderMs += frame.FrameTimeMs;
+        if (shaderMs > blockMs / 2)
+        {
+            _block.Clear();
             return;
+        }
 
-        var averageMs = blockMs / frames.Count;
-        var shown = ShownFps(frames);
-        var stutters = frames.Count(f => f.FrameTimeMs > StutterFactor * averageMs);
-        var lags = frames.Where(f => f.InputLagMs is not null).Select(f => f.InputLagMs!.Value).ToList();
-        var gpu = frames.Where(f => f.GpuBusyMs is not null && f.FrameTimeMs > 0).Select(f => f.GpuBusyMs!.Value / f.FrameTimeMs).ToList();
-        var cpu = frames.Where(f => f.CpuBusyMs is not null).Select(f => f.CpuBusyMs!.Value).ToList();
-        var median = Median(frames.Select(f => f.FrameTimeMs));
+        var averageMs = blockMs / count;
+        var frameTimes = new double[count];
+        var shown = new List<double>(count);
+        var lags = new List<double>();
+        var gpu = new List<double>();
+        var cpu = new List<double>();
+        var modes = new List<(string Mode, int Count)>();
+        int stutters = 0, generated = 0;
+        for (var i = 0; i < count; i++)
+        {
+            var frame = _block[i];
+            frameTimes[i] = frame.FrameTimeMs;
+            if (frame.DisplayedTimeMs > 0)
+                shown.Add(1000 / frame.DisplayedTimeMs.Value);
+            if (frame.FrameTimeMs > StutterFactor * averageMs)
+                stutters++;
+            if (frame.InputLagMs is { } lag)
+                lags.Add(lag);
+            if (frame.GpuBusyMs is { } gpuBusy && frame.FrameTimeMs > 0)
+                gpu.Add(gpuBusy / frame.FrameTimeMs);
+            if (frame.CpuBusyMs is { } cpuBusy)
+                cpu.Add(cpuBusy);
+            if (Generated(frame))
+                generated++;
+            var mode = 0;
+            while (mode < modes.Count && modes[mode].Mode != frame.PresentMode)
+                mode++;
+            if (mode == modes.Count)
+                modes.Add((frame.PresentMode, 1));
+            else
+                modes[mode] = (frame.PresentMode, modes[mode].Count + 1);
+        }
+        // When the capture says nothing about what was shown, every frame counts, timed by its frame time.
+        if (shown.Count == 0)
+            foreach (var ms in frameTimes)
+                if (ms > 0)
+                    shown.Add(1000 / ms);
+        _block.Clear();
+
+        var sortedTimes = Sorted(frameTimes);
+        var median = MedianOfSorted(sortedTimes);
+        var steady = 0;
+        foreach (var ms in frameTimes)
+            if (Math.Abs(ms - median) <= CapSpread * median)
+                steady++;
         _blocks.Add(new PlayBlock(
-            AverageFps: frames.Count * 1000 / blockMs,
-            P1Fps: Quantile(shown.Order().ToList(), 0.01),
+            AverageFps: count * 1000 / blockMs,
+            P1Fps: Quantile(Sorted(shown), 0.01),
             Stutters: stutters,
             InputLagMs: lags.Count == 0 ? null : Median(lags),
             GpuBusyShare: gpu.Count == 0 ? null : Median(gpu),
             CpuBusyMs: cpu.Count == 0 ? null : Median(cpu),
-            PresentMode: frames.GroupBy(f => f.PresentMode).MaxBy(g => g.Count())!.Key,
-            GeneratedShare: (double)frames.Count(Generated) / frames.Count,
-            Capped: frames.Count(f => Math.Abs(f.FrameTimeMs - median) <= CapSpread * median) >= CapShare * frames.Count));
+            PresentMode: modes.MaxBy(m => m.Count).Mode,
+            GeneratedShare: (double)generated / count,
+            Capped: steady >= CapShare * count));
 
         _stutters += stutters;
-        _frameTimes.AddRange(frames.Select(f => (float)f.FrameTimeMs));
-        _shownFps.AddRange(shown.Select(fps => (float)fps));
-        _inputLags.AddRange(lags.Select(l => (float)l));
-    }
-
-    /// <summary>
-    /// Per-frame FPS from the frames that were shown, timed by how long each stayed on screen. When the capture says
-    /// nothing about what was shown, every frame counts, timed by its frame time.
-    /// </summary>
-    private static List<double> ShownFps(List<FrameRow> frames)
-    {
-        var shown = frames.Where(f => f.DisplayedTimeMs > 0).Select(f => 1000 / f.DisplayedTimeMs!.Value).ToList();
-        return shown.Count > 0 ? shown : frames.Where(f => f.FrameTimeMs > 0).Select(f => 1000 / f.FrameTimeMs).ToList();
+        foreach (var ms in frameTimes)
+            _frameTimes.Add((float)ms);
+        foreach (var fps in shown)
+            _shownFps.Add((float)fps);
+        foreach (var lag in lags)
+            _inputLags.Add((float)lag);
     }
 
     private static bool Generated(FrameRow frame) =>
@@ -118,10 +160,19 @@ internal sealed class SessionCutter
     private static double Quantile<T>(IReadOnlyList<T> sorted, double share) where T : IConvertible =>
         sorted.Count == 0 ? 0 : Convert.ToDouble(sorted[Math.Max(0, (int)Math.Ceiling(share * sorted.Count) - 1)]);
 
-    private static double Median(IEnumerable<double> values)
+    private static double Median(IEnumerable<double> values) => MedianOfSorted(Sorted(values));
+
+    private static double MedianOfSorted(double[] sorted)
     {
-        var sorted = values.Order().ToList();
-        var middle = sorted.Count / 2;
-        return sorted.Count % 2 == 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+        var middle = sorted.Length / 2;
+        return sorted.Length % 2 == 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+    }
+
+    /// <summary>The values in a sorted array: an hour of play is a few hundred thousand frames, sorted per minute.</summary>
+    private static double[] Sorted(IEnumerable<double> values)
+    {
+        var sorted = values.ToArray();
+        Array.Sort(sorted);
+        return sorted;
     }
 }
