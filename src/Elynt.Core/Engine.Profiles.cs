@@ -234,6 +234,12 @@ public sealed partial class Engine
                     $"{options.Key.LabelOf(first)} or {options.Key.LabelOf(second)}, not both.";
         }
 
+        // A power mode only exists on the Balanced plan, so a plan that hides it would leave the mode doing nothing.
+        var tweaks = profile.TweakIds.Select(id => catalogue.Get(id)).ToList();
+        if (tweaks.FirstOrDefault(t => t.Steps.Any(s => s is Power.PowerModeStep)) is { } mode &&
+            tweaks.FirstOrDefault(t => t.Steps.OfType<Power.PowerPlanStep>().Any(p => Power.PowerModes.PlansWithoutModes.Contains(p.Plan))) is { } plan)
+            return $"'{mode.Name}' only works on the Balanced power plan, and '{plan.Name}' switches away from it, so a profile can't have both.";
+
         foreach (var app in profile.AppsToClose)
         {
             if (!PerGameTweak.IsProgramPath(app))
@@ -253,6 +259,9 @@ public sealed partial class Engine
             return $"'{tweak.Name}' is in Security. Defender and other Security changes are never part of a profile, so security never switches on its own.";
         if (tweak.Risks.HasFlag(RiskFlags.NeedsReboot))
             return $"'{tweak.Name}' needs a reboot, so it can't be switched on and off with a game.";
+        if (tweak.TakesEffect == TakesEffect.NextGameStart)
+            return $"'{tweak.Name}' takes effect the next time a game starts, and a profile only comes on once its game is " +
+                   "running, so it can't be part of a profile. Set it for the game on the Gaming page instead.";
         if (tweak.PerGame || !tweak.ProfileEligible)
             return $"'{tweak.Name}' doesn't take effect instantly, so it can't be part of a profile.";
         return null;

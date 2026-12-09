@@ -81,6 +81,12 @@ public sealed record SystemAdapters(
     public Security.IDefenderState? DefenderState { get; init; }
 
     /// <summary>
+    /// Each GPU vendor's graphics driver settings, one per vendor whose driver is installed. Driver setting tweaks for
+    /// a vendor with none here are hidden.
+    /// </summary>
+    public IReadOnlyList<IDriverSettings> DriverSettings { get; init; } = [];
+
+    /// <summary>
     /// The PC's clock, for steps whose value depends on today (the update pause's end date). The Engine uses it too
     /// unless it is given its own.
     /// </summary>

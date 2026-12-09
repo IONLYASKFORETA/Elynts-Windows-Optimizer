@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using Elynt.App.Theme;
 using Elynt.Core;
 using Elynt.Core.Apps;
@@ -121,8 +122,8 @@ public sealed class MainViewModel(
 
     public ObservableCollection<TweakItemViewModel> Tweaks { get; } = [];
 
-    /// <summary>The Undo history page: every change the app made for this user, newest first.</summary>
-    public ObservableCollection<HistoryItemViewModel> History { get; } = [];
+    /// <summary>The Undo history page: every change the app made for this user, newest first, by day, with its filter.</summary>
+    public HistoryListViewModel History { get; } = new();
 
     /// <summary>The Apps page's Catalogue tab: the app catalogue, its filter, what is installed and the install count.</summary>
     public AppCatalogueViewModel Catalogue { get; } = new();
@@ -193,6 +194,9 @@ public sealed class MainViewModel(
 
     public bool IsCleanupPage => SelectedPage == Sections.Cleanup && IsConnected;
 
+    /// <summary>What a tweak page says above its tweaks: Gaming's note on what to expect, and advice for this PC.</summary>
+    public PageNotesViewModel Notes { get; } = new();
+
     public string SelectedPage
     {
         get => _selectedPage;
@@ -258,8 +262,6 @@ public sealed class MainViewModel(
         return count.Total == 0 ? "None of these tweaks fit this PC." : count.Text;
     }
 
-    public bool IsHistoryEmpty => History.Count == 0;
-
     /// <summary>The answer to the last restore everything, shown above the history.</summary>
     public string? HistoryMessage
     {
@@ -277,7 +279,7 @@ public sealed class MainViewModel(
         }
     }
 
-    public bool CanRestoreEverything => IsConnected && !IsRestoring && History.Any(h => h.Change.CanUndo);
+    public bool CanRestoreEverything => IsConnected && !IsRestoring && History.All.Any(h => h.Change.CanUndo);
 
     public TweakItemViewModel? SelectedTweak
     {
@@ -567,6 +569,7 @@ public sealed class MainViewModel(
             _allTweaks = TweakItemViewModel.Rows(views, FlipAsync, ChooseAsync);
             Catalogue.Show(await _client.ListAppsAsync());
             _allRepairTools = (await _client.ListRepairToolsAsync()).Select(v => new RepairToolItemViewModel(v)).ToList();
+            await Notes.LoadAsync(_client);
             Bios = await LoadBiosAsync(_client);
             if (ServicesPage is not null)
                 await ServicesPage.LoadAsync();
@@ -644,7 +647,8 @@ public sealed class MainViewModel(
     {
         try
         {
-            return new DriversPageViewModel(await client.GetDriversAsync(), () => _client, AskToRestartAfterDriver);
+            return new DriversPageViewModel(await client.GetDriversAsync(), () => _client, AskToRestartAfterDriver,
+                async () => { if (Drift is { } drift) await drift.CheckAsync(); });
         }
         catch (EngineServiceException ex)
         {
@@ -710,6 +714,7 @@ public sealed class MainViewModel(
     private async Task DisconnectAsync()
     {
         IsConnected = false;
+        Notes.Clear();
         Gpu = null;
         Sensors = null;
         Cpu = null;
@@ -769,7 +774,8 @@ public sealed class MainViewModel(
             if (result.Changes.Any(c => c.Succeeded))
             {
                 // Any of them may have been a session setting; re-reading is cheap.
-                ReloadSessionSettings(SessionRefresh.MouseSettings);
+                foreach (var refresh in Enum.GetValues<SessionRefresh>())
+                    ReloadSessionSettings(refresh);
             }
             await ReloadAsync(client);
         }
@@ -797,10 +803,9 @@ public sealed class MainViewModel(
     private async Task LoadHistoryAsync(EnginePipeClient client)
     {
         var history = await client.ListHistoryAsync();
-        History.Clear();
-        foreach (var change in history)
-            History.Add(new HistoryItemViewModel(change));
-        OnPropertyChanged(nameof(IsHistoryEmpty));
+        // The last drift check's finds, so their rows say they were changed outside the app.
+        var changedOutside = Drift?.Items.Select(d => d.Item.TweakId).ToHashSet() ?? [];
+        History.Show(history, changedOutside, DateTimeOffset.Now, CultureInfo.CurrentCulture);
         OnPropertyChanged(nameof(CanRestoreEverything));
     }
 
@@ -834,6 +839,8 @@ public sealed class MainViewModel(
     {
         if (refresh == SessionRefresh.MouseSettings)
             MouseSettings.ReloadFromRegistry();
+        else if (refresh == SessionRefresh.AccessibilityShortcuts)
+            AccessibilityShortcuts.ReloadFromRegistry();
     }
 
     private void ShowPage()
@@ -850,6 +857,7 @@ public sealed class MainViewModel(
         if (IsResultsPage)
             _ = Results.LoadAsync();
 
+        Notes.Show(SelectedPage);
         Tweaks.Clear();
         // Plain rows, then each header's rows, then the possible-placebo fold; tweaks that fit this PC first in each.
         foreach (var tweak in TweakItemViewModel.InPageOrder(_allTweaks.Where(t => t.View.Section == SelectedPage)))
@@ -1101,8 +1109,8 @@ public sealed class MainViewModel(
                 item.View = result.Tweak;
             item.Message = result.Message;
 
-            if (result.Succeeded && item.View.Refresh == SessionRefresh.MouseSettings)
-                MouseSettings.ReloadFromRegistry();
+            if (result.Succeeded)
+                ReloadSessionSettings(item.View.Refresh);
         }
         catch (EngineServiceException ex)
         {
@@ -1155,8 +1163,11 @@ public sealed class MainViewModel(
             row.ShowChoice(result.Tweaks);
             row.Message = result.Message;
 
-            if (result.Succeeded && result.Tweaks.Any(t => t.Refresh == SessionRefresh.MouseSettings))
-                MouseSettings.ReloadFromRegistry();
+            if (result.Succeeded)
+            {
+                foreach (var refresh in result.Tweaks.Select(t => t.Refresh).Distinct())
+                    ReloadSessionSettings(refresh);
+            }
         }
         catch (EngineServiceException ex)
         {

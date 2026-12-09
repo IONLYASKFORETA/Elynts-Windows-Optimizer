@@ -76,6 +76,7 @@ public static class AppRemovalTweaks
             "Once OneDrive is uninstalled you can't open them from File Explorer; they stay safe in the cloud on " +
             "onedrive.com. Before you go on, right-click your OneDrive folder and choose \"Always keep on this " +
             "device\" for anything you need offline, and wait for it to download.",
+        ConfirmButton = "Uninstall OneDrive",
     };
 
     public static TweakDefinition RemoveStore { get; } = new(
@@ -107,6 +108,7 @@ public static class AppRemovalTweaks
             "Without the Store, Game Pass and the Xbox app stop working: they can't install or update games. Store " +
             "apps (including Xbox, Game Bar and Windows' own apps) stop getting updates, and you can't install " +
             "anything from the Store.",
+        ConfirmButton = "Remove the Store",
     };
 
     // ---- Curated preinstalled apps (story 53) ----
@@ -223,6 +225,7 @@ public static class AppRemovalTweaks
         DestructiveWarning =
             "Windows keeps no copy to put these apps back for new accounts. Undo can't restore them; only a Windows " +
             "repair install, a feature update or installing each app from the Store per account brings them back.",
+        ConfirmButton = "Remove apps",
     };
 
     public static IReadOnlyList<TweakDefinition> All { get; } =

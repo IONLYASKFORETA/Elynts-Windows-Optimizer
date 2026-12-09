@@ -41,6 +41,33 @@ public sealed class TweakItemViewModel(TweakView view, Func<TweakItemViewModel, 
         _ => "Possible placebo",
     };
 
+    /// <summary>
+    /// A label for a tweak that isn't about speed: "Picture setting" (Auto HDR) or "Fix" (multiplane overlay). Null for
+    /// a speed tweak, which most are.
+    /// </summary>
+    public string? PurposeText => View.Purpose switch
+    {
+        TweakPurpose.Picture => "Picture setting",
+        TweakPurpose.Fix => "Fix",
+        _ => null,
+    };
+
+    public bool HasPurpose => PurposeText is not null;
+
+    /// <summary>When the change reaches games, where that isn't straight away: "Next time the game starts" for a driver setting.</summary>
+    public string? TakesEffectText => View.TakesEffect switch
+    {
+        TakesEffect.NextGameStart => "Next time the game starts",
+        _ => null,
+    };
+
+    public bool HasTakesEffect => TakesEffectText is not null;
+
+    /// <summary>"All games" on a driver setting for every game, set apart from its per-game rows.</summary>
+    public string? GamesText => View.AllGames ? "All games" : null;
+
+    public bool HasGamesText => GamesText is not null;
+
     /// <summary>The page's rows with no header of their own, listed first.</summary>
     public const string MainGroup = "Tweaks";
     public const string PlaceboGroup = "Possible placebo";
@@ -57,18 +84,40 @@ public sealed class TweakItemViewModel(TweakView view, Func<TweakItemViewModel, 
     /// <summary>
     /// A page's rows in the order the list shows them: the plain rows, then each header's rows in the order the
     /// catalogue first lists that header, then the placebo fold. A grouped list shows its groups in the order of their
-    /// first row, so this is what puts the headers in order. Within each group, rows that fit this PC come first.
+    /// first row, so this is what puts the headers in order. Within each group, rows that fit this PC come first, and
+    /// each game's own row sits right under the per-game tweak it was set with.
     /// </summary>
     public static IReadOnlyList<TweakItemViewModel> InPageOrder(IEnumerable<TweakItemViewModel> rows)
     {
         var listed = rows.ToList();
         var groups = listed.Select(row => row.Group).Distinct().ToList();
-        return listed
+        return UnderTheirTweak(listed
             .OrderBy(row => row.IsPlacebo)
             .ThenBy(row => row.Group == MainGroup ? -1 : groups.IndexOf(row.Group))
             .ThenBy(row => row.IsNotApplicable)
-            .ToList();
+            .ToList());
     }
+
+    /// <summary>Moves each game's own row (<c>template-id|game.exe</c>) to just after its per-game tweak's row, in the order they came.</summary>
+    private static List<TweakItemViewModel> UnderTheirTweak(List<TweakItemViewModel> rows)
+    {
+        var perGame = rows.Where(row => row.IsPerGame).Select(row => row.View.Id).ToHashSet(StringComparer.Ordinal);
+        var games = rows.Where(row => SetWith(row) is { } id && perGame.Contains(id)).ToLookup(row => SetWith(row)!);
+        var ordered = new List<TweakItemViewModel>(rows.Count);
+        foreach (var row in rows)
+        {
+            if (SetWith(row) is { } id && perGame.Contains(id))
+                continue;
+            ordered.Add(row);
+            if (row.IsPerGame)
+                ordered.AddRange(games[row.View.Id]);
+        }
+        return ordered;
+    }
+
+    /// <summary>The per-game tweak a game's own row was set with, or null for any other row.</summary>
+    private static string? SetWith(TweakItemViewModel row) =>
+        row.View.Id.IndexOf(PerGameTweak.Separator) is > 0 and var at ? row.View.Id[..at] : null;
 
     /// <summary>
     /// A tweak list's rows, in the order the service lists the tweaks: one per tweak, except that a pick-one choice's
@@ -171,7 +220,17 @@ public sealed class TweakItemViewModel(TweakView view, Func<TweakItemViewModel, 
     /// <summary>A transient block the user clears by hand (e.g. Defender's Tamper Protection), with a how-to guide.</summary>
     public bool IsBlocked => View.Blocked;
 
-    public string? BlockedReason => View.BlockedReason;
+    /// <summary>Why the tweak is blocked, ending with what the steps below are for; the whole reason when it has no steps.</summary>
+    public string? BlockIntro => View.BlockGuide?.Reason ?? View.BlockedReason;
+
+    /// <summary>How to clear the block, as the detail pane's numbered list.</summary>
+    public IReadOnlyList<GuideStepRow> BlockSteps =>
+        View.BlockGuide?.Steps.Select((step, i) => new GuideStepRow($"{i + 1}.", step)).ToList() ?? [];
+
+    public bool HasBlockSteps => View.BlockGuide is { Steps.Count: > 0 };
+
+    /// <summary>What to do once the steps are done, under them.</summary>
+    public string? BlockAfter => View.BlockGuide?.After;
 
     /// <summary>
     /// Why the switch is locked, as the label on the row and in the detail pane reads, or null when it isn't. Every
@@ -319,4 +378,25 @@ public sealed class TweakItemViewModel(TweakView view, Func<TweakItemViewModel, 
         else if (views.TryGetValue(View.Id, out var view))
             View = view;
     }
+}
+
+/// <summary>
+/// One numbered step of a blocked tweak's guide in the detail pane, with a link to the repair tool that helps with it
+/// when it has one.
+/// </summary>
+/// <param name="Number">Its number in the list: "1.".</param>
+public sealed record GuideStepRow(string Number, GuideStep Step)
+{
+    public string Text => Step.Text;
+
+    public bool HasFix => Step.Fix is not null;
+
+    /// <summary>When the repair tool is needed, leading into the link: "If it opens as a blank white window, fix that first:".</summary>
+    public string? FixWhen => Step.Fix is { } fix ? $"{fix.When}:" : null;
+
+    /// <summary>The link's text: the tool's name as the Repair page shows it.</summary>
+    public string? FixName => Step.Fix?.ToolName;
+
+    /// <summary>What the link opens: the Repair page with the tool selected.</summary>
+    public PageTarget? Opens => Step.Fix is { } fix ? new PageTarget(Sections.Repair, fix.ToolId) : null;
 }

@@ -387,6 +387,40 @@ public sealed class PipeContractTests : IAsyncLifetime
         Assert.Null(_engine.LastCall);
     }
 
+    [Fact(Timeout = 10_000)]
+    public async Task Closing_the_window_while_a_command_is_still_being_sent_lets_go_without_an_error()
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        // A service end that never reads, so a big enough command can't finish being written.
+        var pipeName = $"elynt-test-{Guid.NewGuid():N}";
+        await using var deaf = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        var accepted = deaf.WaitForConnectionAsync(cancellation);
+        var window = await EnginePipeClient.ConnectAsync(pipeName, cancellation: cancellation);
+        await accepted;
+        var sending = window.SaveProfileAsync(new GameProfile(new string('x', 16 * 1024 * 1024)), cancellation);
+        await Task.Delay(200, cancellation);
+        Assert.False(sending.IsCompleted);
+
+        await window.DisposeAsync();
+
+        await Assert.ThrowsAsync<ServiceConnectionLostException>(() => sending);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task Closing_the_window_while_a_long_job_runs_lets_go_and_the_job_says_the_connection_was_lost()
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        await using var window = await EnginePipeClient.ConnectAsync(_pipeName, cancellation: cancellation);
+        _engine.HoldLongJob = new TaskCompletionSource();
+        var install = window.InstallDriverAsync(new DriverRequest(@"PCI\VEN_10DE&DEV_2786"), null, cancellation);
+        await _engine.LongJobStarted.Task.WaitAsync(cancellation);
+
+        await window.DisposeAsync();
+
+        await Assert.ThrowsAsync<ServiceConnectionLostException>(() => install);
+        _engine.HoldLongJob.SetResult();
+    }
+
     [Fact]
     public void Progress_from_every_command_travels_in_the_one_event_envelope()
     {
@@ -500,6 +534,14 @@ public sealed class PipeContractTests : IAsyncLifetime
         var report = await _client.GetBiosReportAsync(TestContext.Current.CancellationToken);
 
         AssertSameJson(_engine.GetBiosReport(), report);
+    }
+
+    [Fact]
+    public async Task ListAdvice_arrives_unchanged()
+    {
+        var advice = await _client.ListAdviceAsync(TestContext.Current.CancellationToken);
+
+        AssertSameJson(_engine.ListAdvice(), advice);
     }
 
     [Fact]
@@ -884,6 +926,12 @@ public sealed class PipeContractTests : IAsyncLifetime
             Group = "Telemetry",
             Reversibility = Reversibility.Destructive,
             DestructiveWarning = "Gone for good.",
+            ConfirmButton = "Remove it",
+            BlockedReason = "Clear it first. 1) Open it. If it opens blank, fix that first with \"Fix it\" in this app's Repair section. Then try again.",
+            BlockGuide = new ApplyBlock(
+                "Clear it first.",
+                [new GuideStep("Open it.") { Fix = new RepairLink("If it opens blank, fix that first", "repair.fix-it", "Fix it") }],
+                "Then try again."),
             Risks = RiskFlags.SecurityRisk | RiskFlags.NeedsReboot,
             AntiCheat = [new AntiCheatConflict(AntiCheat.FaceIt, AntiCheatSeverity.WontLaunch, "VBS required")],
             AffectedGames = [new GameConflict("Counter-Strike 2", AntiCheat.FaceIt, AntiCheatSeverity.WontLaunch, "VBS required")],
@@ -892,6 +940,8 @@ public sealed class PipeContractTests : IAsyncLifetime
             NotApplicableReason = "Needs an AMD CPU.",
             AlreadySet = true,
             ProfileEligible = true,
+            TakesEffect = TakesEffect.NextGameStart,
+            AllGames = true,
             Choice = new ChoiceGroup("some.choice", "Some choice", "Picks one thing.", "Windows default",
                 [new ChoiceOption("some.tweak", "This one"), new ChoiceOption("other.tweak", "That one")]),
         };
@@ -1006,6 +1056,9 @@ public sealed class PipeContractTests : IAsyncLifetime
             [new BiosReadout(BiosReadoutIds.Pbo, "Precision Boost Overdrive", ReadoutState.Unknown, "Can't tell.")],
             [new BiosGuide("bios.guide.x", "Turn on EXPO", "Faster memory.", ["Press Delete."], [new Source("A source", "https://example.com")])],
             [new StabilityTool("OCCT", "https://www.ocbase.com/", "Memory test.")]);
+
+        public IReadOnlyList<AdviceView> ListAdvice() =>
+            [new("gaming.xbox-mode", Sections.Gaming, "Try Xbox mode", "Turn it on from the Xbox app.", [new Source("A source", "https://example.com")])];
 
         public Overview.PcOverview GetPcOverview() => new(
             new Overview.PcHardware("ASUSTeK COMPUTER INC. ROG STRIX B650E-F GAMING WIFI", "AMD Ryzen 7 7800X3D 8-Core Processor",

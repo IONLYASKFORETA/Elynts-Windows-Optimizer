@@ -152,8 +152,19 @@
                         <Border Style="{StaticResource Pill}">
                             <TextBlock Text="{Binding TierText}" TextWrapping="Wrap" Foreground="{StaticResource Theme.Text}" />
                         </Border>
+                        <!-- What a tweak is for when it isn't speed: "Picture setting" or "Fix". -->
+                        <Border Style="{StaticResource Pill}" Visibility="{Binding HasPurpose, Converter={StaticResource Visible}}">
+                            <TextBlock Text="{Binding PurposeText}" TextWrapping="Wrap" Foreground="{StaticResource Theme.Text}" />
+                        </Border>
                         <Border Style="{StaticResource ReversibilityPill}">
                             <TextBlock Text="{Binding ReversibilityText}" TextWrapping="Wrap" />
+                        </Border>
+                        <!-- A graphics driver setting: "Next time the game starts", and "All games" for its all-games row. -->
+                        <Border Style="{StaticResource Pill}" Visibility="{Binding HasTakesEffect, Converter={StaticResource Visible}}">
+                            <TextBlock Text="{Binding TakesEffectText}" TextWrapping="Wrap" Foreground="{StaticResource Theme.Text}" />
+                        </Border>
+                        <Border Style="{StaticResource Pill}" Visibility="{Binding HasGamesText, Converter={StaticResource Visible}}">
+                            <TextBlock Text="{Binding GamesText}" TextWrapping="Wrap" Foreground="{StaticResource Theme.Text}" />
                         </Border>
                         <Border Style="{StaticResource Pill}" Visibility="{Binding IsChoice, Converter={StaticResource Visible}}">
                             <TextBlock Text="Pick one" TextWrapping="Wrap" Foreground="{StaticResource Theme.TextDim}" />
@@ -217,11 +228,41 @@
 
                     <!-- Warnings, before anything else: orange to read first, red for what can't be undone. -->
                     <StackPanel Margin="0,6,0,0">
+                        <!-- What blocks it, then how to clear it as numbered steps; a step's repair tool is a link that opens
+                             it on the Repair page. -->
                         <Border Style="{StaticResource WarningBox}" Visibility="{Binding IsBlocked, Converter={StaticResource Visible}}">
-                            <TextBlock Style="{StaticResource Text.Body}">
-                                <Run Text="Before you can turn this on:" FontWeight="SemiBold" Foreground="{StaticResource Theme.Text}" />
-                                <Run Text="{Binding BlockedReason, Mode=OneWay}" />
-                            </TextBlock>
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Text.Body}">
+                                    <Run Text="Before you can turn this on:" FontWeight="SemiBold" Foreground="{StaticResource Theme.Text}" />
+                                    <Run Text="{Binding BlockIntro, Mode=OneWay}" />
+                                </TextBlock>
+                                <ItemsControl ItemsSource="{Binding BlockSteps}" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type vm:GuideStepRow}">
+                                            <Grid Margin="0,6,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="22" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Style="{StaticResource Text.Body}" FontWeight="SemiBold" Foreground="{StaticResource Theme.Text}"
+                                                           Text="{Binding Number}" />
+                                                <StackPanel Grid.Column="1">
+                                                    <TextBlock Style="{StaticResource Text.Body}" Text="{Binding Text}" />
+                                                    <TextBlock Style="{StaticResource Text.Body}" Margin="0,2,0,0"
+                                                               Visibility="{Binding HasFix, Converter={StaticResource Visible}}">
+                                                        <Run Text="{Binding FixWhen, Mode=OneWay}" />
+                                                        <Hyperlink Style="{StaticResource Link}" Click="OpenFix">
+                                                            <Run Text="{Binding FixName, Mode=OneWay}" />
+                                                        </Hyperlink>
+                                                    </TextBlock>
+                                                </StackPanel>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Style="{StaticResource Text.Body}" Margin="0,6,0,0" Text="{Binding BlockAfter}"
+                                           Visibility="{Binding HasBlockSteps, Converter={StaticResource Visible}}" />
+                            </StackPanel>
                         </Border>
                         <Border Style="{StaticResource WarningBox}" Visibility="{Binding PendingReboot, Converter={StaticResource Visible}}">
                             <TextBlock Style="{StaticResource Text.Body}" Text="Restart the PC for this change to take effect." />

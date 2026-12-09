@@ -27,6 +27,35 @@ public sealed class SamplePcTests : IDisposable
     }
 
     [Fact]
+    public void Gaming_has_a_picture_setting_on_from_Settings_and_a_fix_so_the_tour_draws_both_labels()
+    {
+        var gaming = NewEngine().ListTweaks().Where(t => t.Section == Sections.Gaming).ToList();
+
+        var autoHdr = Assert.Single(gaming, t => t.Id == GamingTweaks.AutoHdrOn.Id);
+        Assert.Equal((TweakPurpose.Picture, TweakState.On, true, true), (autoHdr.Purpose, autoHdr.State, autoHdr.AlreadySet, autoHdr.Applicable));
+        Assert.Contains(gaming, t => t.Purpose == TweakPurpose.Fix);
+    }
+
+    [Fact]
+    public void Gaming_has_NVIDIA_driver_settings_one_set_in_NVIDIAs_app_and_one_for_Fortnite_so_the_tour_draws_their_labels()
+    {
+        var tweaks = NewEngine().ListTweaks();
+
+        var setInApp = Assert.Single(tweaks, t => t.Id == SamplePc.SetInNvidiaApp);
+        Assert.Equal((TweakState.On, true, true, TakesEffect.NextGameStart), (setInApp.State, setInApp.AlreadySet, setInApp.AllGames, setInApp.TakesEffect));
+        var forGame = Assert.Single(tweaks, t => t.Id == SamplePc.NvidiaForFortnite);
+        Assert.Equal((TweakState.On, false, "Graphics driver · NVIDIA GeForce RTX 3080"), (forGame.State, forGame.AllGames, forGame.Group));
+    }
+
+    [Fact]
+    public void Drift_includes_a_driver_setting_changed_in_NVIDIAs_app() =>
+        Assert.Contains(NewEngine().CheckDrift().Drifted, d => d.TweakId == SamplePc.DriftedDriverSetting);
+
+    [Fact]
+    public void Gaming_advises_Xbox_mode_on_its_16_GB_so_the_tour_draws_the_advice() =>
+        Assert.Contains(NewEngine().ListAdvice(), a => a.Id == GamingTweaks.XboxModeAdvice.Id && a.Section == Sections.Gaming);
+
+    [Fact]
     public void A_destructive_change_is_applied_so_the_tour_draws_its_locked_switch_and_its_history_row()
     {
         var engine = NewEngine();
@@ -123,6 +152,18 @@ public sealed class SamplePcTests : IDisposable
 
         var drifted = history.First(c => c.TweakId == SamplePc.Drifted && c.CanUndo);
         Assert.False(engine.UndoChange(drifted.Id).Succeeded);
+    }
+
+    [Fact]
+    public void The_undo_history_has_changes_from_today_yesterday_and_an_earlier_day()
+    {
+        var today = DateTime.Today;
+
+        var days = NewEngine().ListHistory().Select(c => c.ChangedAt.LocalDateTime.Date).ToHashSet();
+
+        Assert.Contains(today, days);
+        Assert.Contains(today.AddDays(-1), days);
+        Assert.Contains(days, d => d < today.AddDays(-1));
     }
 
     [Fact]

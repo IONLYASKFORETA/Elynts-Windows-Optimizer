@@ -145,6 +145,7 @@ public static class SecurityTweaks
             "This turns Microsoft Defender's real-time antivirus off. Your PC will have no antivirus scanning unless " +
             "you have installed another one. Only do this if you have chosen to run a different antivirus or you " +
             "understand the risk. You can turn Defender back on here with one click at any time.",
+        ConfirmButton = "Turn off Defender",
         Guard = TamperProtectionGuard.Instance,
         ProfileEligible = false,
     };

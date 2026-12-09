@@ -10,14 +10,19 @@ namespace Elynt.App.ViewModels;
 /// </summary>
 /// <param name="client">The current connection to the service, or null while disconnected.</param>
 /// <param name="askToReboot">Shows the reboot prompt after an install whose installer said Windows must restart.</param>
-public sealed class DriversPageViewModel(DriverReport report, Func<EnginePipeClient?> client, Action<DriverInstallResult> askToReboot)
+/// <param name="afterInstall">
+/// Runs after a driver installs: the window checks for drift again, which re-reads the driver's own settings, since an
+/// install can reset them.
+/// </param>
+public sealed class DriversPageViewModel(DriverReport report, Func<EnginePipeClient?> client, Action<DriverInstallResult> askToReboot,
+    Func<Task>? afterInstall = null)
 {
     public IReadOnlyList<GpuItemViewModel> Gpus { get; } =
         report.Gpus
             .Concat(report.Chipset is { } chipset
                 ? [new InstalledGpu(chipset.Name, DriverRequest.Chipset, chipset.Vendor, chipset.DriverVersion ?? "not installed", "")]
                 : [])
-            .Select(g => new GpuItemViewModel(g, client, askToReboot)).ToList();
+            .Select(g => new GpuItemViewModel(g, client, askToReboot, afterInstall)).ToList();
 
     public string? Problem { get; } = report.Problem ?? (report.Gpus.Count == 0 ? "No graphics card was found." : null);
 
@@ -48,7 +53,8 @@ public sealed class DriversPageViewModel(DriverReport report, Func<EnginePipeCli
     }
 }
 
-public sealed class GpuItemViewModel(InstalledGpu gpu, Func<EnginePipeClient?> client, Action<DriverInstallResult> askToReboot) : ObservableObject
+public sealed class GpuItemViewModel(InstalledGpu gpu, Func<EnginePipeClient?> client, Action<DriverInstallResult> askToReboot,
+    Func<Task>? afterInstall = null) : ObservableObject
 {
     private bool _useStudio;
     private bool _cleanInstall;
@@ -156,6 +162,8 @@ public sealed class GpuItemViewModel(InstalledGpu gpu, Func<EnginePipeClient?> c
         Log.Information("Driver install for {Gpu}: {Succeeded} reboot={Reboot} {Message}", gpu.Name, result.Succeeded, result.RebootNeeded, result.Message);
         Message = result.Message;
         VendorPage = result.Succeeded ? null : result.VendorPage;
+        if (result.Succeeded && afterInstall is not null)
+            await afterInstall();
         if (result.RebootNeeded)
             askToReboot(result);
     });

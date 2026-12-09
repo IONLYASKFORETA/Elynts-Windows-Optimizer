@@ -422,18 +422,23 @@ public sealed partial class EnginePipeClient : IAsyncDisposable
         private static bool IsLost(Exception ex, CancellationToken cancellation) =>
             ex is IOException or ObjectDisposedException || (ex is OperationCanceledException && !cancellation.IsCancellationRequested);
 
+        /// <summary>
+        /// Lets go of the pipe, even while a command is still being written or waiting for its reply (the window closing
+        /// or reconnecting mid-command): closing the pipe first makes that command fail as a lost connection, and what it
+        /// was still writing has nowhere left to go, so the writer isn't flushed.
+        /// </summary>
         public async ValueTask DisposeAsync()
         {
+            await _pipe.DisposeAsync();
             _reader.Dispose();
             try
             {
                 await _writer.DisposeAsync();
             }
-            catch (IOException)
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
             {
-                // A command the service never got is still waiting to go; there's nowhere left to send it.
+                // The rest of a half-sent command, or a write still finishing on the closed pipe.
             }
-            await _pipe.DisposeAsync();
         }
     }
 }

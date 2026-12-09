@@ -276,6 +276,8 @@
                 <DockPanel Visibility="{Binding IsTweakPage, Converter={StaticResource Visible}}">
                     <pages:CleanupPanel DockPanel.Dock="Top" Margin="0,0,0,12"
                                         Visibility="{Binding IsCleanupPage, Converter={StaticResource Visible}}" />
+                    <pages:PageNotes DockPanel.Dock="Top" Margin="0,0,0,6"
+                                     Visibility="{Binding Notes.HasAny, Converter={StaticResource Visible}}" />
                     <pages:TweakList />
                 </DockPanel>
                 <TextBlock Text="Nothing here yet. This section arrives in a later build." Style="{StaticResource Text.Dim}"

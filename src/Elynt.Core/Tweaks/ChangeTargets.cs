@@ -50,6 +50,9 @@ public sealed record PowerSettingTarget(Guid Subgroup, Guid Setting, uint Value)
 /// <summary>Makes a power plan the active one.</summary>
 public sealed record PowerPlanTarget(Guid Plan) : ChangeTarget;
 
+/// <summary>Sets Windows' power mode (an overlay on the Balanced plan), plugged in and on battery.</summary>
+public sealed record PowerModeTarget(Guid Mode) : ChangeTarget;
+
 /// <summary>Closes a running program (a per-game profile's background app); it is started again on undo.</summary>
 public sealed record ProcessTarget(string ExePath) : ChangeTarget;
 
@@ -64,3 +67,9 @@ public sealed record UpdatePauseTarget(string ValueName, int Days) : ChangeTarge
 
 /// <summary>Stops Microsoft Defender scanning one folder.</summary>
 public sealed record ScanExclusionTarget(string Folder) : ChangeTarget;
+
+/// <summary>
+/// Sets one graphics driver setting of a GPU vendor's driver, for all games (<paramref name="Game"/> null) or on one
+/// game's driver profile, by its full .exe path.
+/// </summary>
+public sealed record DriverSettingTarget(Drivers.GpuVendor Vendor, uint Setting, uint Value, string? Game) : ChangeTarget;

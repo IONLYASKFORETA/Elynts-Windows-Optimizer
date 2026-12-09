@@ -19,14 +19,12 @@ public partial class ResultsReport : UserControl
     {
         if (Model.Report is not { } report)
             return;
-        var answer = ConfirmDialog.Ask(
-            Window.GetWindow(this),
-            $"Clear {report.Name}'s play sessions?\n\nEvery play session kept for it is deleted, with its numbers and frame times. " +
-            "This can't be undone. Its next play is measured as usual.",
-            "This can't be undone",
-            ConfirmButtons.YesNo,
-            ConfirmRisk.Destructive);
-        if (answer == ConfirmAnswer.Yes)
+        var clear = ConfirmDialog.Ask(Window.GetWindow(this), new Question(
+            $"Clear {report.Name}'s play sessions?",
+            "Every play session kept for it is deleted, with its numbers and frame times. This can't be undone. Its next play is measured as usual.",
+            "Clear them",
+            ConfirmRisk.Destructive));
+        if (clear)
             await Model.ClearAsync();
     }
 }

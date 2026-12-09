@@ -51,6 +51,7 @@ try
     builder.Services.AddSingleton<AdlxGpuTuning>();
     builder.Services.AddSingleton<IgclGpuTuning>();
     builder.Services.AddSingleton<NvmlLibrary>();
+    builder.Services.AddSingleton<NvapiDrs>();
     builder.Services.AddSingleton(sp => new GpuTuning(
         [
             sp.GetRequiredService<AdlxGpuTuning>(),

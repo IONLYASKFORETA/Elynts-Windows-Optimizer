@@ -54,10 +54,18 @@ public sealed class RealRegistryRoundTripTests : IDisposable
         Assert.SkipWhen(tweak.Steps.Any(step => step.Target is ScanExclusionTarget) && !DefenderAvailable(),
             "Microsoft Defender doesn't answer on this machine.");
 
+        Assert.SkipWhen(tweak.Steps.Any(step => step is Core.Power.PowerModeStep) && !PowerModesAnswer(),
+            "This machine has no power modes (Windows Server, or no Balanced plan); covered by the fake-adapter logic tests.");
+
         var engine = NewEngine(Catalogue.Default);
-        // Hidden tweaks (e.g. a version pin for another build) aren't listed; a per-game copy is listed only once applied.
-        var view = engine.ListTweaks().SingleOrDefault(t => t.Id == tweakId);
+        // Hidden tweaks (e.g. a version pin for another build) aren't listed; a per-game copy is listed only once
+        // applied, so it is judged by its template (e.g. running a game on the graphics card needs two GPUs).
         var perGameCopy = tweakId.Contains('|');
+        var view = engine.ListTweaks().SingleOrDefault(t => t.Id == (perGameCopy ? tweakId[..tweakId.IndexOf('|')] : tweakId));
+        Assert.SkipWhen(perGameCopy && view is { Applicable: false }, $"Doesn't apply to this machine: {view?.NotApplicableReason}");
+        Assert.SkipWhen(perGameCopy && view is null, "Its per-game tweak is hidden on this machine because it doesn't apply here.");
+        if (perGameCopy)
+            view = null;
         Assert.SkipWhen(view is null && !perGameCopy, "Hidden on this machine because it doesn't apply here.");
         Assert.SkipWhen(view is { Applicable: false }, $"Doesn't apply to this machine: {view?.NotApplicableReason}");
         Assert.SkipWhen(view?.State == TweakState.On, "Already in the desired state on this machine, so there is nothing to undo.");
@@ -87,6 +95,81 @@ public sealed class RealRegistryRoundTripTests : IDisposable
                 _boot.Set("useplatformclock", before);
         }
     }
+
+    /// <summary>
+    /// Power mode Best performance on top of Balanced, then back, on CI's throwaway machines only. Windows Server
+    /// runners have no power slider, so this skips there; the fake-adapter tests cover the logic.
+    /// </summary>
+    [Fact]
+    public void Power_mode_Best_performance_is_set_and_put_back()
+    {
+        Assert.SkipUnless(OnDisposableRunner, "Changes the PC's power mode, so it only runs on CI's throwaway machines.");
+        Assert.SkipUnless(PowerModesAnswer(), "This machine has no power modes (Windows Server, or no Balanced plan).");
+        var before = (_power.GetMode(Core.Power.PowerSource.Ac), _power.GetMode(Core.Power.PowerSource.Dc));
+        var planBefore = _power.GetActive();
+        Assert.SkipWhen(before == (Core.Power.PowerModes.BestPerformance, Core.Power.PowerModes.BestPerformance),
+            "Already on Best performance, so there is nothing to undo.");
+
+        CatalogueRoundTrip.Run(NewEngine(Catalogue.Default), Adapters(), GamingTweaks.BestPerformancePowerMode);
+
+        Assert.Equal(before, (_power.GetMode(Core.Power.PowerSource.Ac), _power.GetMode(Core.Power.PowerSource.Dc)));
+        Assert.Equal(planBefore, _power.GetActive());
+    }
+
+    /// <summary>Whether this machine is on a plan with power modes and Windows answers which one is set.</summary>
+    private bool PowerModesAnswer()
+    {
+        try
+        {
+            _power.GetMode(Core.Power.PowerSource.Ac);
+            return !Core.Power.PowerModes.PlansWithoutModes.Contains(_power.GetActive());
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// One bit of a flags value kept as a decimal REG_SZ (as Sticky Keys' are) is cleared and put back, in a scratch key
+    /// of the real registry, keeping the other bits and the value's exact bytes.
+    /// </summary>
+    [Fact]
+    public void One_bit_of_a_flags_string_is_cleared_and_put_back_exactly()
+    {
+        var tweak = ScratchFlagTweak(out var location);
+        _registry.SetValue(location, RegistryValue.String("511"));
+        var engine = NewEngine(new Catalogue([tweak]));
+
+        Assert.True(engine.Apply(tweak.Id).Succeeded);
+        Assert.Equal(RegistryValue.String("507"), _registry.GetValue(location));
+        Assert.True(engine.UndoTweak(tweak.Id).Succeeded);
+
+        Assert.Equal(RegistryValue.String("511"), _registry.GetValue(location));
+    }
+
+    [Fact]
+    public void A_flags_string_the_tweak_created_is_removed_again_with_its_keys()
+    {
+        var tweak = ScratchFlagTweak(out _);
+
+        CatalogueRoundTrip.Run(NewEngine(new Catalogue([tweak])), Adapters(), tweak);
+
+        Assert.False(_registry.KeyExists(RegistryRoot.CurrentUser, _scratchKey));
+    }
+
+    private TweakDefinition ScratchFlagTweak(out RegistryLocation location)
+    {
+        location = new RegistryLocation(RegistryRoot.CurrentUser, _scratchKey, "Flags");
+        return new TweakDefinition(
+            "test.flag", Sections.Gaming, "Scratch flag", "Test only.", "None.", [], EvidenceTier.Proven, "Puts it back.",
+            [new RegistryFlagStep(location, 4, On: false, WindowsDefault: 510)]);
+    }
+
+    /// <summary>Reading the PC's hardware (model, memory, GPUs, monitors' EDIDs) never stops the service starting.</summary>
+    [Fact]
+    public void The_hardware_traits_are_read_without_failing() =>
+        Assert.Null(Record.Exception(() => new WindowsSystemInfo().Hardware));
 
     private readonly WindowsScanExclusions _scanExclusions = new();
     private readonly WindowsDefenderState _defenderState = new();

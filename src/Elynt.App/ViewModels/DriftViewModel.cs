@@ -75,18 +75,6 @@ public sealed class DriftViewModel(Func<EnginePipeClient?> client, Func<string, 
         }
     }
 
-    /// <summary>The tray note when an update or another app undid changes. On by default; saved per user.</summary>
-    public bool NotifyDrift
-    {
-        get => TrayNoteSettings.Current.Drift;
-        set
-        {
-            TrayNoteSettings.Current.Drift = value;
-            TrayNoteSettings.Current.Save();
-            OnPropertyChanged();
-        }
-    }
-
     /// <summary>Runs a drift check and shows what it found. Returns the report for the tray note, or null when it failed.</summary>
     public async Task<DriftReport?> CheckAsync()
     {
