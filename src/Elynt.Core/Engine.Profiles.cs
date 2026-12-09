@@ -48,7 +48,7 @@ public sealed partial class Engine
     /// The game started: makes the profile's changes, each journaled as temporary before it is made. A change that
     /// fails is reported and the rest still go ahead.
     /// </summary>
-    /// <param name="processId">The game's process, for its priority.</param>
+    /// <param name="processId">The game's process: for its priority, Efficiency mode and cores, and to know what it started.</param>
     public ProfileRunResult StartProfile(string exePath, int processId)
     {
         if (ProfileFor(exePath) is not { } profile)
