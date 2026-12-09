@@ -56,6 +56,11 @@ public sealed class SamplePcTests : IDisposable
             t.Id.StartsWith("gaming.intel-", StringComparison.Ordinal) || t.Group?.Contains("Intel", StringComparison.Ordinal) == true);
 
     [Fact]
+    public void Gaming_shows_no_AMD_driver_settings_on_the_sample_PC_whose_graphics_card_is_NVIDIAs() =>
+        Assert.DoesNotContain(NewEngine().ListTweaks(), t =>
+            t.Id.StartsWith("gaming.amd-", StringComparison.Ordinal) || t.Group?.Contains("AMD", StringComparison.Ordinal) == true);
+
+    [Fact]
     public void Drift_includes_a_driver_setting_changed_in_NVIDIAs_app() =>
         Assert.Contains(NewEngine().CheckDrift().Drifted, d => d.TweakId == SamplePc.DriftedDriverSetting);
 

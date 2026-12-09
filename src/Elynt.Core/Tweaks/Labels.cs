@@ -25,6 +25,8 @@ public enum TweakPurpose
     Fix,
     /// <summary>Makes a laptop's battery last longer while games run, rather than making them faster (Endurance Gaming).</summary>
     Battery,
+    /// <summary>Saves power and keeps the graphics card cooler and quieter, at some frame rate (Radeon Chill).</summary>
+    PowerAndHeat,
 }
 
 /// <summary>

@@ -74,6 +74,7 @@ namespace Elynt.Core.Ipc;
 [JsonDerivedType(typeof(ReapplyDriftRequest), "reapplyDrift")]
 [JsonDerivedType(typeof(GetDriftSettingsRequest), "getDriftSettings")]
 [JsonDerivedType(typeof(SetAutoReapplyRequest), "setAutoReapply")]
+[JsonDerivedType(typeof(DriverSettingsChangesRequest), "driverSettingsChanges")]
 [JsonDerivedType(typeof(ListProfilesRequest), "listProfiles")]
 [JsonDerivedType(typeof(SaveProfileRequest), "saveProfile")]
 [JsonDerivedType(typeof(CheckProfileRequest), "checkProfile")]
@@ -287,6 +288,7 @@ public sealed record EngineResponse(
     DriftReport? Drift = null,
     ReapplyResult? Reapply = null,
     DriftSettings? DriftSettings = null,
+    long? DriverSettingsChanges = null,
     IReadOnlyList<GameProfile>? Profiles = null,
     ProfileResult? ProfileResult = null,
     IReadOnlyList<ProfileNote>? ProfileNotes = null,
@@ -387,6 +389,7 @@ public static class EngineProtocol
         ReapplyDriftRequest reapply => new(Reapply: engine.ReapplyDrift(reapply.TweakIds, reapply.ConfirmDestructive)),
         GetDriftSettingsRequest => new(DriftSettings: engine.GetDriftSettings()),
         SetAutoReapplyRequest auto => new(DriftSettings: engine.SetAutoReapply(auto.Enabled)),
+        DriverSettingsChangesRequest => new(DriverSettingsChanges: engine.DriverSettingsChanges()),
         ListProfilesRequest => new(Profiles: engine.ListProfiles()),
         SaveProfileRequest save => new(ProfileResult: engine.SaveProfile(save.Profile)),
         CheckProfileRequest check => new(ProfileResult: engine.CheckProfile(check.Profile)),

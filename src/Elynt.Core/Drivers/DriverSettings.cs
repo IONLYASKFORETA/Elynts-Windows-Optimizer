@@ -41,6 +41,26 @@ public interface IDriverSettings
     /// can switch it on and off while the game runs. NVIDIA's driver reads its settings when a game starts.
     /// </summary>
     bool ChangesLive(uint setting) => false;
+
+    /// <summary>
+    /// The settings that can't be on together with this one, which the driver switches off when this one goes on: a
+    /// clash group (AMD's Anti-Lag and Chill, Chill and Boost, Enhanced Sync and VSync). A change to this setting saves
+    /// them with it, and undo puts the whole group back as one change. The other vendors' drivers have none.
+    /// </summary>
+    IReadOnlyList<uint> Clashes(uint setting) => [];
+
+    /// <summary>
+    /// The state a clashing setting is left in once <paramref name="setting"/> is set to <paramref name="value"/>:
+    /// switched off with its own values kept, when the value turns the setting on, or as it was.
+    /// </summary>
+    DriverSettingState AfterClash(uint clashing, DriverSettingState before, uint setting, uint value) => before;
+
+    /// <summary>
+    /// How many times the driver has reported a change to its settings, by anyone, since the app started listening.
+    /// AMD's driver reports each one (ADLX's settings-changed event), so drift shows as it happens; the others report
+    /// none, and the drift check reads them.
+    /// </summary>
+    long ChangesReported => 0;
 }
 
 /// <summary>Where a driver setting's value comes from.</summary>
@@ -84,8 +104,21 @@ public sealed record DriverSettingStep(
 
     public override bool IsApplied(SystemAdapters system) => Holds(Settings(system, Vendor).Read(Setting, Game), Value, Game);
 
-    public override StepRecord Capture(SystemAdapters system) =>
-        new DriverSettingRecord(Vendor, Setting, SettingName, Value, Game, Settings(system, Vendor).Read(Setting, Game));
+    /// <summary>Saves the setting, and each setting in its clash group with the state this change leaves it in.</summary>
+    public override StepRecord Capture(SystemAdapters system)
+    {
+        var settings = Settings(system, Vendor);
+        return new DriverSettingRecord(Vendor, Setting, SettingName, Value, Game, settings.Read(Setting, Game))
+        {
+            Clashing = [.. settings.Clashes(Setting).Select(other => Clash(settings, other))],
+        };
+    }
+
+    private ClashingSetting Clash(IDriverSettings settings, uint other)
+    {
+        var before = settings.Read(other, Game);
+        return new(other, before, settings.AfterClash(other, before, Setting, Value));
+    }
 
     public override void Apply(SystemAdapters system) => Settings(system, Vendor).Write(Setting, Game, Value);
 
@@ -121,20 +154,42 @@ public sealed record DriverSettingStep(
 public sealed record DriverSettingRecord(
     GpuVendor Vendor, uint Setting, string SettingName, uint After, string? Game, DriverSettingState Before) : StepRecord
 {
+    /// <summary>
+    /// The settings in its clash group, saved with it, so undo puts the whole group back as one change. Empty for a
+    /// setting without one, and in journals from before clash groups.
+    /// </summary>
+    public IReadOnlyList<ClashingSetting> Clashing { get; init; } = [];
+
     /// <summary>The driver keeps one settings database for the PC, game profiles included, not one per account.</summary>
     public override bool AffectsEveryAccount() => true;
 
     /// <summary>
-    /// The setting still holds the app's value, or what was there before (the change was interrupted); anything else
-    /// was set by the vendor's own app or another tool, which undo never overwrites.
+    /// The setting still holds the app's value, or what was there before (the change was interrupted), and each
+    /// setting in its clash group is as the change left it or as it was; anything else was set by the vendor's own app
+    /// or another tool, which undo never overwrites.
     /// </summary>
     public override string? FindConflict(SystemAdapters system)
     {
-        var now = DriverSettingStep.Settings(system, Vendor).Read(Setting, Game);
-        return DriverSettingStep.Holds(now, After, Game) || now == Before
-            ? null
-            : $"\"{SettingName}\" was changed in {DriverSettingStep.VendorName(Vendor)}'s own app or by another tool since the app set it.";
+        var settings = DriverSettingStep.Settings(system, Vendor);
+        var now = settings.Read(Setting, Game);
+        var vendorsApp = $"{DriverSettingStep.VendorName(Vendor)}'s own app";
+        if (!DriverSettingStep.Holds(now, After, Game) && now != Before)
+            return $"\"{SettingName}\" was changed in {vendorsApp} or by another tool since the app set it.";
+        return Clashing.Any(other => settings.Read(other.Setting, Game) is var state && state != other.Before && state != other.After)
+            ? $"A setting that can't be on together with \"{SettingName}\" was changed in {vendorsApp} or by another tool since the app set it."
+            : null;
     }
 
-    public override void Undo(SystemAdapters system) => DriverSettingStep.Settings(system, Vendor).Restore(Setting, Game, Before);
+    /// <summary>Turns off what the app turned on, then writes back the rest of its clash group as it was.</summary>
+    public override void Undo(SystemAdapters system)
+    {
+        var settings = DriverSettingStep.Settings(system, Vendor);
+        settings.Restore(Setting, Game, Before);
+        foreach (var other in Clashing)
+            settings.Restore(other.Setting, Game, other.Before);
+    }
 }
+
+/// <summary>A setting in a driver setting's clash group, as it was before the change and as the change leaves it.</summary>
+/// <param name="After">What the driver leaves it as: switched off when the change turns its setting on, else as it was.</param>
+public sealed record ClashingSetting(uint Setting, DriverSettingState Before, DriverSettingState After);

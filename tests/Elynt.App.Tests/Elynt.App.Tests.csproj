@@ -43,6 +43,7 @@
     <Compile Include="..\..\src\Elynt.App\ViewModels\SectionCards.cs" Link="App\ViewModels\SectionCards.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\HistoryItemViewModel.cs" Link="App\ViewModels\HistoryItemViewModel.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\HistoryListViewModel.cs" Link="App\ViewModels\HistoryListViewModel.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\DriftViewModel.cs" Link="App\ViewModels\DriftViewModel.cs" />
   </ItemGroup>
 
   <ItemGroup>

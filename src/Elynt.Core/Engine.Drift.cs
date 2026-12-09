@@ -17,6 +17,13 @@ public partial interface IEngine
     /// </summary>
     DriftReport CheckDrift();
 
+    /// <summary>
+    /// How many changes the graphics drivers have reported to their own settings since the service started, made by
+    /// anyone: the vendor's own app, another tool or the app itself. AMD's driver reports each one as it happens; the
+    /// others report none, and only <see cref="CheckDrift"/> reads them. The window checks for drift when this goes up.
+    /// </summary>
+    long DriverSettingsChanges();
+
     /// <summary>Re-applies the named drifted changes, or all of them when <paramref name="tweakIds"/> is null.</summary>
     /// <param name="confirmDestructive">The user confirmed, in a separate step, re-applying destructive changes.</param>
     ReapplyResult ReapplyDrift(IReadOnlyList<string>? tweakIds, bool confirmDestructive = false);

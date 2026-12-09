@@ -22,8 +22,12 @@ public partial class MainWindow : Window
     public static readonly DependencyProperty IsCompactProperty = DependencyProperty.Register(
         nameof(IsCompact), typeof(bool), typeof(MainWindow), new PropertyMetadata(false, (d, _) => ((MainWindow)d).Fold()));
 
+    // AMD's driver reports each change to its settings as it happens; the window asks this often whether one came in.
+    private static readonly TimeSpan DriverSettingsEvery = TimeSpan.FromSeconds(10);
+
     private readonly MainViewModel _model;
     private TrayNotes? _tray;
+    private DispatcherTimer? _driverSettingsWatch;
 
     /// <summary>The monitors the PC checks read: the real ones, unless the screenshot tour swaps in the sample PC's before the window opens.</summary>
     public static IDisplays Displays { get; set; } = new WindowsDisplays();
@@ -65,9 +69,12 @@ public partial class MainWindow : Window
             _tray = new TrayNotes(_model.Startup, ShowFromTray, () => _model.Client, OpenFromTray);
             // The first look after connecting takes note of what is already there.
             await _tray.CheckAsync();
+            // The first look at the graphics drivers' changes only takes note: the drift check just after covers those.
+            await _model.Drift!.CheckAfterDriverChangeAsync();
             // Once per sign-in: the window starts with Windows, so this is the per-boot drift check.
             if (await _model.Drift!.CheckAsync() is { } drift)
                 _tray.ShowDrift(drift, ShowDrift);
+            WatchDriverSettings();
             await _model.CheckForUpdatesAsync();
         };
         // A monitor plugged in or out, or a resolution or refresh rate changed: the display checks read again.
@@ -75,8 +82,24 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             SystemEvents.DisplaySettingsChanged -= DisplaysChanged;
+            _driverSettingsWatch?.Stop();
             _tray?.Dispose();
         };
+    }
+
+    /// <summary>
+    /// Checks for drift as soon as a graphics driver reports a change to its settings (AMD Software changing one of the
+    /// app's), with a tray note when it finds something new to re-apply.
+    /// </summary>
+    private void WatchDriverSettings()
+    {
+        _driverSettingsWatch = new DispatcherTimer { Interval = DriverSettingsEvery };
+        _driverSettingsWatch.Tick += async (_, _) =>
+        {
+            if (await _model.Drift!.CheckAfterDriverChangeAsync() is { } drift)
+                _tray?.ShowDrift(drift, ShowDrift);
+        };
+        _driverSettingsWatch.Start();
     }
 
     /// <summary>Windows raises this on its own thread, so the checks run again on the window's.</summary>

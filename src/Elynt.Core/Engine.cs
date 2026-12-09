@@ -500,7 +500,7 @@ public sealed partial class Engine(
                 return Done(tweak, wording.AlreadyDone);
             }
 
-            var made = History.Make(tweak, wording, temporary, replacing);
+            var made = MakeOverClashes(tweak, wording, temporary, replacing);
             if (!made.Succeeded)
                 return Failed(tweak, made.Message);
             var done = Done(tweak, made.Message);
