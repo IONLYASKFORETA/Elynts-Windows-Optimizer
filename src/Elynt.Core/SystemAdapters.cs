@@ -86,6 +86,9 @@ public sealed record SystemAdapters(
     /// </summary>
     public IReadOnlyList<IDriverSettings> DriverSettings { get; init; } = [];
 
+    /// <summary>The fixed drives, their free space and kind, for the PC checks. Without it, the storage checks list nothing.</summary>
+    public Checks.IDisks? Disks { get; init; }
+
     /// <summary>
     /// The PC's clock, for steps whose value depends on today (the update pause's end date). The Engine uses it too
     /// unless it is given its own.

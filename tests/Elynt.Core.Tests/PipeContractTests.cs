@@ -3,6 +3,7 @@ using System.IO.Pipes;
 using System.Text.Json;
 using Elynt.Core.Apps;
 using Elynt.Core.Bios;
+using Elynt.Core.Checks;
 using Elynt.Core.Cleanup;
 using Elynt.Core.Drivers;
 using Elynt.Core.Games;
@@ -602,6 +603,40 @@ public sealed class PipeContractTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ListChecks_carries_the_windows_desktop_readings_and_arrives_unchanged()
+    {
+        var desktop = new DesktopReadings(new DisplaySetup(
+            [
+                new DisplayReading(@"\\?\DISPLAY#GSM5B7F#1", "LG 27GL850", Main: true, Internal: false,
+                    new DisplayMode(2560, 1440, 59.94), [new DisplayMode(2560, 1440, 165), new DisplayMode(1920, 1080, 120, Interlaced: true)],
+                    new GraphicsChip("NVIDIA GeForce RTX 3080", Integrated: false)),
+                new DisplayReading(@"\\?\DISPLAY#USB#2", "USB display", Main: false, Internal: true, new DisplayMode(1366, 768, 60), [], Chip: null),
+            ],
+            [new GraphicsChip("AMD Radeon(TM) Graphics", Integrated: true)]), DisplaysProblem: "Part of it couldn't be read.");
+
+        var checks = await _client.ListChecksAsync(desktop, TestContext.Current.CancellationToken);
+
+        Assert.Equal("ListChecks", _engine.LastCall);
+        AssertSameJson(desktop, _engine.LastDesktop);
+        AssertSameJson(_engine.ListChecks(desktop), checks);
+    }
+
+    [Fact]
+    public async Task DismissCheck_and_ShowCheckAgain_carry_the_row_and_arrive_unchanged()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string key = @"display.refresh-rate:\\?\DISPLAY#GSM5B7F#1";
+
+        var dismissed = await _client.DismissCheckAsync(key, ct);
+        Assert.Equal($"DismissCheck {key}", _engine.LastCall);
+        AssertSameJson(_engine.DismissCheck(key), dismissed);
+
+        var shown = await _client.ShowCheckAgainAsync(key, ct);
+        Assert.Equal($"ShowCheckAgain {key}", _engine.LastCall);
+        AssertSameJson(_engine.ShowCheckAgain(key), shown);
+    }
+
+    [Fact]
     public async Task ListStartupItems_arrives_unchanged()
     {
         var items = await _client.ListStartupItemsAsync(TestContext.Current.CancellationToken);
@@ -1108,6 +1143,39 @@ public sealed class PipeContractTests : IAsyncLifetime
         {
             LastCall = $"ClearSessions {gameId}";
             return new(true, "Cleared VALORANT's 2 play sessions.");
+        }
+
+        public DesktopReadings? LastDesktop { get; private set; }
+
+        private static readonly PcChecksReport Checks = new(
+        [
+            new("display.refresh-rate:\\\\?\\DISPLAY#GSM5B7F", "display.refresh-rate", "Refresh rate", "Display", CheckState.Found,
+                "LG 27GL850 runs at 60 Hz", "It can do 165 Hz at 2560 × 1440.", "LG 27GL850 runs at 60 Hz at 2560 × 1440.",
+                new CheckCost("Frames above 60 a second never reach the screen.", "2–4%", new Source("A test", "https://example.com/test")),
+                "Windows' own display settings.", [new Source("A source", "https://example.com")],
+                new FixView(CheckFixKind.Tweak, "Open Gaming.", "Open in Gaming", "gaming.some-tweak", Sections.Gaming))
+            {
+                Note = true,
+            },
+        ], new DateTimeOffset(2026, 12, 9, 18, 0, 0, TimeSpan.Zero));
+
+        public PcChecksReport ListChecks(DesktopReadings desktop)
+        {
+            LastCall = "ListChecks";
+            LastDesktop = desktop;
+            return Checks;
+        }
+
+        public CheckCommandResult DismissCheck(string key)
+        {
+            LastCall = $"DismissCheck {key}";
+            return new(true, "Hidden until the reading changes.", Checks);
+        }
+
+        public CheckCommandResult ShowCheckAgain(string key)
+        {
+            LastCall = $"ShowCheckAgain {key}";
+            return new(true, "Shown again.", Checks);
         }
 
         public MeasuredGame? MeasuredGameFor(string exePath) => throw new NotSupportedException("The recorder's command never goes over the pipe.");

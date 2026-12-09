@@ -18,6 +18,9 @@ public static class PowerSettings
 
     /// <summary>CPMINCORES: the lowest share of cores, in percent, core parking keeps unparked.</summary>
     public static readonly Guid CoreParkingMinCores = new("0cc5b647-c1df-4637-891a-dec35c318583");
+
+    /// <summary>PROCTHROTTLEMAX: the highest share of its top speed, in percent, the processor may run at.</summary>
+    public static readonly Guid MaxProcessorState = new("bc5038f7-23e0-4960-96da-33abaf5935ec");
 }
 
 /// <summary>

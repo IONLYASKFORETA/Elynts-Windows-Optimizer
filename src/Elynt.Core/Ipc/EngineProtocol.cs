@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Elynt.Core.Apps;
 using Elynt.Core.Bios;
+using Elynt.Core.Checks;
 using Elynt.Core.Services;
 using Elynt.Core.Tweaks;
 using Elynt.Core.Startup;
@@ -98,6 +99,9 @@ namespace Elynt.Core.Ipc;
 [JsonDerivedType(typeof(GetGameReportRequest), "getGameReport")]
 [JsonDerivedType(typeof(SetMeasuringRequest), "setMeasuring")]
 [JsonDerivedType(typeof(ClearSessionsRequest), "clearSessions")]
+[JsonDerivedType(typeof(ListChecksRequest), "listChecks")]
+[JsonDerivedType(typeof(DismissCheckRequest), "dismissCheck")]
+[JsonDerivedType(typeof(ShowCheckAgainRequest), "showCheckAgain")]
 public abstract record EngineRequest;
 
 public sealed record ListTweaksRequest : EngineRequest;
@@ -289,7 +293,9 @@ public sealed record EngineResponse(
     IReadOnlyList<AdviceView>? Advice = null,
     ResultsList? Results = null,
     GameReport? GameReport = null,
-    MeasuringResult? Measuring = null)
+    MeasuringResult? Measuring = null,
+    PcChecksReport? Checks = null,
+    CheckCommandResult? CheckResult = null)
 {
     [JsonIgnore]
     public bool IsEvent => Event is not null;
@@ -399,6 +405,9 @@ public static class EngineProtocol
         GetGameReportRequest report => new(GameReport: engine.GetGameReport(report.GameId)),
         SetMeasuringRequest set => new(Measuring: engine.SetMeasuring(set.GameId, set.On)),
         ClearSessionsRequest clear => new(Measuring: engine.ClearSessions(clear.GameId)),
+        ListChecksRequest list => new(Checks: engine.ListChecks(list.Desktop)),
+        DismissCheckRequest dismiss => new(CheckResult: engine.DismissCheck(dismiss.Key)),
+        ShowCheckAgainRequest show => new(CheckResult: engine.ShowCheckAgain(show.Key)),
         _ => new(Error: $"Unknown command {request.GetType().Name}."),
     };
 
