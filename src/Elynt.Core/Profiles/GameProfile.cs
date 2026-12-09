@@ -72,10 +72,13 @@ public sealed record GameProfile(string ExePath)
 /// <param name="BitsPerSecond">The most the app may send, in bits per second.</param>
 public sealed record UploadCap(string App, ulong BitsPerSecond)
 {
-    /// <summary>The cap in the units a speed test shows: "1 Mbit/s", "0.5 Mbit/s", or "500 kbit/s" below half a megabit.</summary>
-    public string Rate => BitsPerSecond >= 500_000
-        ? $"{BitsPerSecond / 1_000_000.0:0.##} Mbit/s"
-        : $"{BitsPerSecond / 1_000.0:0.##} kbit/s";
+    /// <summary>The cap in the units a speed test shows: "1 Mbit/s".</summary>
+    public string Rate => Describe(BitsPerSecond);
+
+    /// <summary>A speed in the units a speed test shows: "1 Mbit/s", "0.5 Mbit/s", or "250 kbit/s" below half a megabit.</summary>
+    public static string Describe(ulong bitsPerSecond) => bitsPerSecond >= 500_000
+        ? $"{bitsPerSecond / 1_000_000.0:0.##} Mbit/s"
+        : $"{bitsPerSecond / 1_000.0:0.##} kbit/s";
 }
 
 /// <summary>The outcome of saving or deleting a profile.</summary>

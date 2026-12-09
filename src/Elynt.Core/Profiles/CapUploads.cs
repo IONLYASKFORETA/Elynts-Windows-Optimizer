@@ -25,7 +25,7 @@ public static class CapUploads
         Sections.Gaming,
         $"Cap {WinPath.FileName(appExe)}'s uploads while playing",
         bitsPerSecond is { } bits
-            ? $"Limits what {WinPath.FileName(appExe)} sends to {new UploadCap(appExe, bits).Rate} while the game runs."
+            ? $"Limits what {WinPath.FileName(appExe)} sends to {UploadCap.Describe(bits)} while the game runs."
             : $"Limits what {WinPath.FileName(appExe)} sends while the game runs.",
         "Chosen by you in a per-game profile.",
         [],

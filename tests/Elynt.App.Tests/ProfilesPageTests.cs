@@ -197,6 +197,60 @@ public sealed class ProfilesPageTests : IAsyncLifetime
         Assert.Equal([Steam], saved.AppsToClose);
     }
 
+    private const string OneDrive = @"C:\Users\aden\AppData\Local\Microsoft\OneDrive\OneDrive.exe";
+
+    [Fact(Timeout = 10_000)]
+    public async Task The_upload_cap_shows_the_app_by_name_with_its_cap_and_a_new_cap_saves()
+    {
+        var page = await OpenAsync(TestContext.Current.CancellationToken);
+        page.SelectedGame = page.Games.Single(g => g.Name == "Fortnite");
+        // The sample PC's Fortnite profile caps OneDrive at 1 Mbit/s. The made-up PC has no such file, so it shows by its file name.
+        var shown = (page.HasUploadCap, page.UploadCapName, page.UploadCapSummary, page.UploadRate.Label);
+
+        page.UploadRate = page.UploadRates.Single(r => r.Label == "5 Mbit/s");
+        var summary = page.UploadCapSummary;
+        await page.SaveAsync().WaitAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal((true, "OneDrive", "Uploads capped to 1 Mbit/s while Fortnite runs", "1 Mbit/s"), shown);
+        Assert.Equal("Uploads capped to 5 Mbit/s while Fortnite runs", summary);
+        var saved = Assert.Single(await _client.ListProfilesAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(new UploadCap(OneDrive, 5_000_000), saved.UploadCap);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task An_app_picked_for_the_upload_cap_takes_the_old_one_s_place_at_1_Mbit_s()
+    {
+        const string Dropbox = @"C:\Program Files (x86)\Dropbox\Client\Dropbox.exe";
+        var page = await OpenAsync(TestContext.Current.CancellationToken);
+        page.SelectedGame = page.Games.Single(g => g.Name == "VALORANT");
+        page.PickUploadApp = () => Dropbox;
+        var before = (page.HasUploadCap, page.UploadCapButton);
+
+        page.CapUploads();
+        await page.SaveAsync().WaitAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal((false, "Cap an app's uploads…"), before);
+        Assert.Equal(
+            (true, "Dropbox", "Uploads capped to 1 Mbit/s while VALORANT runs", "Cap another app instead…"),
+            (page.HasUploadCap, page.UploadCapName, page.UploadCapSummary, page.UploadCapButton));
+        var saved = (await _client.ListProfilesAsync(TestContext.Current.CancellationToken)).Single(p => p.ExePath.EndsWith("VALORANT.exe"));
+        Assert.Equal(new UploadCap(Dropbox, 1_000_000), saved.UploadCap);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task The_cross_on_the_upload_cap_takes_it_off_the_profile()
+    {
+        var page = await OpenAsync(TestContext.Current.CancellationToken);
+        page.SelectedGame = page.Games.Single(g => g.Name == "Fortnite");
+
+        page.RemoveUploadCap();
+        await page.SaveAsync().WaitAsync(TestContext.Current.CancellationToken);
+
+        Assert.False(page.HasUploadCap);
+        var saved = Assert.Single(await _client.ListProfilesAsync(TestContext.Current.CancellationToken));
+        Assert.Null(saved.UploadCap);
+    }
+
     [Fact(Timeout = 10_000)]
     public async Task A_game_its_launcher_gave_no_exe_for_gets_a_profile_once_its_exe_is_chosen_from_its_folder()
     {
