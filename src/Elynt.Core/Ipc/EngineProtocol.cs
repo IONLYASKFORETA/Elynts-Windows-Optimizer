@@ -81,6 +81,7 @@ namespace Elynt.Core.Ipc;
 [JsonDerivedType(typeof(CheckProfileRequest), "checkProfile")]
 [JsonDerivedType(typeof(DeleteProfileRequest), "deleteProfile")]
 [JsonDerivedType(typeof(TakeProfileNotesRequest), "takeProfileNotes")]
+[JsonDerivedType(typeof(ProfileCoreChoiceRequest), "profileCoreChoice")]
 [JsonDerivedType(typeof(AcceptGpuWarningRequest), "acceptGpuWarning")]
 [JsonDerivedType(typeof(GetPawnIoRequest), "getPawnIo")]
 [JsonDerivedType(typeof(InstallPawnIoRequest), "installPawnIo")]
@@ -313,7 +314,8 @@ public sealed record EngineResponse(
     PcChecksReport? Checks = null,
     CheckCommandResult? CheckResult = null,
     ConnectionTestResult? ConnectionTest = null,
-    BufferbloatResult? BufferbloatTest = null)
+    BufferbloatResult? BufferbloatTest = null,
+    Profiles.CoreChoice? CoreChoice = null)
 {
     [JsonIgnore]
     public bool IsEvent => Event is not null;
@@ -402,6 +404,7 @@ public static class EngineProtocol
         ListProfilesRequest => new(Profiles: engine.ListProfiles()),
         SaveProfileRequest save => new(ProfileResult: engine.SaveProfile(save.Profile)),
         CheckProfileRequest check => new(ProfileResult: engine.CheckProfile(check.Profile)),
+        ProfileCoreChoiceRequest => new(CoreChoice: engine.ProfileCoreChoice()),
         DeleteProfileRequest delete => new(ProfileResult: engine.DeleteProfile(delete.ExePath)),
         TakeProfileNotesRequest => new(ProfileNotes: engine.TakeProfileNotes()),
         AcceptGpuWarningRequest accept => new(Tuning: engine.AcceptGpuWarning(accept.DeviceId)),

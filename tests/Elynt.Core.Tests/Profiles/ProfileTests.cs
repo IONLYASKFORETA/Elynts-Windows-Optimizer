@@ -149,7 +149,7 @@ public class ProfileTests
         Assert.Equal(PowerPlans.HighPerformance, _power.Active);
         Assert.Equal(RegistryValue.DWord(1), _registry.GetValue(GameMode));
         Assert.False(_processes.IsRunning(Discord));
-        Assert.Equal(GamePriority.High, _processes.PriorityOf(4242));
+        Assert.Equal(ProcessPriority.High, _processes.PriorityOf(4242));
         Assert.True(_timer.Raised);
         Assert.NotEmpty(_journal.EntriesFor(User));
         Assert.All(_journal.EntriesFor(User), entry => Assert.True(entry.Temporary));

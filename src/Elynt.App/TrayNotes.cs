@@ -13,7 +13,8 @@ namespace Elynt.App;
 /// The tray icon and its notes. Every minute it asks the service which startup items were added since the last look
 /// and, when there are any, shows a note; clicking the note turns them off (reversibly, like Task Manager). Every few
 /// seconds it collects the service's notes about per-game profiles, games' results and urgent findings from the last
-/// game; clicking a result's note opens the game on Results, and a finding's opens it on PC checks.
+/// game; clicking a result's note opens the game on Results, a finding's opens it on PC checks, and a profile problem
+/// that offers a tweak instead (a game's priority from its next launch) opens that tweak on Gaming.
 /// </summary>
 public sealed class TrayNotes : IDisposable
 {
@@ -91,11 +92,14 @@ public sealed class TrayNotes : IDisposable
             .Where(n => TrayNoteSettings.Current.Profiles.IsOn || n.Kind == ProfileNoteKind.Problem).ToList();
         if (shown.Count > 0)
         {
-            // A profile note has nothing to click, so an earlier note's click action mustn't fire on it.
+            // A profile note has nothing to click, so an earlier note's click action mustn't fire on it, unless it offers
+            // a tweak instead of what failed (a game's priority from its next launch), which clicking opens on Gaming.
             _shown = [];
-            _clicked = null;
+            _clicked = shown.LastOrDefault(n => n.TweakId is not null) is { TweakId: { } offered }
+                ? () => _open(new PageTarget(Core.Tweaks.Sections.Gaming, offered))
+                : null;
             var last = shown[^1];
-            var text = string.Join(" ", shown.Select(n => n.Message));
+            var text = string.Join(" ", shown.Select(n => n.Message)) + (_clicked is null ? "" : " Click here to open it.");
             _icon.ShowBalloonTip(5_000, last.Title, text,
                 shown.Any(n => n.Kind == ProfileNoteKind.Problem) ? Forms.ToolTipIcon.Warning : Forms.ToolTipIcon.None);
         }

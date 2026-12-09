@@ -238,6 +238,9 @@ public static class SamplePc
             AppsToClose = [Discord, Steam],
             Priority = GamePriority.High,
             RaiseTimerResolution = true,
+            // The gentler options, so the editor shows them ticked. The 7800X3D has one CCD, so no core choice.
+            LowerBackgroundPriority = true,
+            KeepOutOfEfficiencyMode = true,
         }).Succeeded, "saving Fortnite's profile");
         // A clean from when the PC had an AMD card, so Drivers has a backup to restore.
         Check(engine.CleanDrivers(new DriverCleanRequest(GpuVendor.Amd)).Succeeded, "cleaning the old AMD drivers");

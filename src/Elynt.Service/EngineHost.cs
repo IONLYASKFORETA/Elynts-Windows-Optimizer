@@ -55,6 +55,7 @@ internal sealed class EngineHost(
     private readonly WindowsFileSignatures _signatures = new();
     private readonly JsonFileKnownStartupItems _knownStartupItems = new(ServicePaths.KnownStartupItems);
     private readonly WindowsDevices _pnpDevices = new();
+    private readonly WindowsCpuSets _cpuSets = new();
 
     /// <summary>Shared by every vendor's latest-driver lookup.</summary>
     private static readonly HttpClient LookupClient = new() { Timeout = TimeSpan.FromSeconds(20) };
@@ -197,6 +198,7 @@ internal sealed class EngineHost(
                 Features = new WindowsOptionalFeatures(),
                 Processes = processes,
                 Timer = timer,
+                CpuSets = _cpuSets,
                 PawnIo = _pawnIo,
                 Sensors = _sensors,
                 DriverCleaning = _driverCleaning,

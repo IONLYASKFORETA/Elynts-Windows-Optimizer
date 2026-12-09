@@ -1,7 +1,12 @@
 using System.IO.Pipes;
 using Elynt.App.ViewModels;
+using Elynt.Core;
 using Elynt.Core.Ipc;
+using Elynt.Core.Journal;
+using Elynt.Core.Profiles;
 using Elynt.Core.Tests;
+using Elynt.Core.Tests.Profiles;
+using Elynt.Core.Tweaks;
 
 namespace Elynt.App.Tests;
 
@@ -14,6 +19,7 @@ public sealed class ProfilesPageTests : IAsyncLifetime
     private readonly string _pipeName = $"elynt-test-{Guid.NewGuid():N}";
     private readonly DirectoryInfo _scratch = Directory.CreateTempSubdirectory("elynt-profiles-page-");
     private readonly CancellationTokenSource _stop = new();
+    private readonly List<Task> _servers = [];
     private Task _server = Task.CompletedTask;
     private EnginePipeClient _client = null!;
 
@@ -33,6 +39,7 @@ public sealed class ProfilesPageTests : IAsyncLifetime
         await _client.DisposeAsync();
         await _stop.CancelAsync();
         await _server;
+        await Task.WhenAll(_servers);
         _scratch.Delete(recursive: true);
     }
 
@@ -99,6 +106,77 @@ public sealed class ProfilesPageTests : IAsyncLifetime
         Assert.Equal(["gaming.ultimate-performance-plan", "gaming.game-mode-on"], saved.TweakIds);
 
         static string Selected(ProfileChoice choice) => string.Join(", ", choice.Options.Where(o => o.IsSelected).Select(o => o.Label));
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task The_gentler_options_show_as_the_profile_holds_them_and_save_as_ticked()
+    {
+        var page = await OpenAsync(TestContext.Current.CancellationToken);
+        page.SelectedGame = page.Games.Single(g => g.Name == "Fortnite");
+        // The sample PC's Fortnite profile lowers background apps and keeps the game out of Efficiency mode.
+        var shown = (page.LowerBackgroundPriority, page.KeepOutOfEfficiencyMode);
+
+        page.KeepOutOfEfficiencyMode = false;
+        await page.SaveAsync().WaitAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal((true, true), shown);
+        var saved = Assert.Single(await _client.ListProfilesAsync(TestContext.Current.CancellationToken));
+        Assert.Equal((true, false), (saved.LowerBackgroundPriority, saved.KeepOutOfEfficiencyMode));
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task The_sample_PC_s_single_CCD_7800X3D_offers_no_core_choice()
+    {
+        var page = await OpenAsync(TestContext.Current.CancellationToken);
+        page.SelectedGame = page.Games.Single(g => g.Name == "Fortnite");
+
+        Assert.False(page.HasCoreOption);
+    }
+
+    [Theory(Timeout = 10_000)]
+    [InlineData(HardwareTraits.AmdCpu | HardwareTraits.DualCcdX3dCpu, 96, 32, 0, 0, CoreChoice.VCache,
+        "Keep the game on the V-Cache cores")]
+    [InlineData(HardwareTraits.IntelCpu, 30, 30, 1, 0, CoreChoice.PCores,
+        "Keep the game on the P-cores (possible placebo)")]
+    public async Task A_processor_with_a_core_choice_offers_it_with_its_own_words_and_the_profile_keeps_it(
+        HardwareTraits cpu, int firstL3, int secondL3, int firstClass, int secondClass, CoreChoice choice, string label)
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        const string Game = @"C:\Games\Valorant\VALORANT.exe";
+        var engine = new Engine(
+            Catalogue.Default,
+            new SystemAdapters(new FakeRegistry(), new FakeSystemInfo { Hardware = cpu | HardwareTraits.NvidiaGpu }, Games: new FakeGameSources().File(Game))
+            {
+                CpuSets = new FakeCpuSets
+                {
+                    Sets = [.. Enumerable.Range(0, 8).Select(i => i < 4 ? new CpuSet(256 + i, firstClass, firstL3 << 20) : new CpuSet(256 + i, secondClass, secondL3 << 20))],
+                },
+            },
+            new ChangeJournal(new InMemoryJournalStore()),
+            "S-1-5-21-test");
+        Assert.True(engine.AddGame(Game).Succeeded);
+        await using var client = await ServeAsync(engine, cancellation);
+        var page = new ProfilesPageViewModel(() => client);
+        await page.LoadAsync().WaitAsync(cancellation);
+
+        var shown = (page.HasCoreOption, page.CoreOptionLabel);
+        page.KeepOnCores = true;
+        await page.SaveAsync().WaitAsync(cancellation);
+
+        Assert.Equal((true, label), shown);
+        Assert.Equal(choice, Assert.Single(await client.ListProfilesAsync(cancellation)).Cores);
+    }
+
+    /// <summary>Serves another made-up PC's Engine over its own pipe, until the test ends.</summary>
+    private async Task<EnginePipeClient> ServeAsync(Engine engine, CancellationToken cancellation)
+    {
+        var name = $"elynt-test-{Guid.NewGuid():N}";
+        var server = new EnginePipeServer(
+            () => new NamedPipeServerStream(name, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous),
+            _ => engine,
+            new FakeAdministratorCheck());
+        _servers.Add(server.RunAsync(_stop.Token));
+        return await EnginePipeClient.ConnectAsync(name, cancellation: cancellation);
     }
 
     [Fact(Timeout = 10_000)]

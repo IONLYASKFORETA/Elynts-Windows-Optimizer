@@ -1026,6 +1026,9 @@ public sealed class PipeContractTests : IAsyncLifetime
         var notes = await _client.TakeProfileNotesAsync(cancellation);
         AssertSameJson(_engine.TakeProfileNotes(), notes);
         Assert.Equal(@"C:\Riot Games\VALORANT\live\VALORANT.exe", notes[1].GameId);
+        Assert.Equal("gaming.high-priority-at-launch", notes[2].TweakId);
+
+        Assert.Equal(CoreChoice.VCache, await _client.ProfileCoreChoiceAsync(cancellation));
     }
 
     [Fact(Timeout = 10_000)]
@@ -1556,7 +1559,12 @@ public sealed class PipeContractTests : IAsyncLifetime
             RaiseTimerResolution = true,
             GpuTuning = [new("amd:0", new Dictionary<string, int> { [GpuControls.Voltage] = 1100, [GpuControls.MaxClock] = 2600 })],
             CpuTuning = new(new CpuTune(CurveOptimizer: -20, PptWatts: 120), Advanced: true),
+            LowerBackgroundPriority = true,
+            KeepOutOfEfficiencyMode = true,
+            Cores = CoreChoice.VCache,
         };
+
+        public CoreChoice ProfileCoreChoice() => CoreChoice.VCache;
 
         public IReadOnlyList<GameProfile> ListProfiles() => [Profile];
 
@@ -1584,6 +1592,10 @@ public sealed class PipeContractTests : IAsyncLifetime
                 new ProfileNote("S-1-5-21-test", ProfileNoteKind.Verdict, "New result in VALORANT", "Better after Game Mode.")
                 {
                     GameId = @"C:\Riot Games\VALORANT\live\VALORANT.exe",
+                },
+                new ProfileNote("S-1-5-21-test", ProfileNoteKind.Problem, "Profile applied", "cs2 refused the priority change.")
+                {
+                    TweakId = "gaming.high-priority-at-launch",
                 },
             ];
 

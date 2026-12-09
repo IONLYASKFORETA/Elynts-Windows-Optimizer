@@ -53,7 +53,10 @@ public sealed record PowerPlanTarget(Guid Plan) : ChangeTarget;
 /// <summary>Sets Windows' power mode (an overlay on the Balanced plan), plugged in and on battery.</summary>
 public sealed record PowerModeTarget(Guid Mode) : ChangeTarget;
 
-/// <summary>Closes a running program (a per-game profile's background app); it is started again on undo.</summary>
+/// <summary>
+/// A running program a per-game profile closes, or lowers the priority of, while its game runs; undo starts it again or
+/// puts its priority back.
+/// </summary>
 public sealed record ProcessTarget(string ExePath) : ChangeTarget;
 
 /// <summary>Turns a Windows optional feature on or off (its files stay on disk).</summary>

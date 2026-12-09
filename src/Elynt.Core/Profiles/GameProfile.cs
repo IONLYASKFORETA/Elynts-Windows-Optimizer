@@ -35,12 +35,30 @@ public sealed record GameProfile(string ExePath)
     /// <summary>A CPU tune while the game runs, or null to leave the CPU as it is.</summary>
     public CpuProfileTuning? CpuTuning { get; init; }
 
+    /// <summary>
+    /// Sets apps already running beside the game, in the same sign-in session, from Normal to Below normal priority, so
+    /// the game gets the processor first. Gentler than closing them. Never anti-cheat, the game's own children, or a
+    /// launcher the game needs.
+    /// </summary>
+    public bool LowerBackgroundPriority { get; init; }
+
+    /// <summary>
+    /// Keeps Windows from putting the game in Efficiency mode (EcoQoS), where it runs at low clocks on efficient cores.
+    /// It lasts until the game's process ends.
+    /// </summary>
+    public bool KeepOutOfEfficiencyMode { get; init; }
+
+    /// <summary>The cores the game is kept on (CPU sets) until its process ends: every core unless the processor offers a choice.</summary>
+    public CoreChoice Cores { get; init; }
+
     public bool Equals(GameProfile? other) =>
         other is not null && WinPath.Same(ExePath, other.ExePath) && TweakIds.SequenceEqual(other.TweakIds) &&
         AppsToClose.SequenceEqual(other.AppsToClose) && Priority == other.Priority && RaiseTimerResolution == other.RaiseTimerResolution &&
-        GpuTuning.SequenceEqual(other.GpuTuning) && CpuTuning == other.CpuTuning;
+        GpuTuning.SequenceEqual(other.GpuTuning) && CpuTuning == other.CpuTuning && LowerBackgroundPriority == other.LowerBackgroundPriority &&
+        KeepOutOfEfficiencyMode == other.KeepOutOfEfficiencyMode && Cores == other.Cores;
 
-    public override int GetHashCode() => HashCode.Combine(ExePath.ToUpperInvariant(), Priority, RaiseTimerResolution);
+    public override int GetHashCode() =>
+        HashCode.Combine(ExePath.ToUpperInvariant(), Priority, RaiseTimerResolution, LowerBackgroundPriority, KeepOutOfEfficiencyMode, Cores);
 }
 
 /// <summary>The outcome of saving or deleting a profile.</summary>
@@ -52,4 +70,11 @@ public sealed record ProfileResult(bool Succeeded, string Message, GameProfile? 
 
 /// <summary>What happened when a profile started or stopped, or when changes left behind were recovered.</summary>
 /// <param name="Problems">Each change that couldn't be made or undone; the rest still went ahead.</param>
-public sealed record ProfileRunResult(bool Succeeded, string Message, IReadOnlyList<string> Problems);
+public sealed record ProfileRunResult(bool Succeeded, string Message, IReadOnlyList<string> Problems)
+{
+    /// <summary>
+    /// A per-game tweak offered instead of a change the game refused (its priority from the next launch, when the
+    /// running game refused it); null when nothing is offered. The tray note opens it.
+    /// </summary>
+    public string? OfferedTweakId { get; init; }
+}
