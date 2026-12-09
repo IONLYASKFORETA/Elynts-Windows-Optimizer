@@ -157,9 +157,13 @@ public sealed class SamplePcTests : IDisposable
     }
 
     [Fact]
-    public void PC_checks_has_both_tests_run_one_with_router_advice_and_plays_on_a_cable()
+    public void PC_checks_has_three_tests_run_one_with_router_advice_the_driver_latency_test_not_yet_and_plays_on_a_cable()
     {
         var report = NewEngine().ListChecks(SamplePc.Displays().Readings());
+
+        var mouse = Assert.Single(Assert.IsType<MousePollingResult>(report.Tests.MousePolling).Mice);
+        Assert.Equal((SamplePc.Mouse, 1000.0), (mouse.Name, mouse.Hz));
+        Assert.Null(report.Tests.DriverLatency);
 
         var connection = Assert.IsType<ConnectionTestResult>(report.Tests.Connection);
         Assert.Equal((ConnectionProblem.None, 1.0, 9.0), (connection.Problem, connection.Router.Numbers!.MedianMs, connection.Isp.Numbers!.MedianMs));
@@ -167,6 +171,18 @@ public sealed class SamplePcTests : IDisposable
         Assert.Equal((BufferbloatGrade.Bufferbloat, 61.0), (bufferbloat.Grade, bufferbloat.IncreaseMs));
         Assert.NotNull(bufferbloat.SmartQueue);
         Assert.Contains(report.Checks, c => c is { CheckId: "network.wifi-or-cable", State: CheckState.Ok, Title: "Playing on Ethernet" });
+    }
+
+    [Fact]
+    public void The_driver_latency_sample_names_the_graphics_driver_past_1_ms_with_four_more_drivers_and_hard_faults()
+    {
+        var result = SamplePc.DriverLatencyTested;
+
+        Assert.Equal((true, DriverLatencyGrade.High), (result.Finished, result.Grade));
+        Assert.Equal(["nvlddmkm.sys", "ndis.sys", "storport.sys", "Wdf01000.sys", "RTKVHD64.sys"], result.Drivers.Select(d => d.Driver));
+        Assert.Equal((1.25, 14, 2), (result.Drivers[0].LongestDpcMs, result.Drivers[0].OverHalfMs, result.Drivers[0].OverOneMs));
+        Assert.Equal(212, result.HardFaults);
+        Assert.NotNull(result.Advice);
     }
 
     [Fact]

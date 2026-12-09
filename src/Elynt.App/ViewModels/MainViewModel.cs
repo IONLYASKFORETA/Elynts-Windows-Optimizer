@@ -27,12 +27,14 @@ namespace Elynt.App.ViewModels;
 /// Shows a tweak's warning (e.g. OneDrive's cloud-only files) and asks the user to confirm it before applying.
 /// </param>
 /// <param name="displays">The monitors on this desktop, for PC checks. The real ones unless the screenshot tour swaps them.</param>
+/// <param name="mice">Every mouse's reports, which PC checks' mouse polling test listens to through the window.</param>
 public sealed class MainViewModel(
     Func<TweakView, bool> confirmDestructive,
     Action<string, string> askToRestart,
     Func<string?> pickGame,
     Func<TweakView, bool>? confirmWarning = null,
-    IDisplays? displays = null) : ObservableObject
+    IDisplays? displays = null,
+    IMouseInput? mice = null) : ObservableObject
 {
     private StartupPageViewModel? _startup;
 
@@ -409,7 +411,7 @@ public sealed class MainViewModel(
 
     private PcChecksPageViewModel NewPcChecks()
     {
-        var checks = new PcChecksPageViewModel(() => IsConnected ? _client : null, displays ?? new WindowsDisplays(), FixAsync);
+        var checks = new PcChecksPageViewModel(() => IsConnected ? _client : null, displays ?? new WindowsDisplays(), FixAsync, mice);
         checks.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(PcChecksPageViewModel.HasCheck))

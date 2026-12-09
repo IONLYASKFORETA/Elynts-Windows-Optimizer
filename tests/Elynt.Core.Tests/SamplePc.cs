@@ -157,6 +157,8 @@ public static class SamplePc
                 Power = power,
                 Disks = Disks(),
                 Network = Network(),
+                // Kernel events with nothing scripted: VALORANT plays now, so the driver latency test wouldn't run anyway.
+                KernelLatency = new FakeKernelLatencyEvents(),
                 // The RTX 3080's Resizable BAR (can't tell on NVIDIA) and its slot, held back to PCIe 3.0.
                 GpuLinks = [new NvidiaGpuLinks(nvml)],
                 Services = Services(),
@@ -322,8 +324,10 @@ public static class SamplePc
             .Adapter("Intel(R) Wi-Fi 6E AX211 160MHz", NetworkMedium.WiFi));
 
     /// <summary>
-    /// Both tests the user starts, run two hours ago: Check my connection steady, and the bufferbloat test finding 61 ms
-    /// of bufferbloat, so the detail pane draws the router advice. They run once per test run, through the Engine's own
+    /// Three of the four tests the user starts, run two hours ago: the mouse polling test finding the gaming mouse at
+    /// 1000 Hz, Check my connection steady, and the bufferbloat test finding 61 ms of bufferbloat, so the detail pane
+    /// draws the router advice. The driver latency test hasn't run, so its card and Home say so (the tour shows
+    /// <see cref="DriverLatencyTested"/> on its card instead). They run once per test run, through the Engine's own
     /// commands on a fake clock, and each build gets a copy, as the service keeps them for every account.
     /// </summary>
     private static ITestResultStore TestsRun()
@@ -355,8 +359,54 @@ public static class SamplePc
         var bufferbloat = engine.RunBufferbloatTestAsync();
         clock.Advance(TimeSpan.FromSeconds(70));
         await bufferbloat;
+        // As the window measures it: two seconds of circles with the gaming mouse.
+        engine.SaveMousePolling(new MousePollingResult(clock.GetUtcNow(), [new MouseRate(Mouse, 1000, 1994)]));
         return store.Load();
     }
+
+    /// <summary>The sample PC's mouse, as Windows names it.</summary>
+    public const string Mouse = "Logitech G502 HERO Gaming Mouse";
+
+    /// <summary>
+    /// A driver latency test on this PC, not kept: the RTX 3080's driver held up the processor for 1.25 ms, past 1 ms
+    /// twice, with the network, storage, driver framework and sound drivers well under. The tour shows it on the test's
+    /// card, which the sample PC otherwise has not run. Traced once per test run, through the Engine's own command over
+    /// scripted kernel events on a fake clock.
+    /// </summary>
+    public static DriverLatencyResult DriverLatencyTested => DriverLatencyRun.Value;
+
+    private static readonly Lazy<DriverLatencyResult> DriverLatencyRun = new(() => Task.Run(TraceDriversAsync).GetAwaiter().GetResult());
+
+    private static async Task<DriverLatencyResult> TraceDriversAsync()
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.Now.AddHours(-1));
+        var kernel = new FakeKernelLatencyEvents();
+        var engine = new Engine(
+            Catalogue.Default,
+            new SystemAdapters(new FakeRegistry(), new FakeSystemInfo()) { KernelLatency = kernel },
+            new ChangeJournal(new InMemoryJournalStore()),
+            User,
+            clock: clock);
+        var running = engine.RunDriverLatencyTestAsync();
+        const string nvidia = "NVIDIA Windows Kernel Mode Driver";
+        kernel.Play(
+        [
+            .. Enumerable.Range(0, 600).Select(i => FakeKernelLatencyEvents.Dpc("nvlddmkm.sys", 60 + i % 140, nvidia)),
+            .. Enumerable.Range(0, 12).Select(i => FakeKernelLatencyEvents.Dpc("nvlddmkm.sys", 520 + 30 * i, nvidia)),
+            FakeKernelLatencyEvents.Dpc("nvlddmkm.sys", 1_080, nvidia),
+            FakeKernelLatencyEvents.Dpc("nvlddmkm.sys", 1_250, nvidia),
+            .. Enumerable.Range(0, 300).Select(i => FakeKernelLatencyEvents.Isr("nvlddmkm.sys", 20 + i % 70, nvidia)),
+            .. Enumerable.Range(0, 900).Select(i => FakeKernelLatencyEvents.Dpc("ndis.sys", 15 + i % 296, "NDIS 6.30 driver")),
+            .. Enumerable.Range(0, 400).Select(i => FakeKernelLatencyEvents.Dpc("storport.sys", 10 + i % 201, "Microsoft Storage Port Driver")),
+            .. Enumerable.Range(0, 200).Select(i => FakeKernelLatencyEvents.Dpc("Wdf01000.sys", 8 + i % 173, "Kernel Mode Driver Framework Runtime")),
+            .. Enumerable.Range(0, 150).Select(i => FakeKernelLatencyEvents.Isr("RTKVHD64.sys", 12 + i % 109, "Realtek(r) High Definition Audio Function Driver")),
+            .. Enumerable.Range(0, 212).Select(_ => FakeKernelLatencyEvents.HardFault()),
+        ]);
+        clock.Advance(TimeSpan.FromSeconds(DriverLatencySeconds));
+        return await running;
+    }
+
+    private const int DriverLatencySeconds = 60;
 
     /// <summary>The router at 1 ms on its cable, the ISP at 9 ms, and each server's pings, round and round.</summary>
     private static FakePinger Pings()

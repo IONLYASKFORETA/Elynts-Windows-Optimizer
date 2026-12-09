@@ -15,7 +15,11 @@ namespace Elynt.App.ViewModels;
 /// <param name="client">The current connection to the service, or null while disconnected.</param>
 /// <param name="displays">The monitors on this desktop.</param>
 /// <param name="fix">Carries out a finding's fix: opens its tweak, starts a cleanup scan, or opens Windows' display settings.</param>
-public sealed class PcChecksPageViewModel(Func<EnginePipeClient?> client, IDisplays displays, Func<FixView, Task>? fix = null) : ObservableObject
+/// <param name="mice">Every mouse's reports, which the mouse polling test listens to in the window.</param>
+/// <param name="clock">Counts down the mouse polling test's two seconds.</param>
+public sealed class PcChecksPageViewModel(
+    Func<EnginePipeClient?> client, IDisplays displays, Func<FixView, Task>? fix = null, IMouseInput? mice = null, TimeProvider? clock = null)
+    : ObservableObject
 {
     /// <summary>The page's name in the sidebar.</summary>
     public const string Page = "PC checks";
@@ -40,10 +44,10 @@ public sealed class PcChecksPageViewModel(Func<EnginePipeClient?> client, IDispl
     public ObservableCollection<CheckRow> Checks { get; } = [];
 
     /// <summary>
-    /// The tests the user starts (Check my connection, the bufferbloat test), each a card under TESTS YOU START, in
-    /// <see cref="CheckTestCards.All"/>'s order. The section shows while there is at least one.
+    /// The tests the user starts (mouse polling, driver latency, Check my connection, the bufferbloat test), each a card
+    /// under TESTS YOU START, in <see cref="CheckTestCards.All"/>'s order. The section shows while there is at least one.
     /// </summary>
-    public ObservableCollection<CheckTestCard> Tests { get; } = [.. CheckTestCards.All()];
+    public ObservableCollection<CheckTestCard> Tests { get; } = [.. CheckTestCards.All(mice ?? NoMice.Instance, clock)];
 
     public bool HasTests => Tests.Count > 0;
 
@@ -121,6 +125,11 @@ public sealed class PcChecksPageViewModel(Func<EnginePipeClient?> client, IDispl
         try
         {
             test.Finish(await test.RunAsync(engine, new Progress<TestProgress>(test.Report)));
+        }
+        catch (TestNotFinishedException ex)
+        {
+            Log.Information("{Test} didn't finish: {Why}", test.Name, ex.Message);
+            test.Fail(ex.Message);
         }
         catch (ServiceConnectionLostException ex)
         {
