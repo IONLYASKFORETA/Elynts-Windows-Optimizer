@@ -568,6 +568,7 @@ public sealed class PipeContractTests : IAsyncLifetime
 
         Assert.Equal("ListResults", _engine.LastCall);
         AssertSameJson(_engine.ListResults(), results);
+        Assert.Equal(Verdict.Better, results.Games[0].Newest?.Verdict);
     }
 
     [Fact]
@@ -577,6 +578,7 @@ public sealed class PipeContractTests : IAsyncLifetime
 
         Assert.Equal(@"GetGameReport C:\Riot Games\VALORANT\live\VALORANT.exe", _engine.LastCall);
         AssertSameJson(_engine.GetGameReport(@"C:\Riot Games\VALORANT\live\VALORANT.exe"), report);
+        Assert.Equal((Verdict.Better, 2, "Game update to 2.31.0.0"), (report.Newest?.Verdict, report.Comparisons.Count, report.StartedAgain?.What));
     }
 
     [Fact]
@@ -1077,13 +1079,33 @@ public sealed class PipeContractTests : IAsyncLifetime
             new DateTimeOffset(2026, 11, 21, 19, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 11, 21, 19, 30, 0, TimeSpan.Zero),
             "The frame capture couldn't start: access denied.", Totals: null, FrameDetail: false);
 
+        /// <summary>A before-and-after with every part filled in, so each one is seen to cross the pipe.</summary>
+        public static readonly Comparison Compared = new(
+            Verdict.Better,
+            "1% lows up, average FPS about the same",
+            [new("gaming.enhance-pointer-precision-off", "Turn off Enhance pointer precision"), new(null, "VALORANT's per-game profile", Undone: true)],
+            new DateTimeOffset(2026, 11, 21, 19, 0, 0, TimeSpan.Zero),
+            new ComparedPlay(14, 412),
+            new ComparedPlay(9, 268))
+        {
+            AverageFps = new(218.2, 215.9, 220.4, 221.1, 218.8, 223.0, -1.4, 6.9, 6.5, Verdict.NoClearDifference),
+            P1Fps = new(141.3, 138.0, 144.1, 153.2, 150.6, 156.0, 7.5, 16.4, 7.1, Verdict.Better),
+            Stutters = new(4.1, 3.2, 5.0, 2.3, 1.8, 3.1, -3.0, -0.6),
+            InputLagMs = new(21.0, 19.5, 22.4, 18.2, 17.1, 19.6, -4.6, -0.9),
+            GpuBound = true,
+            SpreadMeasured = true,
+            MoreSessions = 4,
+        };
+
+        public static readonly StartedAgain Update = new(new DateTimeOffset(2026, 11, 3, 18, 0, 0, TimeSpan.Zero), "Game update to 2.31.0.0");
+
         public ResultsList ListResults()
         {
             LastCall = "ListResults";
             return new(MeasureEveryGame: true,
             [
-                new(@"C:\Riot Games\VALORANT\live\VALORANT.exe", "VALORANT", 2, Failed),
-                new(@"C:\Steam\steamapps\common\Counter-Strike Global Offensive", "Counter-Strike 2", 1, Measured),
+                new(@"C:\Riot Games\VALORANT\live\VALORANT.exe", "VALORANT", 2, Failed) { Newest = Compared },
+                new(@"C:\Steam\steamapps\common\Counter-Strike Global Offensive", "Counter-Strike 2", 1, Measured) { StartedAgain = Update },
             ]);
         }
 
@@ -1095,6 +1117,9 @@ public sealed class PipeContractTests : IAsyncLifetime
                 LastMeasured = new SessionDetail(Measured.Id,
                     [new PlayBlock(221.4, 153.2, 2, 18.5, 0.93, 4.1, "Hardware: Independent Flip", 0.5, Capped: true)],
                     new FrameTimeChart([4.5, 4.6, 12.9], 4.52)),
+                Comparisons = [Compared, Compared with { Verdict = Verdict.NotEnoughPlay, AverageFps = null, P1Fps = null }],
+                StartedAgain = Update,
+                WithoutBefore = [new("gaming.game-mode-on", "Keep Game Mode on")],
             };
         }
 

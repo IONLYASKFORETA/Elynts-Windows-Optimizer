@@ -46,6 +46,28 @@ public sealed class FakeFrameCapture : IFrameCapture
         }
     }
 
+    /// <summary>
+    /// A whole play session: 2 minutes of warm-up at 25 FPS (left out), then <paramref name="length"/> of uncapped play
+    /// at about <paramref name="fps"/>, its frame times swinging 5% either way, with 1 frame in 50 slowed to
+    /// <paramref name="lows"/> FPS, which makes them the 1% lows. A second more is played, so every minute of
+    /// <paramref name="length"/> is measured. <paramref name="shape"/> changes each played frame (its index, the frame).
+    /// </summary>
+    public static IEnumerable<FrameRow> Session(double fps, double lows, TimeSpan length, Func<int, FrameRow, FrameRow>? shape = null)
+    {
+        foreach (var warmUp in Steady(25, TimeSpan.FromMinutes(2)))
+            yield return warmUp;
+        var frameMs = 1000 / fps;
+        var played = 0d;
+        for (var i = 0; played < length.TotalMilliseconds + 1000; i++)
+        {
+            var ms = i % 50 == 25 ? 1000 / lows : i % 2 == 0 ? frameMs * 0.95 : frameMs * 1.05;
+            var row = new FrameRow(ms, DisplayedTimeMs: ms, PresentMode: "Hardware: Independent Flip", FrameType: "Application");
+            row = shape is null ? row : shape(i, row);
+            played += row.FrameTimeMs;
+            yield return row;
+        }
+    }
+
     /// <summary>One frame that took <paramref name="length"/>: a gap, such as an alt-tab or a loading screen.</summary>
     public static IEnumerable<FrameRow> Gap(TimeSpan length) =>
         [new FrameRow(length.TotalMilliseconds, DisplayedTimeMs: length.TotalMilliseconds, PresentMode: "Hardware: Independent Flip")];
