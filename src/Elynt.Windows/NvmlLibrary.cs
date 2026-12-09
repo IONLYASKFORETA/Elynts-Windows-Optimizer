@@ -189,6 +189,33 @@ public sealed unsafe class NvmlLibrary : INvml, IDisposable
         }
     }
 
+    public NvmlPcieLinks PcieLinks(int card)
+    {
+        lock (_gate)
+        {
+            var device = Handle(card);
+            return new NvmlPcieLinks(
+                Unsigned(device, "nvmlDeviceGetGpuMaxPcieLinkGeneration"),
+                Unsigned(device, "nvmlDeviceGetMaxPcieLinkGeneration"),
+                Unsigned(device, "nvmlDeviceGetMaxPcieLinkWidth"));
+        }
+    }
+
+    public NvmlBar1? Bar1(int card)
+    {
+        lock (_gate)
+        {
+            var device = Handle(card);
+            Bar1Memory bar1;
+            Memory memory;
+            if (TryExport("nvmlDeviceGetBAR1MemoryInfo") is not { } getBar1 ||
+                ((delegate* unmanaged<nint, Bar1Memory*, int>)getBar1)(device, &bar1) != Success ||
+                ((delegate* unmanaged<nint, Memory*, int>)Export("nvmlDeviceGetMemoryInfo"))(device, &memory) != Success)
+                return null;
+            return new NvmlBar1((long)bar1.Total, (long)memory.Total);
+        }
+    }
+
     public void Dispose()
     {
         lock (_gate)
@@ -230,6 +257,13 @@ public sealed unsafe class NvmlLibrary : INvml, IDisposable
         }
         // A card with more than 512 clock steps (InsufficientSize) is treated like one without the list.
         return result == Success ? buffer[..(int)Math.Min(count, (uint)buffer.Length)] : null;
+    }
+
+    /// <summary>A getter of one unsigned value, or null when the driver lacks it or the card doesn't report it.</summary>
+    private int? Unsigned(nint device, string function)
+    {
+        uint value;
+        return TryExport(function) is { } get && ((delegate* unmanaged<nint, uint*, int>)get)(device, &value) == Success ? (int)value : null;
     }
 
     private nint Handle(int card) =>
@@ -285,6 +319,24 @@ public sealed unsafe class NvmlLibrary : INvml, IDisposable
         public int ClockOffsetMHz;
         public int MinClockOffsetMHz;
         public int MaxClockOffsetMHz;
+    }
+
+    /// <summary>nvmlBAR1Memory_t, in bytes.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Bar1Memory
+    {
+        public ulong Total;
+        public ulong Free;
+        public ulong Used;
+    }
+
+    /// <summary>nvmlMemory_t (version 1), in bytes.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Memory
+    {
+        public ulong Total;
+        public ulong Free;
+        public ulong Used;
     }
 
     [StructLayout(LayoutKind.Sequential)]

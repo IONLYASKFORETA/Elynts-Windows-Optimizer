@@ -8,6 +8,8 @@ public static class BiosGuideIds
     public const string Pbo = "bios.guide.pbo";
     public const string CurveOptimizer = "bios.guide.curve-optimizer";
     public const string IntelUndervolt = "bios.guide.intel-undervolt";
+    public const string ResizableBar = "bios.guide.resizable-bar";
+    public const string PcieSlot = "bios.guide.pcie-slot";
 }
 
 /// <summary>
