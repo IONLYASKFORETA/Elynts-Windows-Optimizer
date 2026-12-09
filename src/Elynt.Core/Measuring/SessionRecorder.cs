@@ -1,3 +1,4 @@
+using Elynt.Core.Connection;
 using Elynt.Core.Profiles;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -20,6 +21,7 @@ public interface IRecordingEngine
 /// capture (PresentMon) reads Windows' own graphics events and never touches the game. It has one session name, so one
 /// game is measured at a time, PC-wide: a game that starts while another is measured isn't recorded. A capture that
 /// can't start or stops early is kept as "couldn't measure this session" with the reason, and nothing works around it.
+/// Beside the capture runs the session's connection check, which reads Windows' kernel network events and only pings.
 /// </summary>
 public sealed class SessionRecorder : IDisposable
 {
@@ -39,15 +41,17 @@ public sealed class SessionRecorder : IDisposable
     private readonly ILogger _log;
     private readonly CommandLane _lane;
     private readonly LiveFeed? _live;
+    private readonly NetworkAdapters? _network;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, (IRecordingEngine Engine, DateTimeOffset Made)> _engines = [];
     private Recording? _active;
 
     /// <param name="lane">The lane pipe commands take turns in, so saving a session never interleaves with clearing one.</param>
     /// <param name="live">Where the game being measured shows live, for Results' "Playing now" and the live readout.</param>
+    /// <param name="network">What the connection check reads and pings. Without it, sessions have no connection check.</param>
     public SessionRecorder(
         IProcessEvents events, IFrameCapture capture, Func<string, IRecordingEngine> engineFor, TimeProvider? clock = null,
-        ILogger? logger = null, CommandLane? lane = null, LiveFeed? live = null)
+        ILogger? logger = null, CommandLane? lane = null, LiveFeed? live = null, NetworkAdapters? network = null)
     {
         _events = events;
         _capture = capture;
@@ -56,6 +60,7 @@ public sealed class SessionRecorder : IDisposable
         _log = logger ?? NullLogger.Instance;
         _lane = lane ?? new CommandLane();
         _live = live;
+        _network = network;
         _events.Started += OnStarted;
         _events.Exited += OnExited;
     }
@@ -88,11 +93,29 @@ public sealed class SessionRecorder : IDisposable
                     recording.Live?.Dispose();
                     recording.Live = null;
                 }
+                recording.Connection = CheckConnection(recording);
             }
             catch (Exception ex)
             {
                 _log.LogError(ex, "Couldn't tell whether to measure {Game}", process.ExePath);
             }
+        }
+    }
+
+    /// <summary>Starts the session's connection check, whether or not the frame capture started; null when it can't.</summary>
+    private ConnectionWatch? CheckConnection(Recording recording)
+    {
+        if (_network is null)
+            return null;
+        try
+        {
+            return ConnectionWatch.Start(recording.Process.ProcessId, recording.Process.ExePath, _network, _clock, _log,
+                check => recording.Live?.Update(readout => readout with { Connection = check }));
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Couldn't start the connection check of {Game}", recording.Process.ExePath);
+            return null;
         }
     }
 
@@ -124,6 +147,7 @@ public sealed class SessionRecorder : IDisposable
     private void Finish(Recording recording)
     {
         var endedAt = _clock.GetUtcNow();
+        var connection = recording.Connection?.Stop();
         var failure = recording.CantStart;
         if (recording.Capture is { } capture)
         {
@@ -150,6 +174,7 @@ public sealed class SessionRecorder : IDisposable
             Failure = failure,
             Blocks = failure is null ? blocks : [],
             Totals = failure is null ? totals : null,
+            Connection = connection,
         };
         _lane.Run(() =>
         {
@@ -176,6 +201,7 @@ public sealed class SessionRecorder : IDisposable
         {
             // The service is stopping mid-game: the session ends unrecorded.
             _active?.Capture?.Dispose();
+            _active?.Connection?.Dispose();
             _active?.Live?.Dispose();
             _active = null;
         }
@@ -191,6 +217,8 @@ public sealed class SessionRecorder : IDisposable
         public IFrameRecording? Capture { get; set; }
         public string? CantStart { get; set; }
         public LiveGame? Live { get; set; }
+
+        public ConnectionWatch? Connection { get; set; }
 
         /// <summary>One frame from the capture, for the session and the live readout.</summary>
         public void Add(FrameRow frame)

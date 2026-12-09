@@ -123,6 +123,49 @@ public sealed class ResultsPageTests : IAsyncLifetime
     }
 
     [Fact(Timeout = 10_000)]
+    public async Task Each_online_games_row_has_its_last_sessions_pings_and_an_offline_game_none()
+    {
+        var page = await OpenAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            ["Ping 1 ms router · 9 ms ISP · 34 ms server", "Ping 1 ms router · 9 ms ISP · 28 ms server", "Ping 1 ms router · 9 ms ISP · 31 ms* relay", null],
+            page.Games.Select(g => g.Ping));
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task A_games_report_shows_its_last_sessions_connection_check_with_jitter_named_in_full()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var page = await OpenAsync(ct);
+
+        var connection = page.Report!.Connection!;
+        Assert.Equal([("ROUTER", "1 ms"), ("ISP", "9 ms"), ("GAME SERVER", "34 ms")], connection.Targets.Select(t => (t.Label, t.Value)));
+        Assert.Equal(
+            "Jitter 22 ms · loss 4%. Only the server spikes, so the problem is the route to it or the server itself, which nothing on this PC can fix.",
+            connection.Summary);
+        Assert.Contains("Jitter is the 95th-percentile ping minus the lowest.", connection.Note);
+
+        Assert.False(connection.HasFootnote);
+
+        await page.SelectAsync(page.Games.Single(g => g.Name == "The Witcher 3: Wild Hunt")).WaitAsync(ct);
+        Assert.False(page.Report!.HasConnection);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task A_relay_that_doesnt_answer_ping_shows_the_last_router_before_it_in_its_place()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var page = await OpenAsync(ct);
+
+        await page.SelectAsync(page.Games.Single(g => g.Name == "Counter-Strike 2")).WaitAsync(ct);
+
+        var connection = page.Report!.Connection!;
+        Assert.Equal([("ROUTER", "1 ms"), ("ISP", "9 ms"), ("VALVE RELAY", "31 ms*")], connection.Targets.Select(t => (t.Label, t.Value)));
+        Assert.Equal("*Valve's relay doesn't answer ping, so this is the last router before it.", connection.Footnote);
+        Assert.StartsWith("Jitter 2 ms · loss 0%. Steady all the way to Valve's relay", connection.Summary);
+    }
+
+    [Fact(Timeout = 10_000)]
     public async Task Switching_a_game_off_and_measuring_off_for_every_game_reach_the_service()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -168,6 +211,7 @@ public sealed class ResultsPageTests : IAsyncLifetime
 
         var live = page.Live!;
         Assert.Equal(("236", "4.2 ms", "Slowest frame in that second: 14 ms."), (live.Fps, live.FrameTime, live.Slowest));
+        Assert.Equal(["1 ms", "9 ms", "34 ms"], live.Connection!.Targets.Select(t => t.Value));
         page.Active = false;
         Assert.Null(page.Live);
     }

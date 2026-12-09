@@ -13,6 +13,9 @@ public sealed record LiveReadout(string GameId, string Game)
 {
     /// <summary>FPS and frame time over the last second of play, or null before the first second has passed.</summary>
     public LiveFrames? Frames { get; init; }
+
+    /// <summary>The connection check so far, or null until the game's server is found.</summary>
+    public Connection.ConnectionCheck? Connection { get; init; }
 }
 
 /// <summary>

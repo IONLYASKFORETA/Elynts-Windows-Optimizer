@@ -246,7 +246,7 @@ public sealed partial class Engine
     }
 
     private static SessionView View(PlaySession session) =>
-        new(session.Id, session.StartedAt, session.EndedAt, session.Failure, session.Totals, session.FrameDetail);
+        new(session.Id, session.StartedAt, session.EndedAt, session.Failure, session.Totals, session.FrameDetail) { Connection = session.Connection };
 
     /// <summary>The session's frame times for its chart: the slowest frame of each stretch, so no spike is lost.</summary>
     private FrameTimeChart? Chart(PlaySession session)

@@ -1,0 +1,69 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Principal;
+using Elynt.Core.Connection;
+
+namespace Elynt.Windows.Tests;
+
+/// <summary>
+/// The connection check's real adapters: Windows' ping, the routing table, and the kernel network events read from the
+/// app's own trace session. Pinging a real server, and the session beside PresentMon in a real game, are checked on a
+/// real PC.
+/// </summary>
+public sealed class RealNetworkTests
+{
+    public RealNetworkTests() => Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows' own network stack.");
+
+    [Fact(Timeout = 30_000)]
+    public async Task A_ping_to_this_pc_is_answered_and_timed()
+    {
+        var answer = await new WindowsPinger().PingAsync(IPAddress.Loopback, 128, TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
+
+        Assert.Equal((PingOutcome.Reply, IPAddress.Loopback), (answer.Outcome, answer.From));
+        Assert.InRange(answer.RoundTripMs, 0, 1000);
+    }
+
+    [Fact]
+    public void The_router_is_read_from_the_routing_table_without_failing()
+    {
+        var gateway = new WindowsNetworkInterfaces().DefaultGateway();
+
+        if (gateway is not null)
+            Assert.False(IPAddress.IsLoopback(gateway));
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task The_kernel_network_session_reads_this_processs_own_packets_and_can_start_again_after_stopping()
+    {
+        Assert.SkipUnless(new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator),
+            "A kernel trace session needs admin rights, as the service has.");
+        var ct = TestContext.Current.CancellationToken;
+        var events = new KernelNetworkEvents();
+        var seen = new TaskCompletionSource<NetworkPacket>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var listener = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        var port = ((IPEndPoint)listener.Client.LocalEndPoint!).Port;
+
+        using (events.Start(p =>
+               {
+                   if (p is { Protocol: PacketProtocol.Udp, Direction: PacketDirection.Sent } && p.ProcessId == Environment.ProcessId && p.RemotePort == port)
+                       seen.TrySetResult(p);
+               }))
+        {
+            using var sender = new UdpClient();
+            // Buffers reach the reader at least once a second; keep sending until one does.
+            while (!seen.Task.IsCompleted)
+            {
+                await sender.SendAsync(new byte[64], new IPEndPoint(IPAddress.Loopback, port), ct);
+                await Task.WhenAny(seen.Task, Task.Delay(200, ct));
+            }
+        }
+
+        var packet = await seen.Task;
+        Assert.Equal(IPAddress.Loopback, packet.Remote);
+        Assert.InRange(packet.At, DateTimeOffset.Now.AddMinutes(-1), DateTimeOffset.Now.AddMinutes(1));
+        // Stopped cleanly: the app's session name is free for the next game.
+        using (events.Start(_ => { }))
+        {
+        }
+    }
+}

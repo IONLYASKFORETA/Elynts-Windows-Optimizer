@@ -31,6 +31,7 @@ internal sealed class ProfileHost(
     ISessionStore sessions,
     IFrameCapture capture,
     LiveFeed live,
+    Elynt.Core.Connection.NetworkAdapters network,
     ILoggerFactory loggers) : IHostedService, IDisposable
 {
     private readonly ILogger _log = loggers.CreateLogger<ProfileHost>();
@@ -51,7 +52,7 @@ internal sealed class ProfileHost(
             _events = new WmiProcessEvents();
             _runner = new ProfileRunner(_events, EngineFor, notes, logger: _log, lane: lane);
             _runner.RecoverLeftovers(journal.UsersWithTemporaryChanges());
-            _recorder = new SessionRecorder(_events, capture, EngineFor, logger: loggers.CreateLogger<SessionRecorder>(), lane: lane, live: live);
+            _recorder = new SessionRecorder(_events, capture, EngineFor, logger: loggers.CreateLogger<SessionRecorder>(), lane: lane, live: live, network: network);
             _events.Start();
         }
         catch (Exception ex)

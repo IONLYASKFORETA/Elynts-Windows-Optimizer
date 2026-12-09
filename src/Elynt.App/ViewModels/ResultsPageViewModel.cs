@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using Elynt.Core.Connection;
 using Elynt.Core.Ipc;
 using Elynt.Core.Measuring;
 using Serilog;
@@ -9,7 +10,7 @@ namespace Elynt.App.ViewModels;
 /// <summary>
 /// The Results page: every game with play sessions, newest played first, the switch that measures every game, and the
 /// selected game's report, which the detail pane shows: its last measured session's numbers, what limited it, its
-/// frame times, its play sessions, its own switch and Clear. While the page shows, it follows the game being played:
+/// frame times, its last session's connection check, its play sessions, its own switch and Clear. While the page shows, it follows the game being played:
 /// that game comes first, "Playing now", and its report leads with the live readout, for a second screen.
 /// </summary>
 /// <param name="client">The current connection to the service, or null while disconnected.</param>
@@ -403,6 +404,11 @@ public sealed class ResultsPageViewModel(Func<EnginePipeClient?> client, TimePro
             },
         };
 
+        /// <summary>The last session's pings, "Ping 1 ms router · 9 ms ISP · 28 ms server", or null without a connection check.</summary>
+        public string? Ping { get; } = ConnectionView.PingLine(game.Latest?.Connection);
+
+        public bool HasPing => Ping is not null;
+
         /// <summary>When its last session started, or nothing while its first is still being played.</summary>
         public string When => game.Latest is { } latest ? ResultsPageViewModel.When(latest.StartedAt, today, zone) : "";
 
@@ -419,8 +425,8 @@ public sealed class ResultsPageViewModel(Func<EnginePipeClient?> client, TimePro
 }
 
 /// <summary>
-/// A game's report as the detail pane shows it: its last measured session's numbers, what limited it, its frame times
-/// and its play sessions.
+/// A game's report as the detail pane shows it: its last measured session's numbers, what limited it, its frame times,
+/// its last session's connection check and its play sessions.
 /// </summary>
 public sealed record GameReportView(
     string GameId,
@@ -459,6 +465,11 @@ public sealed record GameReportView(
 
     /// <summary>"14 play sessions compared from before the change, 9 from after."</summary>
     public string? SessionsCompared { get; init; }
+
+    /// <summary>The newest session's connection check, or null when it had none (an offline game).</summary>
+    public ConnectionView? Connection { get; init; }
+
+    public bool HasConnection => Connection is not null;
 
     public bool HasPill => Pill is not null;
 
@@ -523,6 +534,7 @@ public sealed record GameReportView(
             RangeNote = newest is null ? null : RangeNoteOf(newest),
             SessionsCompared = newest is null ? null
                 : $"{newest.Before.Sessions} play session{(newest.Before.Sessions == 1 ? "" : "s")} compared from before {Subject(newest)}, {newest.After.Sessions} from after.",
+            Connection = ConnectionView.Of(latest?.Connection),
         };
     }
 
@@ -568,8 +580,8 @@ public sealed record GameReportView(
 }
 
 /// <summary>
-/// The live readout at the top of the report of the game being played: FPS and frame time over the last second, from
-/// the service, for a second screen. Nothing is drawn over the game.
+/// The live readout at the top of the report of the game being played: FPS and frame time over the last second, and
+/// the connection check so far, from the service, for a second screen. Nothing is drawn over the game.
 /// </summary>
 /// <param name="Fps">"236", or null until the first second of play has passed.</param>
 /// <param name="FrameTime">"4.2 ms", the average frame time over that second.</param>
@@ -580,15 +592,107 @@ public sealed record LiveView(string GameId, string? Fps, string? FrameTime, str
 
     public bool Waits => !HasFrames;
 
+    /// <summary>The connection check so far, or null until the game's server is found (or in an offline game).</summary>
+    public ConnectionView? Connection { get; init; }
+
+    public bool HasConnection => Connection is not null;
+
     /// <summary>The game is being played, with no readout yet.</summary>
     public static LiveView Waiting(string gameId) => new(gameId, null, null, null);
 
-    public static LiveView Of(LiveReadout readout) => readout.Frames is { } frames
+    public static LiveView Of(LiveReadout readout) => (readout.Frames is { } frames
         ? new(readout.GameId,
             frames.Fps.ToString("0", CultureInfo.CurrentCulture),
             $"{frames.FrameTimeMs.ToString("0.0", CultureInfo.CurrentCulture)} ms",
             $"Slowest frame in that second: {frames.SlowestMs.ToString("0.#", CultureInfo.CurrentCulture)} ms.")
-        : Waiting(readout.GameId);
+        : Waiting(readout.GameId)) with { Connection = ConnectionView.Of(readout.Connection) };
+}
+
+/// <summary>
+/// A connection check as the window shows it: the median ping to the router, the ISP and the game's server (or Valve's
+/// relay) side by side, then the far end's jitter and loss and where a problem is, in plain words. A server that
+/// doesn't answer ping says so, never "100% loss", with the fall-back that stands in for it.
+/// </summary>
+/// <param name="Targets">Each place pinged and its median ping: "ROUTER", "1 ms".</param>
+/// <param name="Summary">"Jitter 3 ms · loss 0%. Steady all the way to the server: nothing on this PC needs fixing."</param>
+/// <param name="Footnote">What stands in for a server that doesn't answer ping, or that the server is Valve's relay; null otherwise.</param>
+public sealed record ConnectionView(IReadOnlyList<Readout> Targets, string Summary, string? Footnote)
+{
+    public bool HasFootnote => Footnote is not null;
+
+    /// <summary>How the numbers are measured, with jitter named in full, under the summary.</summary>
+    public string Note => "Median ping over each one's last 100 pings, one a second. Jitter is the 95th-percentile ping minus the lowest. " +
+        "The app only pings: it never sends anything to the game's own ports.";
+
+    public static ConnectionView? Of(ConnectionCheck? check)
+    {
+        if (check is null)
+            return null;
+        var far = check.Server.Numbers ?? check.LastRouter?.Numbers;
+        var numbers = check switch
+        {
+            { Downstream: { } timing } => $"Downstream jitter {Ms(timing.JitterMs)} · {timing.Stalls} stall{(timing.Stalls == 1 ? "" : "s")}. ",
+            _ when far is not null => $"Jitter {Ms(far.JitterMs)} · loss {far.LossPercent.ToString("0.#", CultureInfo.CurrentCulture)}%. ",
+            _ => "",
+        };
+        return new ConnectionView(
+            [new("ROUTER", Value(check.Router)), new("ISP", Value(check.Isp)), new(check.Relay ? "VALVE RELAY" : "GAME SERVER", ServerValue(check))],
+            numbers + check.Diagnosis,
+            FootnoteOf(check));
+    }
+
+    /// <summary>"Ping 1 ms router · 9 ms ISP · 28 ms server", from the places that answered; null with none.</summary>
+    public static string? PingLine(ConnectionCheck? check)
+    {
+        if (check is null)
+            return null;
+        var far = check.Relay ? "relay" : "server";
+        var parts = new[] { (check.Router, "router"), (check.Isp, "ISP") }
+            .Where(p => p.Item1.Numbers is not null)
+            .Select(p => $"{Ms(p.Item1.Numbers!.MedianMs)} {p.Item2}")
+            .Append(check switch
+            {
+                { Server.Numbers: { } numbers } => $"{Ms(numbers.MedianMs)} {far}",
+                { LastRouter.Numbers: { } numbers } => $"{Ms(numbers.MedianMs)}* {far}",
+                { Server.Silent: true } => $"{far} doesn't answer ping",
+                _ => null,
+            })
+            .OfType<string>()
+            .ToList();
+        return parts.Count == 0 ? null : $"Ping {string.Join(" · ", parts)}";
+    }
+
+    private static string Value(PingTarget target) => target switch
+    {
+        { Numbers: { } numbers } => Ms(numbers.MedianMs),
+        { Silent: true } => "Doesn't answer ping",
+        { Address: null } => "Not found",
+        _ => "Waiting",
+    };
+
+    /// <summary>The server's ping, or the last router's in its place with a star.</summary>
+    private static string ServerValue(ConnectionCheck check) => check switch
+    {
+        { Server.Silent: true, LastRouter.Numbers: { } numbers } => $"{Ms(numbers.MedianMs)}*",
+        _ => Value(check.Server),
+    };
+
+    private static string? FootnoteOf(ConnectionCheck check)
+    {
+        var who = check.Relay ? "Valve's relay" : "The server";
+        return check switch
+        {
+            { Server.Silent: true, LastRouter.Numbers: not null } => $"*{who} doesn't answer ping, so this is the last router before it.",
+            { Server.Silent: true, Downstream: not null } =>
+                $"{who} doesn't answer ping, and nor does any router before it past your ISP, so jitter and stalls are timed from the gaps between the game's own incoming packets. A stall is a gap of a quarter of a second or more; loss can't be counted this way.",
+            { Server.Silent: true } => $"{who} doesn't answer ping.",
+            { Relay: true } => "This game plays through Valve's relays, which hide the game server, so this measures the nearest relay.",
+            _ => null,
+        };
+    }
+
+    /// <summary>"28 ms", or "&lt;1 ms" for a router on a cable.</summary>
+    private static string Ms(double ms) => ms < 0.5 ? "<1 ms" : $"{ms.ToString("0", CultureInfo.CurrentCulture)} ms";
 }
 
 /// <summary>A number of the last measured session: "Average FPS", "221 fps".</summary>

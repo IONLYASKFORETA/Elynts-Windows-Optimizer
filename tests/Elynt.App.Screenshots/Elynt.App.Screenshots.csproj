@@ -22,6 +22,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The sample PC's clock, whose timers run the connection check's pings. -->
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.0" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The same fakes the logic tests use, so the sample PC behaves like the tested one. -->
     <Compile Include="..\Elynt.Core.Tests\**\Fake*.cs" Exclude="..\Elynt.Core.Tests\bin\**;..\Elynt.Core.Tests\obj\**"
              Link="Fakes\%(RecursiveDir)%(Filename)%(Extension)" />

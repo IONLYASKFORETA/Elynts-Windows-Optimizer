@@ -140,20 +140,23 @@ internal static partial class Tour
                 await SettleAsync();
                 Shoot(window, folder, $"{name}-game-without-exe", screen);
             }
-            // The game being played, so the report draws its live readout at the top, mid-game. A game that's played
-            // keeps the window out of its way: it must never be set to stay on top.
+            // The game being played, so the report draws its live readout at the top, mid-game, with its connection
+            // check. A game that's played keeps the window out of its way: it must never be set to stay on top.
             if (model.HasResultSelection)
             {
                 await model.Results.SelectAsync(model.Results.Games.FirstOrDefault(g => g.Playing)
                     ?? throw new InvalidOperationException("The sample PC has no game being played."));
-                await WaitUntilAsync(() => model.Results.Live?.HasFrames == true, TimeSpan.FromSeconds(30), () => "the live readout of the game being played");
+                await WaitUntilAsync(() => model.Results.Live is { HasFrames: true, HasConnection: true }, TimeSpan.FromSeconds(30),
+                    () => "the live readout of the game being played, with its connection check");
                 if (window.Topmost)
                     throw new InvalidOperationException("The window is set to stay on top, so it would sit over the game being played.");
                 await SettleAsync();
                 Shoot(window, folder, $"{name}-playing-now", screen);
             }
-            // A game whose newest session couldn't be measured, so the report draws why under its "Not enough play yet";
-            // one a change made worse; and one an update started again, so every verdict pill draws in the report too.
+            // A game whose newest session couldn't be measured, so the report draws why under its "Not enough play yet"
+            // (and a connection that spikes at the server); one a change made worse, played through a Valve relay that
+            // doesn't answer ping; and one an update started again, played offline with no connection check, so every
+            // verdict pill draws in the report too.
             if (model.HasResultSelection)
             {
                 await model.Results.SelectAsync(model.Results.Games.FirstOrDefault(g => g.LastFailed)
@@ -162,6 +165,8 @@ internal static partial class Tour
                 Shoot(window, folder, $"{name}-failed-session", screen);
                 await model.Results.SelectAsync(model.Results.Games.FirstOrDefault(g => g.Pill?.Look == PillLook.Worse)
                     ?? throw new InvalidOperationException("The sample PC has no game a change made worse."));
+                if (model.Results.Report?.Connection?.HasFootnote != true)
+                    throw new InvalidOperationException("The worse game's report has no connection fall-back to draw.");
                 await SettleAsync();
                 Shoot(window, folder, $"{name}-worse", screen);
                 await model.Results.SelectAsync(model.Results.Games.FirstOrDefault(g => g.Pill == VerdictPill.StartedAgain)
@@ -370,12 +375,12 @@ internal static partial class Tour
                 break;
             case MainViewModel.ResultsPage:
                 // The game a change made better, whose last session was GPU-bound, so the report draws its verdict, the
-                // changes compared, the range bars, the GPU-bound note and its frame times.
+                // changes compared, the range bars, the GPU-bound note, its frame times and its steady connection.
                 await model.Results.LoadAsync();
                 await model.Results.SelectAsync(model.Results.Games.FirstOrDefault(g => g.Pill?.Look == PillLook.Better)
                     ?? throw new InvalidOperationException("The sample PC's play sessions didn't load."));
-                if (model.Results.Report is not { HasRanges: true, HasChart: true, GpuBound: true })
-                    throw new InvalidOperationException("The better game's report has no range bars, chart or GPU-bound note.");
+                if (model.Results.Report is not { HasRanges: true, HasChart: true, GpuBound: true, HasConnection: true })
+                    throw new InvalidOperationException("The better game's report has no range bars, chart, GPU-bound note or connection check.");
                 await SettleAsync();
                 break;
             case MainViewModel.PcChecksPage:

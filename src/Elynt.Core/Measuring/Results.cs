@@ -33,7 +33,11 @@ public sealed record SessionView(
     DateTimeOffset EndedAt,
     string? Failure,
     SessionTotals? Totals,
-    bool FrameDetail);
+    bool FrameDetail)
+{
+    /// <summary>Its connection check as it stood when the game closed, or null when the game talked to no server.</summary>
+    public Connection.ConnectionCheck? Connection { get; init; }
+}
 
 /// <summary>A game's report in the detail pane: its play sessions, its last measured one in full, and its switch.</summary>
 /// <param name="Measured">The game's own measuring switch.</param>
