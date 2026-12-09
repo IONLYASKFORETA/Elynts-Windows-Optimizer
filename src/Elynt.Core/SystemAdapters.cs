@@ -98,6 +98,12 @@ public sealed record SystemAdapters(
     /// </summary>
     public Connection.NetworkAdapters? Network { get; init; }
 
+    /// <summary>
+    /// Windows' kernel DPC, interrupt and hard page fault events, for the driver latency test the user starts. Without
+    /// it, the test says it can't run here.
+    /// </summary>
+    public Checks.IKernelLatencyEvents? KernelLatency { get; init; }
+
     /// <summary>The fixed drives, their free space and kind, for the PC checks. Without it, the storage checks list nothing.</summary>
     public Checks.IDisks? Disks { get; init; }
 
