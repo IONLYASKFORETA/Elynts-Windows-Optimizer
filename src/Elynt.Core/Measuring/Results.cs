@@ -69,7 +69,7 @@ public sealed record SessionDetail(Guid SessionId, IReadOnlyList<PlayBlock> Minu
 /// <param name="MedianMs">The median frame time over every measured frame.</param>
 public sealed record FrameTimeChart(IReadOnlyList<double> SlowestMs, double MedianMs);
 
-/// <summary>The answer to switching measuring or clearing a game's play sessions.</summary>
+/// <summary>The answer to switching measuring, clearing a game's play sessions, or a live readout ending.</summary>
 public sealed record MeasuringResult(bool Succeeded, string Message);
 
 /// <summary>A game the account measures, as the session recorder needs it.</summary>
