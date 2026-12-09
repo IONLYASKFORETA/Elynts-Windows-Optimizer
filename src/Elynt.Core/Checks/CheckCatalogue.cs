@@ -19,6 +19,7 @@ public sealed class CheckCatalogue(IReadOnlyList<CheckDefinition> checks)
     {
         public const string Display = "Display";
         public const string GraphicsCard = "Graphics card";
+        public const string Processor = "Processor";
         public const string Memory = "Memory";
         public const string Storage = "Storage";
         public const string Power = "Power";
@@ -601,7 +602,13 @@ public sealed class CheckCatalogue(IReadOnlyList<CheckDefinition> checks)
     /// <summary>A refresh rate as Windows shows it: "60", "59.94".</summary>
     private static string Hz(double rate) => rate.ToString("0.##", CultureInfo.InvariantCulture);
 
-    /// <summary>The checks, in page order. Declared last: static members start in the order they are written.</summary>
+    /// <summary>
+    /// The checks, in page order. Declared last: static members start in the order they are written. The checks that
+    /// run during a game live in <see cref="PlayChecks"/>.
+    /// </summary>
     public static CheckCatalogue Default { get; } = new(
-        [RefreshRate, MonitorCable, VariableRefreshRate, ResizableBar, PcieSlot, Memory, GameOnHardDrive, FreeSpace, PowerPlanCap]);
+    [
+        RefreshRate, MonitorCable, VariableRefreshRate, ResizableBar, PcieSlot, PlayChecks.GpuThrottling, PlayChecks.CpuThrottling,
+        Memory, GameOnHardDrive, FreeSpace, PowerPlanCap,
+    ]);
 }

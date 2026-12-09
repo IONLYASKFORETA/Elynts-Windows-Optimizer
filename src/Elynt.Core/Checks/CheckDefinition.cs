@@ -30,6 +30,12 @@ public sealed record CheckDefinition(
 {
     /// <summary>Which PCs it fits; laptops skip a check that doesn't fit them.</summary>
     public CheckFits Fits { get; init; } = new();
+
+    /// <summary>
+    /// For a check that runs during a game: how it judges what the service read while one game ran, after the game
+    /// closes. Its <see cref="Judge"/> then shows what this found in the last game. Null for every other check.
+    /// </summary>
+    public Func<PlayReadings, IEnumerable<CheckOutcome>>? JudgePlay { get; init; }
 }
 
 /// <summary>
@@ -37,8 +43,14 @@ public sealed record CheckDefinition(
 /// reads are made once each, on first use, so the checks share them.
 /// </summary>
 public sealed class CheckReading(
-    SystemAdapters system, DesktopReadings desktop, Func<IReadOnlyList<InstalledGame>> games, Func<string, TweakState?> tweakState)
+    SystemAdapters system,
+    DesktopReadings desktop,
+    Func<IReadOnlyList<InstalledGame>> games,
+    Func<string, TweakState?> tweakState,
+    Func<PlayCheckResults?>? lastGame = null)
 {
+    private PlayCheckResults? _lastGame;
+    private bool _readLastGame;
     private IReadOnlyList<InstalledGame>? _games;
     private IReadOnlyList<Volume>? _volumes;
     private IReadOnlyList<MemoryModule>? _memory;
@@ -69,4 +81,18 @@ public sealed class CheckReading(
 
     /// <summary>A tweak's state on this PC, or null when the catalogue has no such tweak.</summary>
     public TweakState? StateOf(string tweakId) => tweakState(tweakId);
+
+    /// <summary>What the checks that run during a game found in the last game played on this PC, or null before any.</summary>
+    public PlayCheckResults? LastGame
+    {
+        get
+        {
+            if (!_readLastGame)
+            {
+                _lastGame = lastGame?.Invoke();
+                _readLastGame = true;
+            }
+            return _lastGame;
+        }
+    }
 }

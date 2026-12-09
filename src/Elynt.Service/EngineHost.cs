@@ -43,6 +43,7 @@ internal sealed class EngineHost(
     IReadOnlyList<IDriverSettings> driverSettings,
     AdlxGpuTuning adlx,
     IgclGpuTuning igcl,
+    IPlayCheckStore playChecks,
     ILoggerFactory loggers) : BackgroundService
 {
     private readonly ISystemInfo _systemInfo = new WindowsSystemInfo();
@@ -210,6 +211,7 @@ internal sealed class EngineHost(
             profileNotes: profileNotes,
             sessions: sessions,
             checkDismissals: _checkDismissals,
-            live: live);
+            live: live,
+            playChecks: playChecks);
     }
 }

@@ -28,6 +28,9 @@ public sealed partial class Engine
 {
     private readonly IDismissalStore _dismissals = checkDismissals ?? new InMemoryDismissalStore();
 
+    /// <summary>What the checks that run during a game found in the last game played on this PC.</summary>
+    private readonly IPlayCheckStore _playChecks = playChecks ?? new InMemoryPlayCheckStore();
+
     // The last list's rows, each with the reading its dismissal would hold for. The monitors come from the window with
     // each list, so a dismissal is judged against the list the user was looking at.
     private IReadOnlyList<(CheckView View, string Fingerprint)> _checked = [];
@@ -36,7 +39,7 @@ public sealed partial class Engine
     public PcChecksReport ListChecks(DesktopReadings desktop)
     {
         var reading = new CheckReading(system, desktop, ListGames,
-            tweakId => catalogue.TryGet(tweakId, out var tweak) ? SafeDetect(tweak) : null);
+            tweakId => catalogue.TryGet(tweakId, out var tweak) ? SafeDetect(tweak) : null, _playChecks.Load);
         var rows = new List<(CheckView, string)>();
         foreach (var check in CheckCatalogue.Default.Checks.Where(check => check.Fits.Fits(system.System)))
         {
@@ -79,6 +82,31 @@ public sealed partial class Engine
         _dismissals.ShowAgain(key);
         var title = _checked.FirstOrDefault(row => row.View.Key == key).View?.Title;
         return new(true, title is null ? "It shows again the next time it is found." : $"\"{title}\" shows again.", ChecksReport());
+    }
+
+    /// <summary>
+    /// Judges what was read while a game ran, once it has closed, with each check that runs during a game and fits this
+    /// PC, and keeps the results for the whole PC in place of the last game's. A check whose judging fails says it can't
+    /// tell, rather than guessing.
+    /// </summary>
+    private PlayCheckResults JudgePlay(PlayReadings play)
+    {
+        var outcomes = new Dictionary<string, IReadOnlyList<CheckOutcome>>();
+        foreach (var check in CheckCatalogue.Default.Checks.Where(check => check.JudgePlay is not null && check.Fits.Fits(system.System)))
+        {
+            try
+            {
+                outcomes[check.Id] = [.. check.JudgePlay!(play)];
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning(ex, "The {Check} check couldn't judge {Game}", check.Id, play.Game);
+                outcomes[check.Id] = [new("", CheckState.CantTell, check.Name, $"Can't tell: {ex.Message}", $"Couldn't judge this: {ex.Message}", "")];
+            }
+        }
+        var results = new PlayCheckResults(play.Game, play.EndedAt, outcomes);
+        _playChecks.Save(results);
+        return results;
     }
 
     /// <summary>The last list's rows, with the findings dismissed at the reading they still have marked as dismissed.</summary>

@@ -55,6 +55,11 @@ internal static class ServicePaths
     /// <summary>PC check findings marked as on purpose, with the reading each was marked on. Whole-PC, like the findings.</summary>
     public static string Checks { get; } = Path.Combine(Root, "checks.json");
 
+    /// <summary>
+    /// What the checks that run during a game found in the last game played on this PC. Whole-PC, like the findings.
+    /// </summary>
+    public static string PlayChecks { get; } = Path.Combine(Root, "play-checks.json");
+
     /// <summary>Play sessions, one folder per user SID: every session's numbers, and frame times for each game's last 10.</summary>
     public static string Sessions { get; } = Path.Combine(Root, "sessions");
 

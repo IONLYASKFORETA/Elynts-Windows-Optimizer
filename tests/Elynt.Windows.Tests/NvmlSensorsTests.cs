@@ -27,6 +27,7 @@ public sealed class NvmlSensorsTests
         public void ResetGraphicsClocks(int card) => throw new NotSupportedException();
         public NvmlPcieLinks PcieLinks(int card) => throw new NotSupportedException();
         public NvmlBar1? Bar1(int card) => throw new NotSupportedException();
+        public ulong? ClocksEventReasons(int card) => throw new NotSupportedException();
     }
 
     [Fact]

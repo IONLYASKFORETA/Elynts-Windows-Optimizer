@@ -12,7 +12,7 @@ namespace Elynt.Windows;
 /// it before each read or change. Saving needs admin, which the service has.
 /// Not yet verified on real NVIDIA hardware.
 /// </summary>
-public sealed unsafe class NvapiDrs : INvidiaDrs, IDisposable
+public sealed unsafe partial class NvapiDrs : INvidiaDrs, IDisposable
 {
     // Function ids, from nvapi_interface.h.
     private const uint Initialize = 0x0150E828;

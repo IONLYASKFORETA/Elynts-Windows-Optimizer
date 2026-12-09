@@ -13,6 +13,11 @@ public enum ProfileNoteKind
     /// same way, behind its own switch; clicking it opens the game on Results.
     /// </summary>
     Verdict,
+    /// <summary>
+    /// An urgent finding of a check that runs during a game (a missing power cable, heavy heat throttling), after the
+    /// game closed. It reaches the tray behind its own switch; clicking it opens the finding on PC checks.
+    /// </summary>
+    Finding,
 }
 
 /// <summary>A quiet tray note about a per-game profile or a game's result, for one user.</summary>
@@ -20,6 +25,9 @@ public sealed record ProfileNote(string User, ProfileNoteKind Kind, string Title
 {
     /// <summary>The game a result note is about, which clicking it opens on Results; null for a profile note.</summary>
     public string? GameId { get; init; }
+
+    /// <summary>The PC checks row a finding's note is about, which clicking it opens; null for every other note.</summary>
+    public string? CheckKey { get; init; }
 }
 
 /// <summary>
