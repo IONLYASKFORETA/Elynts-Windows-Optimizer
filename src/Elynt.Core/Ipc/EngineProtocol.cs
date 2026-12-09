@@ -109,6 +109,8 @@ namespace Elynt.Core.Ipc;
 [JsonDerivedType(typeof(ShowCheckAgainRequest), "showCheckAgain")]
 [JsonDerivedType(typeof(RunConnectionTestRequest), "runConnectionTest")]
 [JsonDerivedType(typeof(RunBufferbloatTestRequest), "runBufferbloatTest")]
+[JsonDerivedType(typeof(RunDriverLatencyTestRequest), "runDriverLatencyTest")]
+[JsonDerivedType(typeof(SaveMousePollingRequest), "saveMousePolling")]
 public abstract record EngineRequest;
 
 public sealed record ListTweaksRequest : EngineRequest;
@@ -315,6 +317,8 @@ public sealed record EngineResponse(
     CheckCommandResult? CheckResult = null,
     ConnectionTestResult? ConnectionTest = null,
     BufferbloatResult? BufferbloatTest = null,
+    DriverLatencyResult? DriverLatencyTest = null,
+    MousePollingResult? MousePolling = null,
     Profiles.CoreChoice? CoreChoice = null)
 {
     [JsonIgnore]
@@ -437,6 +441,9 @@ public static class EngineProtocol
             Relay<TestProgress>(p => new TestProgressEvent(p), sendEvent), cancellation)),
         RunBufferbloatTestRequest => new(BufferbloatTest: await engine.RunBufferbloatTestAsync(
             Relay<TestProgress>(p => new TestProgressEvent(p), sendEvent), cancellation)),
+        RunDriverLatencyTestRequest => new(DriverLatencyTest: await engine.RunDriverLatencyTestAsync(
+            Relay<TestProgress>(p => new TestProgressEvent(p), sendEvent), cancellation)),
+        SaveMousePollingRequest save => new(MousePolling: engine.SaveMousePolling(save.Result)),
         _ => new(Error: $"Unknown command {request.GetType().Name}."),
     };
 
@@ -449,7 +456,7 @@ public static class EngineProtocol
     public static bool IsLongRunning(EngineRequest request) =>
         request is RunRepairRequest or InstallDriverRequest or ScanCleanupRequest or CleanRequest
             or InstallPawnIoRequest or UninstallPawnIoRequest or CleanDriversRequest or RestoreDriversRequest
-            or RunCpuStressTestRequest or RunConnectionTestRequest or RunBufferbloatTestRequest;
+            or RunCpuStressTestRequest or RunConnectionTestRequest or RunBufferbloatTestRequest or RunDriverLatencyTestRequest;
 
     /// <summary>
     /// Whether the command is a stream: it sends events for as long as something lasts (a game's live readout, until the

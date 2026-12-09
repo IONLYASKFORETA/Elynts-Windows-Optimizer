@@ -174,14 +174,17 @@ public sealed class PcChecksPageTests : IAsyncLifetime
     }
 
     [Fact(Timeout = 10_000)]
-    public async Task The_tests_cards_show_their_last_results_so_Home_lists_none_as_not_run()
+    public async Task The_tests_cards_show_their_last_results_so_Home_lists_only_the_driver_latency_test_as_not_run()
     {
         var page = await RunAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(["Check my connection", "Bufferbloat test"], page.Tests.Select(test => test.Name));
-        Assert.Equal(["Last: router 1 ms, ISP 9 ms", "Last: +61 ms when busy, bufferbloat"], page.Tests.Select(test => test.Line));
-        Assert.Equal([("Run", false), ("Start", true)], page.Tests.Select(test => (test.Button, test.HasLinks)));
-        Assert.Empty(page.TestsNotRun);
+        Assert.Equal(["Mouse polling rate", "Driver latency test", "Check my connection", "Bufferbloat test"], page.Tests.Select(test => test.Name));
+        Assert.Equal(["Last: 1000 Hz", "Not run yet", "Last: router 1 ms, ISP 9 ms", "Last: +61 ms when busy, bufferbloat"],
+            page.Tests.Select(test => test.Line));
+        Assert.Equal([("Start", false), ("Run 60-second test", false), ("Run", false), ("Start", true)],
+            page.Tests.Select(test => (test.Button, test.HasLinks)));
+        var notRun = Assert.Single(page.TestsNotRun);
+        Assert.Equal(("Driver latency test not run yet", "Open in PC checks"), (notRun.Title, notRun.Button));
     }
 
     [Fact(Timeout = 10_000)]

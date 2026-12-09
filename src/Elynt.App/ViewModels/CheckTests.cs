@@ -3,6 +3,7 @@ using Elynt.Core.Checks;
 using Elynt.Core.Connection;
 using Elynt.Core.Ipc;
 using Elynt.Core.Tweaks;
+using Polling = Elynt.App.MousePolling;
 
 namespace Elynt.App.ViewModels;
 
@@ -155,6 +156,12 @@ public sealed class CheckTestCard(
     }
 }
 
+/// <summary>
+/// A test that ended with nothing to keep: it couldn't start, nothing was measured, or it stopped part-way. Its message
+/// says why in plain words, and that nothing was changed; the card shows it and keeps the last result.
+/// </summary>
+public sealed class TestNotFinishedException(string message) : Exception(message);
+
 /// <summary>A test's last result as PC checks shows it: one line on its card, and the whole result in the detail pane.</summary>
 /// <param name="Line">The card's line: "Last: router 1 ms, ISP 9 ms".</param>
 /// <param name="Headline">The result in a few words: "Steady", "Bufferbloat".</param>
@@ -189,7 +196,38 @@ public static class CheckTestCards
     ];
 
     /// <summary>Every test card, in the page's order. A new test is one more entry here.</summary>
-    public static IReadOnlyList<CheckTestCard> All() => [Connection(), Bufferbloat()];
+    /// <param name="mice">Every mouse's reports, which the mouse polling test listens to.</param>
+    /// <param name="clock">Counts down the mouse polling test's two seconds.</param>
+    public static IReadOnlyList<CheckTestCard> All(IMouseInput mice, TimeProvider? clock = null) =>
+        [MousePolling(mice, clock ?? TimeProvider.System), DriverLatency(), Connection(), Bufferbloat()];
+
+    public static CheckTestCard MousePolling(IMouseInput mice, TimeProvider clock) => new(
+        TestIds.MousePolling,
+        "Mouse polling rate",
+        "Two seconds of moving your mouse in circles show how often it tells the PC where it is.",
+        "Shows how many times a second each mouse reports its movement to the PC: the more often, the sooner a game sees " +
+        "it. Press Start, then move the mouse in quick circles until the countdown ends. The app only listens to the " +
+        "mouse and changes nothing. Windows can't change a mouse's rate: the mouse's own app or a button on it does.",
+        "Start",
+        async (engine, progress) => Words(await engine.SaveMousePollingAsync(await MeasureMiceAsync(mice, clock, progress))),
+        results => results.MousePolling is { } result ? Words(result) : null);
+
+    public static CheckTestCard DriverLatency() => new(
+        TestIds.DriverLatency,
+        "Driver latency test",
+        "A one-minute trace names any driver that holds up the processor, a cause of sound crackle and stutter.",
+        "Times every driver's work on the processor for a minute, from Windows' own kernel events, with nothing to " +
+        "install. A driver that holds the processor too long makes sound crackle and games stutter, and this names it. " +
+        "Use the PC as usual meanwhile (play music or a video if sound crackles), but don't start a game: the test never " +
+        "runs while a game is measured, and stops if one starts. Nothing is changed.",
+        "Run 60-second test",
+        async (engine, progress) =>
+        {
+            // A run that didn't finish (a game was measured, the trace couldn't start) isn't kept: the card says why.
+            var result = await engine.RunDriverLatencyTestAsync(progress);
+            return result.Finished ? Words(result) : throw new TestNotFinishedException(result.Verdict);
+        },
+        results => results.DriverLatency is { } result ? Words(result) : null);
 
     public static CheckTestCard Connection() => new(
         TestIds.Connection,
@@ -213,6 +251,127 @@ public static class CheckTestCards
         async (engine, progress) => Words(await engine.RunBufferbloatTestAsync(progress)),
         results => results.Bufferbloat is { } result ? Words(result) : null,
         SpeedTests);
+
+    /// <summary>
+    /// Listens to every mouse for <see cref="Polling.Length"/> while the card counts down, then works out each
+    /// mouse's rate. Throws <see cref="TestNotFinishedException"/> when the window can't listen or no mouse moved enough.
+    /// </summary>
+    private static async Task<MousePollingResult> MeasureMiceAsync(IMouseInput mice, TimeProvider clock, IProgress<TestProgress> progress)
+    {
+        var ranAt = clock.GetUtcNow();
+        IMouseListening listening;
+        try
+        {
+            listening = mice.Listen();
+        }
+        catch (Exception ex)
+        {
+            throw new TestNotFinishedException($"The app couldn't listen to the mouse: {ex.Message} Nothing was changed.");
+        }
+        MouseRecording recording;
+        using (listening)
+        {
+            var seconds = (int)Polling.Length.TotalSeconds;
+            for (var left = seconds; left > 0; left--)
+            {
+                progress.Report(new TestProgress(TestIds.MousePolling, "Move your mouse in circles", left, (double)(seconds - left) / seconds)
+                {
+                    UserActs = true,
+                });
+                await Task.Delay(TimeSpan.FromSeconds(1), clock);
+            }
+            recording = listening.Stop();
+        }
+        var result = Polling.Measure(recording, ranAt);
+        if (result.Mice.Count == 0)
+            throw new TestNotFinishedException(
+                "No mouse moved during the two seconds, so nothing was measured. Press Start, then move your mouse in circles " +
+                "until the countdown ends.");
+        if (result.Mice.All(mouse => mouse.Hz is null))
+            throw new TestNotFinishedException(
+                "The mouse moved too little to tell its rate, so nothing was kept. Press Start, then move it in quick circles " +
+                "until the countdown ends.");
+        return result;
+    }
+
+    private const string LowRateAdvice =
+        "Set a higher rate, such as 1000 Hz, in the mouse's own app (Logitech G HUB, Razer Synapse and the like) or with " +
+        "the button underneath it, if it has one: Windows can't change it. A wireless mouse saving power, or one on " +
+        "Bluetooth, can report less often too: test it again on its cable or its own receiver.";
+
+    /// <summary>The mouse polling test's result in words: each mouse's rate, and advice for one that is low.</summary>
+    public static TestOutcome Words(MousePollingResult result)
+    {
+        var measured = result.Mice.Where(mouse => mouse.Hz is not null).ToList();
+        var low = measured.Where(mouse => Polling.IsLow(mouse.Hz!.Value)).MinBy(mouse => mouse.Hz);
+        var headline = low is not null ? "Low rate" : measured.Count > 0 ? "Fine" : "Can't tell";
+        var readings = result.Mice.Select(mouse => new TestReading(mouse.Name, mouse.Hz switch
+        {
+            { } hz when Polling.IsLow(hz) => $"{Hz(hz)}, from {mouse.Reports} reports: low",
+            { } hz => $"{Hz(hz)}, from {mouse.Reports} reports",
+            null => $"Moved too little to tell ({mouse.Reports} reports)",
+        })).ToList();
+        var slowest = measured.MinBy(mouse => mouse.Hz);
+        var verdict = (low, slowest) switch
+        {
+            ({ } l, _) => $"{l.Name} reports only {Number(l.Hz!.Value)} times a second, so a game can see its movement up to " +
+                          $"{Gap(l.Hz.Value)} ms late. Gaming mice usually offer 1000 Hz.",
+            (null, { } s) => $"A game sees {(measured.Count == 1 ? "this mouse's" : "each mouse's")} movement within {Gap(s.Hz!.Value)} ms " +
+                             "of it happening, " + (s.Hz >= 1000 ? "which is as quick as mice usually get." : "which is quick. Many gaming mice offer 1000 Hz."),
+            _ => "Every mouse moved too little to tell its rate. Run the test again and move the mouse in quick circles until the countdown ends.",
+        };
+        var line = "Last: " + string.Join(", ", result.Mice.Select(mouse => mouse.Hz is { } hz ? Hz(hz) : "can't tell"));
+        return new(line, headline, low is not null, readings, verdict, low is not null ? LowRateAdvice : null, result.RanAt);
+    }
+
+    private static string Hz(double hz) => $"{Number(hz)} Hz";
+
+    private static string Number(double value) => value.ToString("0", CultureInfo.CurrentCulture);
+
+    /// <summary>The time between reports at a rate: 8 at 125 Hz, 0.13 at 8000 Hz.</summary>
+    private static string Gap(double hz) => (1000 / hz).ToString("0.##", CultureInfo.CurrentCulture);
+
+    /// <summary>The driver latency test's result in words: the worst driver, its longest times and counts, and hard faults.</summary>
+    public static TestOutcome Words(DriverLatencyResult result)
+    {
+        var headline = result.Grade switch
+        {
+            DriverLatencyGrade.Fine => "Fine",
+            DriverLatencyGrade.Some => "Some delay",
+            DriverLatencyGrade.High => "Long delays",
+            _ => "Can't tell",
+        };
+        var concern = result.Grade == DriverLatencyGrade.High;
+        if (result.Drivers.Count == 0)
+            return new("Last: no driver seen at work", headline, concern, [HardFaults(result.HardFaults)], result.Verdict, result.Advice, result.RanAt);
+        var worst = result.Drivers[0];
+        var rest = result.Drivers.Skip(1).ToList();
+        List<TestReading> readings =
+        [
+            new("Worst driver", worst.Named),
+            new("Its longest deferred call (DPC)", worst.Dpcs > 0 ? $"{Routine(worst.LongestDpcMs)} ms" : "None"),
+            new("Its longest interrupt", worst.Interrupts > 0 ? $"{Routine(worst.LongestIsrMs)} ms" : "None"),
+            new("Over 0.5 ms", $"{Times(worst.OverHalfMs)} in the minute"),
+            new("Over 1 ms", $"{Times(worst.OverOneMs)} in the minute"),
+        ];
+        if (rest.Count > 0)
+            readings.Add(new("Next worst", string.Join("; ", rest.Take(2).Select(driver => $"{driver.Named}, up to {Routine(driver.LongestMs)} ms"))));
+        readings.Add(HardFaults(result.HardFaults));
+        return new($"Last: {worst.Driver}, up to {Routine(worst.LongestMs)} ms", headline, concern, readings, result.Verdict, result.Advice, result.RanAt);
+    }
+
+    private static TestReading HardFaults(int count) => new("Hard page faults",
+        count == 0 ? "None" : $"{count}: times a program waited while Windows read its memory back from the disk");
+
+    private static string Times(int count) => count switch
+    {
+        0 => "None",
+        1 => "Once",
+        _ => $"{count} times",
+    };
+
+    /// <summary>A driver's routine time as the cards show it, to a hundredth of a millisecond: "0.31".</summary>
+    private static string Routine(double ms) => ms.ToString("0.00", CultureInfo.CurrentCulture);
 
     /// <summary>Check my connection's result in words.</summary>
     public static TestOutcome Words(ConnectionTestResult result)

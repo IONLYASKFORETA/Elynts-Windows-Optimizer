@@ -58,6 +58,16 @@ public sealed class LiveFeed
             return _game is { } game && game.User == user ? game.Game : null;
     }
 
+    /// <summary>
+    /// The game measured now on this PC, whoever plays it; null when there is none. What must never run during a measured
+    /// play session (the driver latency test) asks this.
+    /// </summary>
+    public MeasuredGame? Playing()
+    {
+        lock (_gate)
+            return _game?.Game;
+    }
+
     /// <summary>Follows the live readout of a game this account is playing, from its newest readout on; null when it isn't.</summary>
     internal LiveWatch? Watch(string user, string gameId)
     {

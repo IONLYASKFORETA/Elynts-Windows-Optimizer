@@ -215,17 +215,42 @@ internal static partial class Tour
                     Shoot(window, folder, $"{name}-{shot}", screen);
                 }
                 // Each test's card with its last result, so the pane draws its readings, its verdict and, for the bufferbloat
-                // test, the router advice. Then the bufferbloat test at the step where the user runs a speed test, from its
-                // steps alone: the tour never runs a test. Then a row again, so the next size takes the same shots.
+                // test, the router advice; the driver latency test, which the sample PC hasn't run, with "Not run yet".
+                // Then tests at a step while they run, from their steps alone: the tour never runs a test (no Raw Input,
+                // no kernel trace). Then a row again, so the next size takes the same shots.
+                var latency = model.PcChecks.Tests.Single(test => test.Id == TestIds.DriverLatency);
                 foreach (var test in model.PcChecks.Tests)
                 {
-                    if (!test.HasResult)
+                    if (!test.HasResult && test != latency)
                         throw new InvalidOperationException($"The sample PC hasn't run {test.Name}.");
                     model.PcChecks.SelectedTest = test;
                     await SettleAsync();
-                    Shoot(window, folder, $"{name}-test-{test.Id}", screen);
+                    Shoot(window, folder, $"{name}-test-{test.Id}{(test.HasResult ? "" : "-not-run")}", screen);
                 }
+                // The driver latency test part-way through its minute, then with the sample PC's trace on its card, so the
+                // pane draws the worst driver's times and the advice past 1 ms. Then not run again, as Home lists it.
+                if (latency.HasResult)
+                    throw new InvalidOperationException("The sample PC has run the driver latency test, so nothing shows it not run.");
+                model.PcChecks.SelectedTest = latency;
+                latency.Begin();
+                latency.Report(new TestProgress(TestIds.DriverLatency, "Timing each driver. Use the PC as usual, but don't start a game", 37, 23 / 60.0));
+                await SettleAsync();
+                Shoot(window, folder, $"{name}-test-running-{TestIds.DriverLatency}", screen);
+                latency.Finish(CheckTestCards.Words(SamplePc.DriverLatencyTested));
+                await SettleAsync();
+                Shoot(window, folder, $"{name}-test-{TestIds.DriverLatency}", screen);
+                latency.Forget();
+                // The mouse polling test counting down its circles.
+                var mouse = model.PcChecks.Tests.Single(test => test.Id == TestIds.MousePolling);
+                var lastMouse = mouse.Result!;
+                model.PcChecks.SelectedTest = mouse;
+                mouse.Begin();
+                mouse.Report(new TestProgress(TestIds.MousePolling, "Move your mouse in circles", 1, 0.5) { UserActs = true });
+                await SettleAsync();
+                Shoot(window, folder, $"{name}-test-running-{TestIds.MousePolling}", screen);
+                mouse.Finish(lastMouse);
                 var bufferbloat = model.PcChecks.Tests.Single(test => test.Id == TestIds.Bufferbloat);
+                model.PcChecks.SelectedTest = bufferbloat;
                 var last = bufferbloat.Result!;
                 bufferbloat.Begin();
                 bufferbloat.Report(new TestProgress(TestIds.Bufferbloat, "Run a speed test now", 47, 0.3) { UserActs = true });
@@ -328,6 +353,18 @@ internal static partial class Tour
         await SettleAsync();
         if (model.SelectedPage != MainViewModel.PcChecksPage || model.PcChecks.SelectedCheck?.Key != finding.Opens.RowId)
             throw new InvalidOperationException($"Worth a look's \"{finding.Button}\" for {finding.Title} showed {model.SelectedPage} without its row selected.");
+
+        // A test not run yet (the driver latency test) opens PC checks with its card selected, so the pane offers to run it.
+        model.SelectedPage = MainViewModel.Home;
+        await SettleAsync();
+        var notRun = model.HomePage.Worth.Items.FirstOrDefault(i => i.Kind == WorthALookKind.NotRun && i.Opens.Page == MainViewModel.PcChecksPage)
+            ?? throw new InvalidOperationException("Home's Worth a look doesn't list a test not run yet.");
+        await model.HomePage.OpenAsync(notRun);
+        await SettleAsync();
+        if (model.SelectedPage != MainViewModel.PcChecksPage || model.PcChecks.SelectedTest?.Key != notRun.Opens.RowId)
+            throw new InvalidOperationException($"Worth a look's \"{notRun.Button}\" for {notRun.Title} showed {model.SelectedPage} without its card selected.");
+        Shoot(window, folder, "home-test-not-run-opened", screen: false);
+        model.PcChecks.SelectedCheck = model.PcChecks.Checks[0];
     }
 
     /// <summary>

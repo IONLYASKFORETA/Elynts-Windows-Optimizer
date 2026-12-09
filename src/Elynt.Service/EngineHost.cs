@@ -109,6 +109,10 @@ internal sealed class EngineHost(
     private readonly IReadOnlyList<IGpuLinks> _gpuLinks = [new NvidiaGpuLinks(nvml), adlx, igcl];
     private readonly IDismissalStore _checkDismissals = new JsonFileDismissalStore(ServicePaths.Checks);
     private readonly ITestResultStore _testResults = new JsonFileTestResultStore(ServicePaths.CheckTests);
+
+    // The driver latency test's kernel trace. Its long job takes turns with every other in the service's long-job lane,
+    // so one trace runs at a time for the whole PC.
+    private readonly KernelLatencyEvents _kernelLatency = new(loggers.CreateLogger<KernelLatencyEvents>());
     private bool _firstPipe = true;
 
     // One "check and install now" for the whole PC, so any app window can follow its progress.
@@ -189,6 +193,7 @@ internal sealed class EngineHost(
                 GpuLinks = _gpuLinks,
                 // The play sessions' network adapters, for Check my connection, the bufferbloat test and the Wi-Fi check.
                 Network = network,
+                KernelLatency = _kernelLatency,
                 Services = _services,
                 Devices = _devices,
                 PnpDevices = _pnpDevices,

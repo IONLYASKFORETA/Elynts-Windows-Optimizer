@@ -17,12 +17,22 @@ internal sealed unsafe partial class KernelTraceSession : IDisposable
     /// <summary>EVENT_TRACE_FLAG_NETWORK_TCPIP: one event per TCP or UDP packet.</summary>
     public const uint NetworkFlag = 0x00010000;
 
+    /// <summary>EVENT_TRACE_FLAG_DPC: one event per deferred procedure call, with when it started and its routine.</summary>
+    public const uint DpcFlag = 0x00000020;
+
+    /// <summary>EVENT_TRACE_FLAG_INTERRUPT: one event per interrupt routine, with when it started and its routine.</summary>
+    public const uint InterruptFlag = 0x00000040;
+
+    /// <summary>EVENT_TRACE_FLAG_MEMORY_HARD_FAULTS: one event per hard page fault, with when its read started.</summary>
+    public const uint HardFaultFlag = 0x00002000;
+
     private const uint RealTimeMode = 0x00000100;
     private const uint SystemLoggerMode = 0x02000000;
     private const uint TracedGuid = 0x00020000;
     private const uint QueryPerformanceCounterClock = 1;
     private const uint StopControl = 1;
     private const uint ProcessRealTime = 0x00000100;
+    private const uint ProcessRawTimestamp = 0x00001000;
     private const uint ProcessEventRecord = 0x10000000;
     private const uint AlreadyExists = 183;
     private const ulong InvalidHandle = ulong.MaxValue;
@@ -44,7 +54,11 @@ internal sealed unsafe partial class KernelTraceSession : IDisposable
     /// <param name="name">The session's name, the app's own (e.g. "ElyntNetwork").</param>
     /// <param name="flags">The kernel events to turn on (EVENT_TRACE_FLAG_*).</param>
     /// <param name="onEvent">Gets each event on the session's thread; it must not throw or keep the record.</param>
-    public KernelTraceSession(string name, uint flags, Action<EventRecord> onEvent, ILogger log)
+    /// <param name="rawTimestamps">
+    /// Leave each event's time in the session's own clock (the performance counter's ticks) rather than turn it into a
+    /// FILETIME, so it can be set against the start times DPC, interrupt and hard fault events carry in that clock.
+    /// </param>
+    public KernelTraceSession(string name, uint flags, Action<EventRecord> onEvent, ILogger log, bool rawTimestamps = false)
     {
         if (!Environment.Is64BitProcess)
             throw new PlatformNotSupportedException("Kernel events are read only by the 64-bit service.");
@@ -89,7 +103,7 @@ internal sealed unsafe partial class KernelTraceSession : IDisposable
                 var logfile = new EventTraceLogfile
                 {
                     LoggerName = loggerName,
-                    ProcessTraceMode = ProcessRealTime | ProcessEventRecord,
+                    ProcessTraceMode = ProcessRealTime | ProcessEventRecord | (rawTimestamps ? ProcessRawTimestamp : 0),
                     EventRecordCallback = &OnEvent,
                     Context = GCHandle.ToIntPtr(_self),
                 };
@@ -226,7 +240,10 @@ internal sealed unsafe partial class KernelTraceSession : IDisposable
 [StructLayout(LayoutKind.Explicit, Size = 112)]
 internal unsafe struct EventRecord
 {
-    /// <summary>When the event happened, as a FILETIME (the reader converts the session's clock).</summary>
+    /// <summary>
+    /// When the event happened, as a FILETIME (the reader converts the session's clock), or in the performance counter's
+    /// ticks for a session read with raw timestamps.
+    /// </summary>
     [FieldOffset(16)] public long TimeStamp;
 
     /// <summary>For the kernel's classic events, the event class (e.g. TcpIp or UdpIp).</summary>

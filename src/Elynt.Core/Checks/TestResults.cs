@@ -10,7 +10,13 @@ namespace Elynt.Core.Checks;
 /// </summary>
 /// <param name="Connection">Check my connection's last run.</param>
 /// <param name="Bufferbloat">The bufferbloat test's last run.</param>
-public sealed record TestResults(ConnectionTestResult? Connection = null, BufferbloatResult? Bufferbloat = null)
+/// <param name="MousePolling">The mouse polling test's last run, as the window measured it.</param>
+/// <param name="DriverLatency">The driver latency test's last finished run.</param>
+public sealed record TestResults(
+    ConnectionTestResult? Connection = null,
+    BufferbloatResult? Bufferbloat = null,
+    MousePollingResult? MousePolling = null,
+    DriverLatencyResult? DriverLatency = null)
 {
     public static TestResults None { get; } = new();
 }
@@ -33,6 +39,8 @@ public static class TestIds
 {
     public const string Connection = "connection";
     public const string Bufferbloat = "bufferbloat";
+    public const string MousePolling = "mouse-polling";
+    public const string DriverLatency = "driver-latency";
 }
 
 /// <summary>Where the tests' last results are kept for the whole PC.</summary>

@@ -297,7 +297,7 @@ public sealed class PipeContractTests : IAsyncLifetime
     public static TheoryData<string> LongJobs =>
     [
         "driver install", "CPU stress test", "PawnIO install", "PawnIO uninstall", "driver clean", "driver restore",
-        "Check my connection", "bufferbloat test",
+        "Check my connection", "bufferbloat test", "driver latency test",
     ];
 
     private static Task StartLongJob(EnginePipeClient client, string job, CancellationToken cancellation) => job switch
@@ -310,6 +310,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         "driver restore" => client.RestoreDriversAsync("20261016-120000-Nvidia", cancellation),
         "Check my connection" => client.RunConnectionTestAsync(null, cancellation),
         "bufferbloat test" => client.RunBufferbloatTestAsync(null, cancellation),
+        "driver latency test" => client.RunDriverLatencyTestAsync(null, cancellation),
         _ => throw new ArgumentOutOfRangeException(nameof(job), job, null),
     };
 
@@ -416,7 +417,7 @@ public sealed class PipeContractTests : IAsyncLifetime
     }
 
     [Theory(Timeout = 10_000)]
-    [InlineData(1024)]
+    [InlineData(2048)] // less than one read: the empty reply alone is over 1 KB now
     [InlineData(4096)]
     [InlineData(5000)]
     public async Task A_whole_reply_is_answered_whatever_its_length_without_waiting_for_more(int bytes)
@@ -786,6 +787,40 @@ public sealed class PipeContractTests : IAsyncLifetime
     {
         Assert.True(EngineProtocol.IsLongRunning(new RunConnectionTestRequest()));
         Assert.True(EngineProtocol.IsLongRunning(new RunBufferbloatTestRequest()));
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task The_driver_latency_test_streams_its_progress_then_its_result_unchanged()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var progress = new List<TestProgress>();
+
+        var result = await _client.RunDriverLatencyTestAsync(new CollectTests(progress), ct);
+
+        Assert.Equal("RunDriverLatencyTest", _engine.LastCall);
+        Assert.Equal((TestIds.DriverLatency, 60), (Assert.Single(progress).TestId, progress[0].SecondsLeft));
+        AssertSameJson(StubEngine.DriverLatencyTested, result);
+        Assert.Equal(["nvlddmkm.sys", "ndis.sys"], result.Drivers.Select(d => d.Driver));
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task The_windows_mouse_polling_result_reaches_the_service_and_comes_back_as_kept()
+    {
+        var measured = new MousePollingResult(new DateTimeOffset(2026, 12, 9, 18, 20, 0, TimeSpan.Zero),
+            [new MouseRate("Razer DeathAdder V3", 1000, 1994), new MouseRate("Touchpad", null, 4)]);
+
+        var kept = await _client.SaveMousePollingAsync(measured, TestContext.Current.CancellationToken);
+
+        Assert.Equal("SaveMousePolling", _engine.LastCall);
+        AssertSameJson(measured, _engine.LastMousePolling);
+        Assert.Equal(["Razer DeathAdder V3", "Touchpad", "Kept by the service"], kept.Mice.Select(m => m.Name));
+    }
+
+    [Fact]
+    public void The_driver_latency_test_runs_in_the_long_running_lane_and_keeping_a_mouse_result_doesnt()
+    {
+        Assert.True(EngineProtocol.IsLongRunning(new RunDriverLatencyTestRequest()));
+        Assert.False(EngineProtocol.IsLongRunning(new SaveMousePollingRequest(new MousePollingResult(DateTimeOffset.UnixEpoch, []))));
     }
 
     [Fact(Timeout = 10_000)]
@@ -1428,8 +1463,8 @@ public sealed class PipeContractTests : IAsyncLifetime
         {
             LastCall = "ListChecks";
             LastDesktop = desktop;
-            // With both tests' last results, so they cross the pipe too.
-            return Checks with { Tests = new TestResults(ConnectionTested, BufferbloatTested) };
+            // With every test's last result, so they cross the pipe too.
+            return Checks with { Tests = new TestResults(ConnectionTested, BufferbloatTested, MousePolled, DriverLatencyTested) };
         }
 
         public CheckCommandResult DismissCheck(string key)
@@ -1487,6 +1522,39 @@ public sealed class PipeContractTests : IAsyncLifetime
             if (HoldLongJob is not null)
                 await HoldLongJob.Task.WaitAsync(cancellation);
             return BufferbloatTested;
+        }
+
+        public static readonly DriverLatencyResult DriverLatencyTested = new(
+            new DateTimeOffset(2026, 12, 9, 18, 10, 0, TimeSpan.Zero), DriverLatencyGrade.High, "nvlddmkm.sys held up the processor for 1.25 ms.")
+        {
+            Drivers =
+            [
+                new("nvlddmkm.sys", "NVIDIA Windows Kernel Mode Driver", 1.25, 0.09, 3120, 410, 14, 2),
+                new("ndis.sys", null, 0.31, 0, 980, 0, 0, 0),
+            ],
+            HardFaults = 212,
+        };
+
+        public static readonly MousePollingResult MousePolled = new(
+            new DateTimeOffset(2026, 12, 9, 18, 15, 0, TimeSpan.Zero), [new MouseRate("Logitech G502 HERO Gaming Mouse", 1000, 1987)]);
+
+        public MousePollingResult? LastMousePolling { get; private set; }
+
+        public MousePollingResult SaveMousePolling(MousePollingResult result)
+        {
+            LastCall = "SaveMousePolling";
+            LastMousePolling = result;
+            return result with { Mice = [.. result.Mice, new MouseRate("Kept by the service", 500, 999)] };
+        }
+
+        public async Task<DriverLatencyResult> RunDriverLatencyTestAsync(IProgress<TestProgress>? progress = null, CancellationToken cancellation = default)
+        {
+            LastCall = "RunDriverLatencyTest";
+            LongJobStarted.TrySetResult();
+            progress?.Report(new(TestIds.DriverLatency, "Timing each driver", 60, 0));
+            if (HoldLongJob is not null)
+                await HoldLongJob.Task.WaitAsync(cancellation);
+            return DriverLatencyTested;
         }
 
         public MeasuredGame? MeasuredGameFor(string exePath) => throw new NotSupportedException("The recorder's command never goes over the pipe.");
