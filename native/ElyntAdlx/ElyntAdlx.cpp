@@ -16,6 +16,8 @@
 #include "SDK/Include/IGPUManualPowerTuning.h"
 #include "SDK/Include/IGPUManualVRAMTuning.h"
 #include "SDK/Include/IGPUTuning.h"
+#include "SDK/Include/IGPUTuning1.h"
+#include "SDK/Include/ISmartAccessMemory.h"
 
 #include <windows.h>
 #include <cstring>
@@ -32,6 +34,10 @@ namespace
     enum AutoKind { OverclockGpu = 0, UndervoltGpu = 1, OverclockVram = 2 };
 
     struct Range { int min; int max; int step; int current; };
+
+    // For the PC checks: whether the GPU is a graphics card, and its Smart Access Memory (AMD's Resizable BAR).
+    // sam: 0 unknown (this driver's ADLX has no Smart Access Memory interface), 1 on, 2 off, 3 not supported.
+    struct Links { int discrete; int sam; };
 
     ADLX_RESULT Gpu(int index, IADLXGPUPtr& gpu)
     {
@@ -291,6 +297,50 @@ extern "C"
         return WaitForSingleObject(listener.done, static_cast<DWORD>(timeoutMs)) == WAIT_OBJECT_0 ? ADLX_OK : ADLX_FAIL;
     }
 
+    // Reads whether the GPU is a graphics card (not the processor's own graphics) and its Smart Access Memory.
+    // Smart Access Memory is only read: AMD deprecated SetEnabled and says to change it in the BIOS.
+    static ADLX_RESULT impl_elynt_adlx_gpu_links(int index, Links* out)
+    {
+        out->discrete = 0;
+        out->sam = 0;
+        IADLXGPUPtr gpu;
+        ADLX_RESULT res = Gpu(index, gpu);
+        if (ADLX_FAILED(res)) return res;
+        ADLX_GPU_TYPE type = GPUTYPE_UNDEFINED;
+        res = gpu->Type(&type);
+        if (ADLX_FAILED(res)) return res;
+        out->discrete = type == GPUTYPE_DISCRETE ? 1 : 0;
+
+        IADLXGPUTuningServices1Ptr tuning1(g_tuning);
+        if (!tuning1) return ADLX_OK; // an older driver: Smart Access Memory stays unknown
+        IADLXSmartAccessMemoryPtr sam;
+        if (ADLX_FAILED(tuning1->GetSmartAccessMemory(gpu, &sam)) || !sam) return ADLX_OK;
+        adlx_bool supported = false;
+        if (ADLX_FAILED(sam->IsSupported(&supported))) return ADLX_OK;
+        if (!supported)
+        {
+            out->sam = 3;
+            return ADLX_OK;
+        }
+        adlx_bool enabled = false;
+        if (ADLX_SUCCEEDED(sam->IsEnabled(&enabled)))
+            out->sam = enabled ? 1 : 2;
+        return ADLX_OK;
+    }
+
+    // The GPU's Plug and Play instance id, for reading its PCIe links from Windows.
+    static ADLX_RESULT impl_elynt_adlx_gpu_pnp(int index, char* buffer, int length)
+    {
+        IADLXGPUPtr gpu;
+        ADLX_RESULT res = Gpu(index, gpu);
+        if (ADLX_FAILED(res)) return res;
+        const char* pnp = nullptr;
+        res = gpu->PNPString(&pnp);
+        if (ADLX_FAILED(res)) return res;
+        strncpy_s(buffer, length, pnp ? pnp : "", _TRUNCATE);
+        return ADLX_OK;
+    }
+
     // Exported entry points: 0 on success, -1 when the card or driver doesn't support it, otherwise the ADLX_RESULT.
     __declspec(dllexport) int elynt_adlx_init() { return Code(impl_elynt_adlx_init()); }
     __declspec(dllexport) int elynt_adlx_gpu_name(int index, char* buffer, int length) { return Code(impl_elynt_adlx_gpu_name(index, buffer, length)); }
@@ -301,4 +351,6 @@ extern "C"
     __declspec(dllexport) int elynt_adlx_reset(int index) { return Code(impl_elynt_adlx_reset(index)); }
     __declspec(dllexport) int elynt_adlx_auto_supported(int index, int kind, int* supportedOut) { return Code(impl_elynt_adlx_auto_supported(index, kind, supportedOut)); }
     __declspec(dllexport) int elynt_adlx_auto(int index, int kind, int timeoutMs) { return Code(impl_elynt_adlx_auto(index, kind, timeoutMs)); }
+    __declspec(dllexport) int elynt_adlx_gpu_links(int index, Links* out) { return Code(impl_elynt_adlx_gpu_links(index, out)); }
+    __declspec(dllexport) int elynt_adlx_gpu_pnp(int index, char* buffer, int length) { return Code(impl_elynt_adlx_gpu_pnp(index, buffer, length)); }
 }

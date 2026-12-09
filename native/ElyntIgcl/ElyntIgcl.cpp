@@ -28,6 +28,16 @@ namespace
 
     enum Control { FrequencyOffset = 0, VoltageOffset = 1, PowerLimit = 2, TemperatureLimit = 3 };
 
+    // For the PC checks: Resizable BAR as the driver reports it, and the fastest link the card itself supports
+    // (gen and width are -1 when the driver doesn't say).
+    struct Pci
+    {
+        int barSupported;
+        int barEnabled;
+        int gen;
+        int width;
+    };
+
     struct ControlInfo
     {
         int supported;
@@ -203,6 +213,23 @@ extern "C"
         auto gpu = Gpu(index);
         if (!gpu) return CTL_RESULT_ERROR_INVALID_ARGUMENT;
         return Code(ctlOverclockWaiverSet(gpu));
+    }
+
+    // Only reads. The GPUs listed are the ones that support tuning, which leaves out the processor's own graphics.
+    __declspec(dllexport) int elynt_igcl_pci(int index, Pci* out)
+    {
+        auto gpu = Gpu(index);
+        if (!gpu || !out) return CTL_RESULT_ERROR_INVALID_ARGUMENT;
+        ctl_pci_properties_t props;
+        std::memset(&props, 0, sizeof(props));
+        props.Size = sizeof(props);
+        ctl_result_t res = ctlPciGetProperties(gpu, &props);
+        if (res != CTL_RESULT_SUCCESS) return Code(res);
+        out->barSupported = props.resizable_bar_supported ? 1 : 0;
+        out->barEnabled = props.resizable_bar_enabled ? 1 : 0;
+        out->gen = props.maxSpeed.gen;
+        out->width = props.maxSpeed.width;
+        return 0;
     }
 
     __declspec(dllexport) int elynt_igcl_reset(int index)
