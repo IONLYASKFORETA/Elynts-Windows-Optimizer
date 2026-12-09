@@ -146,6 +146,17 @@ internal static partial class Tour
                 await SettleAsync();
                 Shoot(window, folder, $"{name}-failed-session", screen);
             }
+            // A dismissed finding and a check that can't tell, so the detail pane draws Show again and the plain state.
+            if (model.HasCheckSelection)
+            {
+                foreach (var section in new[] { PcChecksPageViewModel.DismissedSection, PcChecksPageViewModel.CantTellSection })
+                {
+                    model.PcChecks.SelectedCheck = model.PcChecks.Checks.FirstOrDefault(c => c.Section == section)
+                        ?? throw new InvalidOperationException($"The sample PC's PC checks have nothing under {section}.");
+                    await SettleAsync();
+                    Shoot(window, folder, $"{name}-{Slug(section)}", screen);
+                }
+            }
             if (model.HasRepairSelection && model.RepairTools.Count > 1)
             {
                 model.SelectedRepairTool = model.RepairTools.MaxBy(t => t.View.WhatItDoes.Length + t.View.ExactCommands.Sum(c => c.Length));
@@ -230,6 +241,16 @@ internal static partial class Tour
         if (model.SelectedPage != item.Opens.Page || model.SelectedTweak?.Lists(item.Opens.RowId!) != true)
             throw new InvalidOperationException($"Worth a look's \"{item.Button}\" for {item.Title} showed {model.SelectedPage} without its row selected.");
         Shoot(window, folder, "home-worth-a-look-opened", screen: false);
+
+        // A finding opens PC checks with its row selected: the last one, which the page doesn't select by itself.
+        model.SelectedPage = MainViewModel.Home;
+        await SettleAsync();
+        var finding = model.HomePage.Worth.Items.LastOrDefault(i => i.Kind == WorthALookKind.Finding)
+            ?? throw new InvalidOperationException("Home's Worth a look has no finding.");
+        await model.HomePage.OpenAsync(finding);
+        await SettleAsync();
+        if (model.SelectedPage != MainViewModel.PcChecksPage || model.PcChecks.SelectedCheck?.Key != finding.Opens.RowId)
+            throw new InvalidOperationException($"Worth a look's \"{finding.Button}\" for {finding.Title} showed {model.SelectedPage} without its row selected.");
     }
 
     private static async Task SearchForAsync(MainViewModel model, string query)
@@ -249,6 +270,8 @@ internal static partial class Tour
         await apps.SearchAsync();
         await apps.RefreshInstalledAsync();
         await model.Cleanup.ScanAsync();
+        // The PC checks run by themselves once the window connects; Home's findings and the page wait for them.
+        await WaitUntilAsync(() => model.PcChecks.HasChecked, TimeSpan.FromSeconds(30), () => $"the PC checks to run ({model.PcChecks.Message})");
     }
 
     /// <summary>Puts a page into the state with the most to draw, where it needs more than being opened.</summary>
@@ -266,6 +289,9 @@ internal static partial class Tour
                         $"Home's Worth a look lacks a tweak, a check not yet run or the fold: {string.Join("; ", home.Worth.Items.Select(i => i.Title))}");
                 if (!home.Waiting.Any(w => w.OffersRestart))
                     throw new InvalidOperationException("Home's WAITING has no restart, so \"Restart now…\" isn't drawn.");
+                // The PC checks' findings: the third tile counts them, and each is listed first under Worth a look.
+                if (!home.ShowsFindings || home.Worth.Items.FirstOrDefault()?.Kind != WorthALookKind.Finding)
+                    throw new InvalidOperationException("Home shows no PC checks findings, so the findings tile and their rows aren't drawn.");
                 break;
             case Sections.Apps:
                 // Two apps ticked, so the install button says how many it installs rather than sitting greyed.
@@ -292,6 +318,12 @@ internal static partial class Tour
                     ?? throw new InvalidOperationException("The sample PC's play sessions didn't load."));
                 if (model.Results.Report is not { HasChart: true, GpuBound: true })
                     throw new InvalidOperationException("The GPU-bound game's report has no chart.");
+                await SettleAsync();
+                break;
+            case MainViewModel.PcChecksPage:
+                // A finding with a fix button, so the detail pane draws its fix and "This is on purpose".
+                model.PcChecks.SelectedCheck = model.PcChecks.Checks.FirstOrDefault(c => c.ShowsFixOnRow)
+                    ?? throw new InvalidOperationException("The sample PC's PC checks have no finding with a fix.");
                 await SettleAsync();
                 break;
             case MainViewModel.UndoHistory:

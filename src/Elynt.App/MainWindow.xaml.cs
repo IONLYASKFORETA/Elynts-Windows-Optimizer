@@ -6,8 +6,11 @@ using System.Windows.Threading;
 using Elynt.App.Theme;
 using Elynt.App.ViewModels;
 using Elynt.Core;
+using Elynt.Core.Checks;
 using Elynt.Core.Search;
 using Elynt.Core.Startup;
+using Elynt.Windows;
+using Microsoft.Win32;
 
 namespace Elynt.App;
 
@@ -22,6 +25,9 @@ public partial class MainWindow : Window
     private readonly MainViewModel _model;
     private TrayNotes? _tray;
 
+    /// <summary>The monitors the PC checks read: the real ones, unless the screenshot tour swaps in the sample PC's before the window opens.</summary>
+    public static IDisplays Displays { get; set; } = new WindowsDisplays();
+
     /// <summary>Whether the window is narrow enough that the sidebar shows only its icons.</summary>
     public bool IsCompact
     {
@@ -31,7 +37,7 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
-        _model = new MainViewModel(ConfirmDestructive, AskToRestart, PickGame, ConfirmWarning);
+        _model = new MainViewModel(ConfirmDestructive, AskToRestart, PickGame, ConfirmWarning, Displays);
         _model.AppsManager = new AppsManagerViewModel(_model, ConfirmNotReviewed, ConfirmUninstall);
         _model.ServicesPage = new ServicesPageViewModel(() => _model.Client, ConfirmDriverChange);
         _model.Cleanup.ConfirmDestructive = ConfirmDestructiveCleanup;
@@ -64,8 +70,17 @@ public partial class MainWindow : Window
                 _tray.ShowDrift(drift, ShowDrift);
             await _model.CheckForUpdatesAsync();
         };
-        Closed += (_, _) => _tray?.Dispose();
+        // A monitor plugged in or out, or a resolution or refresh rate changed: the display checks read again.
+        SystemEvents.DisplaySettingsChanged += DisplaysChanged;
+        Closed += (_, _) =>
+        {
+            SystemEvents.DisplaySettingsChanged -= DisplaysChanged;
+            _tray?.Dispose();
+        };
     }
+
+    /// <summary>Windows raises this on its own thread, so the checks run again on the window's.</summary>
+    private void DisplaysChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() => _ = _model.RecheckAsync());
 
     private void Fold()
     {

@@ -285,6 +285,7 @@
                 <pages:DriversPage Visibility="{Binding IsDriversPage, Converter={StaticResource Visible}}" />
                 <pages:GamesPage Visibility="{Binding IsGamesPage, Converter={StaticResource Visible}}" />
                 <pages:ResultsPage Visibility="{Binding IsResultsPage, Converter={StaticResource Visible}}" />
+                <pages:PcChecksPage Visibility="{Binding IsPcChecksPage, Converter={StaticResource Visible}}" />
                 <pages:OverclockingPage Visibility="{Binding IsOverclockingPage, Converter={StaticResource Visible}}" />
                 <pages:SettingsPage Visibility="{Binding IsSettingsPage, Converter={StaticResource Visible}}" />
             </Grid>

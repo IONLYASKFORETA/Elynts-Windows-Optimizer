@@ -35,6 +35,8 @@ public static class Program
         var serving = Task.Run(() => server.RunAsync(stop.Token));
 
         UserSettings.File = new AppSettingsFile(Path.Combine(scratch.FullName, "settings.json"));
+        // The sample PC's monitors, which the window reads itself for the PC checks.
+        MainWindow.Displays = SamplePc.Displays();
 
         var bindingErrors = BindingErrorLog.Listen();
         var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };

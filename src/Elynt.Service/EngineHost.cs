@@ -2,6 +2,7 @@ using System.IO.Pipes;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using Elynt.Core;
+using Elynt.Core.Checks;
 using Elynt.Core.Cleanup;
 using Elynt.Core.Drivers;
 using Elynt.Core.Games;
@@ -97,6 +98,8 @@ internal sealed class EngineHost(
     private readonly WindowsPowerPlans _power = new();
     private readonly WindowsScanExclusions _scanExclusions = new();
     private readonly WindowsDefenderState _defenderState = new();
+    private readonly WindowsDisks _disks = new();
+    private readonly IDismissalStore _checkDismissals = new JsonFileDismissalStore(ServicePaths.Checks);
     private bool _firstPipe = true;
 
     // One "check and install now" for the whole PC, so any app window can follow its progress.
@@ -172,6 +175,7 @@ internal sealed class EngineHost(
                 Power = _power,
                 ScanExclusions = _scanExclusions,
                 DefenderState = _defenderState,
+                Disks = _disks,
                 Services = _services,
                 Devices = _devices,
                 PnpDevices = _pnpDevices,
@@ -199,6 +203,7 @@ internal sealed class EngineHost(
             driftStore: driftStore,
             profiles: profiles,
             profileNotes: profileNotes,
-            sessions: sessions);
+            sessions: sessions,
+            checkDismissals: _checkDismissals);
     }
 }

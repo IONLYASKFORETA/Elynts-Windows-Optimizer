@@ -3,12 +3,14 @@ using System.Globalization;
 using Elynt.App.Theme;
 using Elynt.Core;
 using Elynt.Core.Apps;
+using Elynt.Core.Checks;
 using Elynt.Core.Drivers;
 using Elynt.Core.Ipc;
 using Elynt.Core.Repair;
 using Elynt.Core.Setup;
 using Elynt.Core.Tweaks;
 using Elynt.Core.Updates;
+using Elynt.Windows;
 using Serilog;
 
 namespace Elynt.App.ViewModels;
@@ -24,17 +26,20 @@ namespace Elynt.App.ViewModels;
 /// <param name="confirmWarning">
 /// Shows a tweak's warning (e.g. OneDrive's cloud-only files) and asks the user to confirm it before applying.
 /// </param>
+/// <param name="displays">The monitors on this desktop, for PC checks. The real ones unless the screenshot tour swaps them.</param>
 public sealed class MainViewModel(
     Func<TweakView, bool> confirmDestructive,
     Action<string, string> askToRestart,
     Func<string?> pickGame,
-    Func<TweakView, bool>? confirmWarning = null) : ObservableObject
+    Func<TweakView, bool>? confirmWarning = null,
+    IDisplays? displays = null) : ObservableObject
 {
     private StartupPageViewModel? _startup;
 
     public const string Home = "Home";
     public const string PerGameProfiles = "Per-game profiles";
     public const string ResultsPage = "Results";
+    public const string PcChecksPage = PcChecksPageViewModel.Page;
     public const string UndoHistory = "Undo history";
     public const string Settings = "Settings";
 
@@ -111,6 +116,8 @@ public sealed class MainViewModel(
             SelectedRepairTool = tool;
         else if (IsAppsPage)
             Catalogue.Select(id);
+        else if (IsPcChecksPage)
+            PcChecks.Select(id);
     }
 
     private HomeViewModel? _home;
@@ -232,8 +239,8 @@ public sealed class MainViewModel(
     /// <summary>A section page that lists tweaks.</summary>
     public bool IsTweakPage => !IsHomePage && !IsHistoryPage && !IsAppsPage && !IsRepairPage && !IsPanelPage && !IsStartupPage && !IsSettingsPage;
 
-    /// <summary>A page that shows its own panel (Drivers, Overclocking, Per-game profiles, Results) instead of a tweak list.</summary>
-    private bool IsPanelPage => SelectedPage is Sections.Drivers or Sections.Overclocking or PerGameProfiles or ResultsPage;
+    /// <summary>A page that shows its own panel (Drivers, Overclocking, Per-game profiles, Results, PC checks) instead of a tweak list.</summary>
+    private bool IsPanelPage => SelectedPage is Sections.Drivers or Sections.Overclocking or PerGameProfiles or ResultsPage or PcChecksPage;
 
     /// <summary>
     /// The line under the page's title: on a tweak section, how many of its tweaks that fit this PC are on; on any
@@ -249,6 +256,7 @@ public sealed class MainViewModel(
         Sections.Overclocking => "GPU and CPU tuning, temperatures, and your BIOS settings with guides for this PC.",
         PerGameProfiles => "Pick a game to set what changes while it runs.",
         ResultsPage => "Your games' frame rates, measured while you play.",
+        PcChecksPage => "Hidden performance losses on this PC, each with what it can cost and how to fix it.",
         UndoHistory => "Every change the app made, newest first, with undo for each one.",
         // Settings opens with its own line.
         _ => "",
@@ -297,10 +305,10 @@ public sealed class MainViewModel(
     public bool HasSelection => IsTweakPage && SelectedTweak is not null;
 
     /// <summary>
-    /// Shows the right-hand detail pane: only a tweak, a repair tool, a game's profile or a game's results have details,
-    /// so other pages get the width.
+    /// Shows the right-hand detail pane: only a tweak, a repair tool, a game's profile, a game's results or a PC check
+    /// have details, so other pages get the width.
     /// </summary>
-    public bool HasDetail => HasSelection || HasRepairSelection || HasGameSelection || HasResultSelection;
+    public bool HasDetail => HasSelection || HasRepairSelection || HasGameSelection || HasResultSelection || HasCheckSelection;
 
     /// <summary>A game is selected on Per-game profiles, so the detail pane shows its profile editor.</summary>
     public bool HasGameSelection => IsGamesPage && Profiles.HasGame;
@@ -308,7 +316,7 @@ public sealed class MainViewModel(
     /// <summary>Shows the "nothing here yet" note: a tweak page with no tweaks, or a panel page whose panel isn't available.</summary>
     public bool IsEmpty =>
         (IsTweakPage && Tweaks.Count == 0) ||
-        (IsPanelPage && !IsOverclockingPage && !IsDriversPage && !IsGamesPage && !IsResultsPage);
+        (IsPanelPage && !IsOverclockingPage && !IsDriversPage && !IsGamesPage && !IsResultsPage && !IsPcChecksPage);
 
     private ProfilesPageViewModel? _profiles;
 
@@ -354,6 +362,61 @@ public sealed class MainViewModel(
 
     /// <summary>A game is selected on Results, so the detail pane shows its report.</summary>
     public bool HasResultSelection => IsResultsPage && Results.HasGame;
+
+    private PcChecksPageViewModel? _pcChecks;
+
+    /// <summary>
+    /// The PC checks page: every check's rows and the selected one in the detail pane. Its findings feed Home's third
+    /// tile and Worth a look.
+    /// </summary>
+    public PcChecksPageViewModel PcChecks => _pcChecks ??= NewPcChecks();
+
+    private PcChecksPageViewModel NewPcChecks()
+    {
+        var checks = new PcChecksPageViewModel(() => IsConnected ? _client : null, displays ?? new WindowsDisplays(), FixAsync);
+        checks.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(PcChecksPageViewModel.HasCheck))
+            {
+                OnPropertyChanged(nameof(HasCheckSelection));
+                OnPropertyChanged(nameof(HasDetail));
+            }
+            else if (e.PropertyName == nameof(PcChecksPageViewModel.Findings))
+            {
+                HomePage.Findings = checks.Findings;
+            }
+        };
+        return checks;
+    }
+
+    public bool IsPcChecksPage => IsConnected && SelectedPage == PcChecksPage;
+
+    /// <summary>A row is selected on PC checks, so the detail pane shows what the check read and how to fix it.</summary>
+    public bool HasCheckSelection => IsPcChecksPage && PcChecks.HasCheck;
+
+    /// <summary>
+    /// Runs the PC checks again: when the monitors change, and after a driver install. Nothing while disconnected; the
+    /// checks run when the window connects.
+    /// </summary>
+    internal Task RecheckAsync() => IsConnected ? PcChecks.RunAsync() : Task.CompletedTask;
+
+    /// <summary>A finding's fix button: its tweak's row, a cleanup scan, or Windows' advanced display settings.</summary>
+    private async Task FixAsync(FixView fix)
+    {
+        switch (fix.Kind)
+        {
+            case CheckFixKind.Tweak when fix.Page is { } page:
+                Open(new PageTarget(page, fix.TweakId));
+                break;
+            case CheckFixKind.Cleanup:
+                Open(new PageTarget(fix.Page ?? Sections.Cleanup));
+                await Cleanup.ScanAsync();
+                break;
+            case CheckFixKind.DisplaySettings:
+                Links.OpenSettings(Links.AdvancedDisplaySettings);
+                break;
+        }
+    }
 
     /// <summary>The BIOS readouts and guides, shown on the Overclocking page. Null until the service sends them.</summary>
     public BiosPageViewModel? Bios
@@ -450,6 +513,8 @@ public sealed class MainViewModel(
                 OnPropertyChanged(nameof(HasGameSelection));
                 OnPropertyChanged(nameof(IsResultsPage));
                 OnPropertyChanged(nameof(HasResultSelection));
+                OnPropertyChanged(nameof(IsPcChecksPage));
+                OnPropertyChanged(nameof(HasCheckSelection));
                 OnPropertyChanged(nameof(HasDetail));
                 OnPropertyChanged(nameof(IsWindowsUpdatePage));
                 OnPropertyChanged(nameof(CanRestoreEverything));
@@ -581,6 +646,8 @@ public sealed class MainViewModel(
             Refusal = null;
             IsConnected = true;
             Status = "Connected. Every switch shows the setting as it is on this PC right now.";
+            // The checks answer in their own time; Home's findings tile and the page fill in when they do.
+            _ = PcChecks.RunAsync();
             ShowPage();
         }
         catch (AccountRefusedException ex)
@@ -648,7 +715,13 @@ public sealed class MainViewModel(
         try
         {
             return new DriversPageViewModel(await client.GetDriversAsync(), () => _client, AskToRestartAfterDriver,
-                async () => { if (Drift is { } drift) await drift.CheckAsync(); });
+                async () =>
+                {
+                    if (Drift is { } drift)
+                        await drift.CheckAsync();
+                    // A new driver can change what the display checks read.
+                    await RecheckAsync();
+                });
         }
         catch (EngineServiceException ex)
         {
@@ -719,6 +792,7 @@ public sealed class MainViewModel(
         Sensors = null;
         Cpu = null;
         _home?.Clear();
+        _pcChecks?.Clear();
         var client = _client;
         _client = null;
         if (client is not null)
@@ -885,6 +959,7 @@ public sealed class MainViewModel(
         OnPropertyChanged(nameof(HasRepairSelection));
         OnPropertyChanged(nameof(HasGameSelection));
         OnPropertyChanged(nameof(HasResultSelection));
+        OnPropertyChanged(nameof(HasCheckSelection));
         OnPropertyChanged(nameof(HasDetail));
         OnPropertyChanged(nameof(IsBiosPage));
         OnPropertyChanged(nameof(IsWindowsUpdatePage));
@@ -893,6 +968,7 @@ public sealed class MainViewModel(
         OnPropertyChanged(nameof(IsDriversPage));
         OnPropertyChanged(nameof(IsGamesPage));
         OnPropertyChanged(nameof(IsResultsPage));
+        OnPropertyChanged(nameof(IsPcChecksPage));
         OnPropertyChanged(nameof(IsGpuPage));
         OnPropertyChanged(nameof(IsSensorsPage));
         OnPropertyChanged(nameof(IsCpuPage));
