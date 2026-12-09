@@ -1,6 +1,6 @@
 <!-- Detail pane: what the selected tweak or repair tool does, what a tweak did in each game on this PC, the evidence, the
      exact change and how to undo it; or the selected game's profile editor, its play sessions' report on Results, the
-     selected change's result in each game on Results, or the selected PC check. -->
+     selected change's result in each game on Results, or the selected PC check or test. -->
 <UserControl x:Class="Elynt.App.Pages.DetailPane"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -394,6 +394,11 @@
                 <!-- The selected PC check, on PC checks. As above, Visibility reads the window's model. -->
                 <local:CheckDetail DataContext="{Binding PcChecks}"
                                    Visibility="{Binding DataContext.HasCheckSelection, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Visible}}" />
+
+                <!-- The selected test's card, on PC checks: its steps, its whole last result and its button. As above,
+                     Visibility reads the window's model. -->
+                <local:TestDetail DataContext="{Binding PcChecks}"
+                                  Visibility="{Binding DataContext.HasTestSelection, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Visible}}" />
             </Grid>
         </ScrollViewer>
     </Border>

@@ -10,7 +10,7 @@ namespace Elynt.App.Tests;
 
 /// <summary>
 /// The PC checks page against the screenshot tour's made-up PC, served over a real pipe as the app sees it: its
-/// sections, its findings for Home, "This is on purpose" and Show again, and each finding's fix.
+/// sections, its findings for Home, "This is on purpose" and Show again, each finding's fix, and the tests' cards.
 /// </summary>
 public sealed class PcChecksPageTests : IAsyncLifetime
 {
@@ -76,7 +76,7 @@ public sealed class PcChecksPageTests : IAsyncLifetime
         var sections = page.Checks.Select(c => Array.IndexOf(order, c.Section)).ToList();
         Assert.Equal(sections.Order(), sections);
         Assert.Equal($"{Titles(page, PcChecksPageViewModel.OkSection).Count} checks found nothing to fix.", page.OkSummary);
-        Assert.False(page.HasTests);
+        Assert.True(page.HasTests);
         Assert.True(page.HasChecked);
         Assert.False(page.IsWaiting);
     }
@@ -174,7 +174,40 @@ public sealed class PcChecksPageTests : IAsyncLifetime
     }
 
     [Fact(Timeout = 10_000)]
-    public async Task Disconnecting_clears_the_rows_and_Homes_findings()
+    public async Task The_tests_cards_show_their_last_results_so_Home_lists_none_as_not_run()
+    {
+        var page = await RunAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(["Check my connection", "Bufferbloat test"], page.Tests.Select(test => test.Name));
+        Assert.Equal(["Last: router 1 ms, ISP 9 ms", "Last: +61 ms when busy, bufferbloat"], page.Tests.Select(test => test.Line));
+        Assert.Equal([("Run", false), ("Start", true)], page.Tests.Select(test => (test.Button, test.HasLinks)));
+        Assert.Empty(page.TestsNotRun);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task Selecting_a_test_card_shows_its_whole_result_in_place_of_the_selected_row_until_a_row_is_selected()
+    {
+        var page = await RunAsync(TestContext.Current.CancellationToken);
+        var bufferbloat = page.Tests.Single(test => test.Id == TestIds.Bufferbloat);
+
+        page.Select(bufferbloat.Key);
+
+        Assert.Equal((bufferbloat, null), (page.SelectedTest, page.SelectedCheck));
+        var result = Assert.IsType<TestOutcome>(bufferbloat.Result);
+        Assert.Equal(("Bufferbloat", true), (result.Headline, result.IsConcern));
+        Assert.Equal(["Idle ping", "Busy ping", "Increase", "Your router"], result.Readings.Select(r => r.Label));
+        Assert.Equal("+61 ms", result.Readings[2].Value);
+        Assert.Contains("fq_codel", result.Advice);
+
+        await page.RunAsync().WaitAsync(TestContext.Current.CancellationToken);
+        Assert.Equal((bufferbloat, null), (page.SelectedTest, page.SelectedCheck));
+
+        page.SelectedCheck = page.Checks[0];
+        Assert.Null(page.SelectedTest);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task Disconnecting_clears_the_rows_Homes_findings_and_the_tests_results()
     {
         var page = await RunAsync(TestContext.Current.CancellationToken);
 
@@ -184,5 +217,7 @@ public sealed class PcChecksPageTests : IAsyncLifetime
         Assert.Null(page.Findings);
         Assert.Null(page.SelectedCheck);
         Assert.True(page.IsWaiting);
+        Assert.All(page.Tests, test => Assert.Equal("Not run yet", test.Line));
+        Assert.Empty(page.TestsNotRun);
     }
 }

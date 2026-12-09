@@ -7,9 +7,10 @@ using Serilog;
 namespace Elynt.App.ViewModels;
 
 /// <summary>
-/// The PC checks page: the tests the user starts (once there are any), then every check's rows under FOUND, CAN'T
-/// TELL, OK (folded) and DISMISSED, and the selected row in the detail pane with its fix and "This is on purpose".
-/// The window reads the monitors itself and sends them with each run, because the service can't see the desktop.
+/// The PC checks page: the tests the user starts, each a card with its last result, then every check's rows under
+/// FOUND, CAN'T TELL, OK (folded) and DISMISSED, and the selected card or row in the detail pane: a test's whole result,
+/// or a check's fix and "This is on purpose". The window reads the monitors itself and sends them with each run, because
+/// the service can't see the desktop.
 /// </summary>
 /// <param name="client">The current connection to the service, or null while disconnected.</param>
 /// <param name="displays">The monitors on this desktop.</param>
@@ -29,7 +30,9 @@ public sealed class PcChecksPageViewModel(Func<EnginePipeClient?> client, IDispl
     private bool _checked;
     private DateTimeOffset _checkedAt;
     private CheckRow? _selectedCheck;
+    private CheckTestCard? _selectedTest;
     private IReadOnlyList<WorthALookItem>? _findings;
+    private IReadOnlyList<WorthALookItem> _testsNotRun = [];
     private string? _message;
     private string? _checkMessage;
 
@@ -37,10 +40,10 @@ public sealed class PcChecksPageViewModel(Func<EnginePipeClient?> client, IDispl
     public ObservableCollection<CheckRow> Checks { get; } = [];
 
     /// <summary>
-    /// The tests the user starts (a stress test, a latency test). None yet: a later test adds its card here, and the
-    /// section shows once there is one.
+    /// The tests the user starts (Check my connection, the bufferbloat test), each a card under TESTS YOU START, in
+    /// <see cref="CheckTestCards.All"/>'s order. The section shows while there is at least one.
     /// </summary>
-    public ObservableCollection<CheckTestCard> Tests { get; } = [];
+    public ObservableCollection<CheckTestCard> Tests { get; } = [.. CheckTestCards.All()];
 
     public bool HasTests => Tests.Count > 0;
 
@@ -62,7 +65,7 @@ public sealed class PcChecksPageViewModel(Func<EnginePipeClient?> client, IDispl
         var n => $"{n} checks found nothing to fix.",
     };
 
-    /// <summary>The row the detail pane shows.</summary>
+    /// <summary>The row the detail pane shows. Selecting one lets go of a selected test.</summary>
     public CheckRow? SelectedCheck
     {
         get => _selectedCheck;
@@ -72,10 +75,72 @@ public sealed class PcChecksPageViewModel(Func<EnginePipeClient?> client, IDispl
                 return;
             CheckMessage = null;
             OnPropertyChanged(nameof(HasCheck));
+            if (value is not null)
+                SelectedTest = null;
         }
     }
 
     public bool HasCheck => SelectedCheck is not null;
+
+    /// <summary>The test whose card the detail pane shows, with its whole last result. Selecting one lets go of a row.</summary>
+    public CheckTestCard? SelectedTest
+    {
+        get => _selectedTest;
+        set
+        {
+            if (!Set(ref _selectedTest, value))
+                return;
+            OnPropertyChanged(nameof(HasTest));
+            if (value is not null)
+                SelectedCheck = null;
+        }
+    }
+
+    public bool HasTest => SelectedTest is not null;
+
+    /// <summary>
+    /// Each test not run yet on this PC, as a Worth a look item for Home that opens its card here; none until the
+    /// service has said which have run.
+    /// </summary>
+    public IReadOnlyList<WorthALookItem> TestsNotRun
+    {
+        get => _testsNotRun;
+        private set => Set(ref _testsNotRun, value);
+    }
+
+    /// <summary>
+    /// Starts a test from its card, over the long-job connection, so the rest of the window keeps working. Its card shows
+    /// each step as it comes and then its result, which the service keeps; Home stops listing it as not run.
+    /// </summary>
+    public async Task StartAsync(CheckTestCard test)
+    {
+        if (test.IsRunning || client() is not { } engine)
+            return;
+        SelectedTest = test;
+        test.Begin();
+        try
+        {
+            test.Finish(await test.RunAsync(engine, new Progress<TestProgress>(test.Report)));
+        }
+        catch (ServiceConnectionLostException ex)
+        {
+            Log.Error(ex, "The connection was lost while {Test} ran", test.Name);
+            test.Fail("The connection to the service was lost, so the test didn't finish. A test only measures, so nothing " +
+                      "was changed. Close the app and open it again, then run it once more.");
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Running {Test} failed", test.Name);
+            test.Fail($"The test didn't finish: {ex.Message} A test only measures, so nothing was changed.");
+        }
+        ListTestsNotRun();
+    }
+
+    private void ListTestsNotRun() => TestsNotRun = Tests
+        .Where(test => test.NotRun)
+        .Select(test => new WorthALookItem(WorthALookKind.NotRun, $"{test.Name} not run yet", test.Summary, $"Open in {Page}",
+            new PageTarget(Page, test.Key)))
+        .ToList();
 
     /// <summary>
     /// Each finding not marked as on purpose, as a Worth a look item for Home; null until the checks have run. A soft
@@ -155,11 +220,16 @@ public sealed class PcChecksPageViewModel(Func<EnginePipeClient?> client, IDispl
         }
     }
 
-    /// <summary>Selects a row by its key, e.g. a finding opened from Home. A key the page doesn't list leaves the selection.</summary>
+    /// <summary>
+    /// Selects a row or a test's card by its key, e.g. a finding or a test not run opened from Home. A key the page
+    /// doesn't list leaves the selection.
+    /// </summary>
     public void Select(string key)
     {
         if (Checks.FirstOrDefault(c => c.Key == key) is { } row)
             SelectedCheck = row;
+        else if (Tests.FirstOrDefault(t => t.Key == key) is { } test)
+            SelectedTest = test;
     }
 
     /// <summary>"This is on purpose": the finding moves under Dismissed until its reading changes.</summary>
@@ -188,18 +258,25 @@ public sealed class PcChecksPageViewModel(Func<EnginePipeClient?> client, IDispl
     /// <summary>The row's fix button: opens the tweak that fixes it, starts a cleanup scan, or opens Windows' display settings.</summary>
     public Task FixAsync(CheckRow row) => row.CanFix && fix is not null ? fix(row.View.Fix) : Task.CompletedTask;
 
-    /// <summary>Shows a report, keeping the selected row when it is still listed.</summary>
+    /// <summary>Shows a report, keeping the selected row when it is still listed, or the selected test.</summary>
     private void Show(PcChecksReport report)
     {
         var selected = SelectedCheck?.Key;
         var message = CheckMessage;
+        var test = SelectedTest;
         Checks.Clear();
         foreach (var row in report.Checks.Select(view => new CheckRow(view)).OrderBy(row => row.Order))
             Checks.Add(row);
         _checked = true;
         _checkedAt = report.CheckedAt;
-        SelectedCheck = Checks.FirstOrDefault(c => c.Key == selected) ?? Checks.FirstOrDefault();
+        if (test is null)
+            SelectedCheck = Checks.FirstOrDefault(c => c.Key == selected) ?? Checks.FirstOrDefault();
+        else
+            SelectedTest = test;
         CheckMessage = message;
+        foreach (var card in Tests)
+            card.Show(report.Tests);
+        ListTestsNotRun();
         Findings = Checks
             .Where(c => c.IsFound && !c.IsNote)
             .Select(c => new WorthALookItem(WorthALookKind.Finding, c.Title, c.Line, $"Open in {Page}", new PageTarget(Page, c.Key)))
@@ -216,6 +293,9 @@ public sealed class PcChecksPageViewModel(Func<EnginePipeClient?> client, IDispl
         Checks.Clear();
         SelectedCheck = null;
         Findings = null;
+        foreach (var card in Tests)
+            card.Forget();
+        TestsNotRun = [];
         _checked = false;
         Message = null;
         OnPropertyChanged(nameof(HasChecked));
@@ -309,9 +389,3 @@ public sealed class CheckRow(CheckView view)
 
     public bool CanDismiss => IsFound;
 }
-
-/// <summary>
-/// A test the user starts from PC checks (a later ticket's stress or latency test): its name, one line on what it
-/// shows, and the button that starts it.
-/// </summary>
-public sealed record CheckTestCard(string Name, string Line, string Button, Func<Task> Start);

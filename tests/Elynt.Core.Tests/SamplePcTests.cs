@@ -157,6 +157,19 @@ public sealed class SamplePcTests : IDisposable
     }
 
     [Fact]
+    public void PC_checks_has_both_tests_run_one_with_router_advice_and_plays_on_a_cable()
+    {
+        var report = NewEngine().ListChecks(SamplePc.Displays().Readings());
+
+        var connection = Assert.IsType<ConnectionTestResult>(report.Tests.Connection);
+        Assert.Equal((ConnectionProblem.None, 1.0, 9.0), (connection.Problem, connection.Router.Numbers!.MedianMs, connection.Isp.Numbers!.MedianMs));
+        var bufferbloat = Assert.IsType<BufferbloatResult>(report.Tests.Bufferbloat);
+        Assert.Equal((BufferbloatGrade.Bufferbloat, 61.0), (bufferbloat.Grade, bufferbloat.IncreaseMs));
+        Assert.NotNull(bufferbloat.SmartQueue);
+        Assert.Contains(report.Checks, c => c is { CheckId: "network.wifi-or-cable", State: CheckState.Ok, Title: "Playing on Ethernet" });
+    }
+
+    [Fact]
     public void Results_has_two_games_one_gpu_bound_and_one_whose_newest_session_failed()
     {
         var engine = NewEngine();

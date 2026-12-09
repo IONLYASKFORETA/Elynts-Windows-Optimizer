@@ -30,8 +30,8 @@ namespace Elynt.Core.Tests;
 /// a restart, one that Windows set by itself, so it is already set and its switch is locked, and one that can't be
 /// undone), a power plan chosen in the app and a monthly update delay another tool set, so both pick-one rows have an
 /// option on. Every list the app shows has at least two rows and every state a page handles has an example (drift, an
-/// undone change, changes on three days, a driver backup, PC checks in every state), so the tour draws each row template
-/// and a binding error in any of them fails CI.
+/// undone change, changes on three days, a driver backup, PC checks in every state, both tests run), so the tour draws
+/// each row template and a binding error in any of them fails CI.
 /// Nothing is real.
 /// <see cref="SamplePcTests"/> keeps it that way.
 /// </summary>
@@ -156,6 +156,7 @@ public static class SamplePc
                 Boot = new FakeBootConfig(),
                 Power = power,
                 Disks = Disks(),
+                Network = Network(),
                 // The RTX 3080's Resizable BAR (can't tell on NVIDIA) and its slot, held back to PCIe 3.0.
                 GpuLinks = [new NvidiaGpuLinks(nvml)],
                 Services = Services(),
@@ -184,7 +185,8 @@ public static class SamplePc
             User,
             gpuTuning: gpuTuning,
             cpuTuning: cpuTuning,
-            live: live);
+            live: live,
+            testResults: TestsRun());
 
         // Changes from four days ago, yesterday and today, so the Undo history groups its rows under each day.
         clock.Back = TimeSpan.FromDays(4);
@@ -301,6 +303,57 @@ public static class SamplePc
     private const string Router = "192.168.1.1";
     private const string Isp = "198.51.100.1";
     private const string LastRouter = "198.51.100.17";
+
+    /// <summary>Where Check my connection and the bufferbloat test look for the ISP's first router.</summary>
+    private const string Internet = "8.8.8.8";
+
+    /// <summary>
+    /// What PC checks reads of the network: the cable carries the internet traffic, with a Wi-Fi adapter beside it not
+    /// connected, so the Wi-Fi or a cable check is OK; and the router and the ISP answer as in the games' pings.
+    /// </summary>
+    private static NetworkAdapters Network() => new(
+        new FakeNetworkEvents(),
+        new FakePinger().Route(Internet, Router, Isp, "198.51.100.9").Answers(Router, 1).Answers(Isp, 9),
+        new FakeNetworkInterfaces(Router)
+            .Adapter("Realtek PCIe 2.5GbE Family Controller", NetworkMedium.Ethernet, connected: true, internet: true)
+            .Adapter("Intel(R) Wi-Fi 6E AX211 160MHz", NetworkMedium.WiFi));
+
+    /// <summary>
+    /// Both tests the user starts, run two hours ago: Check my connection steady, and the bufferbloat test finding 61 ms
+    /// of bufferbloat, so the detail pane draws the router advice. They run once per test run, through the Engine's own
+    /// commands on a fake clock, and each build gets a copy, as the service keeps them for every account.
+    /// </summary>
+    private static ITestResultStore TestsRun()
+    {
+        var store = new InMemoryTestResultStore();
+        store.Update(_ => Tested.Value);
+        return store;
+    }
+
+    private static readonly Lazy<TestResults> Tested = new(() => Task.Run(RunTestsAsync).GetAwaiter().GetResult());
+
+    private static async Task<TestResults> RunTestsAsync()
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.Now.AddHours(-2));
+        var store = new InMemoryTestResultStore();
+        var network = Network();
+        var engine = new Engine(
+            Catalogue.Default,
+            new SystemAdapters(new FakeRegistry(), new FakeSystemInfo()) { Network = network },
+            new ChangeJournal(new InMemoryJournalStore()),
+            User,
+            clock: clock,
+            testResults: store);
+        var connection = engine.RunConnectionTestAsync();
+        clock.Advance(TimeSpan.FromSeconds(10));
+        await connection;
+        // The ISP at 9 ms while the line is quiet, then at 70 ms for half of each speed test's minute.
+        ((FakePinger)network.Pinger).Answers(Isp, [.. Enumerable.Repeat<double?>(9, 40), .. Enumerable.Repeat<double?>(70, 30)]);
+        var bufferbloat = engine.RunBufferbloatTestAsync();
+        clock.Advance(TimeSpan.FromSeconds(70));
+        await bufferbloat;
+        return store.Load();
+    }
 
     /// <summary>The router at 1 ms on its cable, the ISP at 9 ms, and each server's pings, round and round.</summary>
     private static FakePinger Pings()

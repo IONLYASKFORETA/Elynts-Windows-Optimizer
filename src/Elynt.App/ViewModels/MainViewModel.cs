@@ -316,7 +316,9 @@ public sealed class MainViewModel(
     /// Shows the right-hand detail pane: only a tweak, a repair tool, a game's profile, a game's results, a change's
     /// results or a PC check have details, so other pages get the width.
     /// </summary>
-    public bool HasDetail => HasSelection || HasRepairSelection || HasGameSelection || HasResultSelection || HasChangeSelection || HasCheckSelection;
+    public bool HasDetail =>
+        HasSelection || HasRepairSelection || HasGameSelection || HasResultSelection || HasChangeSelection || HasCheckSelection ||
+        HasTestSelection;
 
     /// <summary>A game is selected on Per-game profiles, so the detail pane shows its profile editor.</summary>
     public bool HasGameSelection => IsGamesPage && Profiles.HasGame;
@@ -415,9 +417,18 @@ public sealed class MainViewModel(
                 OnPropertyChanged(nameof(HasCheckSelection));
                 OnPropertyChanged(nameof(HasDetail));
             }
+            else if (e.PropertyName == nameof(PcChecksPageViewModel.HasTest))
+            {
+                OnPropertyChanged(nameof(HasTestSelection));
+                OnPropertyChanged(nameof(HasDetail));
+            }
             else if (e.PropertyName == nameof(PcChecksPageViewModel.Findings))
             {
                 HomePage.Findings = checks.Findings;
+            }
+            else if (e.PropertyName == nameof(PcChecksPageViewModel.TestsNotRun))
+            {
+                HomePage.TestsNotRun = checks.TestsNotRun;
             }
         };
         return checks;
@@ -427,6 +438,9 @@ public sealed class MainViewModel(
 
     /// <summary>A row is selected on PC checks, so the detail pane shows what the check read and how to fix it.</summary>
     public bool HasCheckSelection => IsPcChecksPage && PcChecks.HasCheck;
+
+    /// <summary>A test's card is selected on PC checks, so the detail pane shows its whole last result and its button.</summary>
+    public bool HasTestSelection => IsPcChecksPage && PcChecks.HasTest;
 
     /// <summary>
     /// Runs the PC checks again: when the monitors change, and after a driver install. Nothing while disconnected; the
@@ -556,6 +570,7 @@ public sealed class MainViewModel(
                 OnPropertyChanged(nameof(HasChangeSelection));
                 OnPropertyChanged(nameof(IsPcChecksPage));
                 OnPropertyChanged(nameof(HasCheckSelection));
+                OnPropertyChanged(nameof(HasTestSelection));
                 OnPropertyChanged(nameof(HasDetail));
                 OnPropertyChanged(nameof(IsWindowsUpdatePage));
                 OnPropertyChanged(nameof(CanRestoreEverything));
@@ -1011,6 +1026,7 @@ public sealed class MainViewModel(
         OnPropertyChanged(nameof(HasResultSelection));
         OnPropertyChanged(nameof(HasChangeSelection));
         OnPropertyChanged(nameof(HasCheckSelection));
+        OnPropertyChanged(nameof(HasTestSelection));
         OnPropertyChanged(nameof(HasDetail));
         OnPropertyChanged(nameof(IsBiosPage));
         OnPropertyChanged(nameof(IsWindowsUpdatePage));

@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Navigation;
 using Elynt.App.ViewModels;
 
 namespace Elynt.App.Pages;
@@ -10,7 +11,24 @@ namespace Elynt.App.Pages;
 /// </summary>
 public partial class PcChecksPage : UserControl
 {
-    public PcChecksPage() => InitializeComponent();
+    public static readonly DependencyProperty TestColumnsProperty =
+        DependencyProperty.Register(nameof(TestColumns), typeof(int), typeof(PcChecksPage), new PropertyMetadata(2));
+
+    public PcChecksPage()
+    {
+        InitializeComponent();
+        SizeChanged += (_, e) => FitColumns(e.NewSize.Width);
+    }
+
+    /// <summary>Test cards side by side: up to four on a wide page, two on a narrow one, and no empty columns.</summary>
+    public int TestColumns
+    {
+        get => (int)GetValue(TestColumnsProperty);
+        set => SetValue(TestColumnsProperty, value);
+    }
+
+    private void FitColumns(double width) =>
+        TestColumns = Math.Max(1, Math.Min(DataContext is MainViewModel model ? model.PcChecks.Tests.Count : 2, width >= 700 ? 4 : 2));
 
     private PcChecksPageViewModel Checks => ((MainViewModel)DataContext).PcChecks;
 
@@ -32,8 +50,10 @@ public partial class PcChecksPage : UserControl
     private async void StartTest(object sender, RoutedEventArgs e)
     {
         if (((FrameworkElement)sender).DataContext is CheckTestCard test)
-            await test.Start();
+            await Checks.StartAsync(test);
     }
+
+    private void OpenLink(object sender, RequestNavigateEventArgs e) => Links.Open(e);
 
     private async void CheckAgain(object sender, RoutedEventArgs e) => await Checks.RunAsync();
 }
