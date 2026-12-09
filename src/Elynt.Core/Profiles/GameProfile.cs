@@ -51,14 +51,34 @@ public sealed record GameProfile(string ExePath)
     /// <summary>The cores the game is kept on (CPU sets) until its process ends: every core unless the processor offers a choice.</summary>
     public CoreChoice Cores { get; init; }
 
+    /// <summary>One app whose uploads are limited while the game runs, or null to leave every app's uploads alone.</summary>
+    public UploadCap? UploadCap { get; init; }
+
     public bool Equals(GameProfile? other) =>
         other is not null && WinPath.Same(ExePath, other.ExePath) && TweakIds.SequenceEqual(other.TweakIds) &&
         AppsToClose.SequenceEqual(other.AppsToClose) && Priority == other.Priority && RaiseTimerResolution == other.RaiseTimerResolution &&
         GpuTuning.SequenceEqual(other.GpuTuning) && CpuTuning == other.CpuTuning && LowerBackgroundPriority == other.LowerBackgroundPriority &&
-        KeepOutOfEfficiencyMode == other.KeepOutOfEfficiencyMode && Cores == other.Cores;
+        KeepOutOfEfficiencyMode == other.KeepOutOfEfficiencyMode && Cores == other.Cores && UploadCap == other.UploadCap;
 
     public override int GetHashCode() =>
-        HashCode.Combine(ExePath.ToUpperInvariant(), Priority, RaiseTimerResolution, LowerBackgroundPriority, KeepOutOfEfficiencyMode, Cores);
+        HashCode.Combine(ExePath.ToUpperInvariant(), Priority, RaiseTimerResolution, LowerBackgroundPriority, KeepOutOfEfficiencyMode, Cores, UploadCap);
+}
+
+/// <summary>
+/// A limit on one app's uploads while a game runs, so a cloud backup or another big upload can't flood the line
+/// mid-match. Windows applies it (a QoS throttle policy), so the app itself needs no change.
+/// </summary>
+/// <param name="App">The app, by its full .exe path.</param>
+/// <param name="BitsPerSecond">The most the app may send, in bits per second.</param>
+public sealed record UploadCap(string App, ulong BitsPerSecond)
+{
+    /// <summary>The cap in the units a speed test shows: "1 Mbit/s".</summary>
+    public string Rate => Describe(BitsPerSecond);
+
+    /// <summary>A speed in the units a speed test shows: "1 Mbit/s", "0.5 Mbit/s", or "250 kbit/s" below half a megabit.</summary>
+    public static string Describe(ulong bitsPerSecond) => bitsPerSecond >= 500_000
+        ? $"{bitsPerSecond / 1_000_000.0:0.##} Mbit/s"
+        : $"{bitsPerSecond / 1_000.0:0.##} kbit/s";
 }
 
 /// <summary>The outcome of saving or deleting a profile.</summary>

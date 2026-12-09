@@ -408,7 +408,7 @@ internal static partial class Tour
                 await SettleAsync();
                 break;
             case MainViewModel.PerGameProfiles:
-                // The game with a profile, so the detail pane's editor shows its power plan, apps to close and settings.
+                // The game with a profile, so the detail pane's editor shows its power plan, apps to close, upload cap and settings.
                 model.Profiles.SelectedGame = model.Profiles.Games.FirstOrDefault(g => g.HasProfile)
                     ?? throw new InvalidOperationException("The sample PC's game profile didn't load.");
                 await SettleAsync();

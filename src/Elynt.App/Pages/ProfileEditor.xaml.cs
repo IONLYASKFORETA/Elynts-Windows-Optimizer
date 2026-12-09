@@ -29,6 +29,11 @@ public partial class ProfileEditor : UserControl
             Model?.RemoveApp(app);
     }
 
+    private void CapUploads(object sender, RoutedEventArgs e) => Model?.CapUploads();
+
+    /// <summary>The "×" on the capped app's row: takes the cap off.</summary>
+    private void RemoveUploadCap(object sender, RoutedEventArgs e) => Model?.RemoveUploadCap();
+
     private async void UseCurrentGpu(object sender, RoutedEventArgs e)
     {
         if (Model is { } model)

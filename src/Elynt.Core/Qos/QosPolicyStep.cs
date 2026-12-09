@@ -26,6 +26,17 @@ public enum QosStore
 /// <param name="ThrottleBitsPerSecond">The most the program may send, in bits per second, or null for no limit.</param>
 public sealed record QosPolicy(string Name, string App, int? Dscp = null, ulong? ThrottleBitsPerSecond = null)
 {
+    /// <summary>
+    /// The app's name for its policy for one program: what it does and the .exe's name, for anyone reading Windows' list,
+    /// and a short hash of the full path, so two programs whose .exe is named alike get a policy each.
+    /// </summary>
+    /// <param name="purpose">What the policy does, such as "game priority".</param>
+    public static string NameFor(string purpose, string exePath)
+    {
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(exePath.ToUpperInvariant()));
+        return $"Elynt {purpose} {exePath[(exePath.LastIndexOf('\\') + 1)..]} {Convert.ToHexString(hash, 0, 4)}";
+    }
+
     public override string ToString()
     {
         var actions = new List<string>();

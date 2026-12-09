@@ -99,6 +99,7 @@ public static class SamplePc
     private const string Valorant = @"C:\Riot Games\VALORANT\live\VALORANT.exe";
     private const string Discord = @"C:\Users\aden\AppData\Local\Discord\app-1.0.9170\Discord.exe";
     private const string Steam = @"C:\Program Files (x86)\Steam\steam.exe";
+    private const string OneDrive = @"C:\Users\aden\AppData\Local\Microsoft\OneDrive\OneDrive.exe";
 
     /// <summary>
     /// Records the sample PC's play sessions now, which the first <see cref="NewEngine"/> of a test run would otherwise
@@ -241,6 +242,8 @@ public static class SamplePc
             // The gentler options, so the editor shows them ticked. The 7800X3D has one CCD, so no core choice.
             LowerBackgroundPriority = true,
             KeepOutOfEfficiencyMode = true,
+            // OneDrive's uploads capped, so the editor draws its CAP UPLOADS row and the cap's list.
+            UploadCap = new UploadCap(OneDrive, 1_000_000),
         }).Succeeded, "saving Fortnite's profile");
         // A clean from when the PC had an AMD card, so Drivers has a backup to restore.
         Check(engine.CleanDrivers(new DriverCleanRequest(GpuVendor.Amd)).Succeeded, "cleaning the old AMD drivers");

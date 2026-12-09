@@ -14,7 +14,8 @@ namespace Elynt.App.ViewModels;
 /// The Per-game profiles page, games first: the games found on this PC, each marked when it has a profile, and the
 /// profile editor for the selected game, which the detail pane shows. The editor holds instant changes (the power plan,
 /// Game Mode and the like), background apps to close or lower, the game's priority, Efficiency mode and cores (where the
-/// processor offers a choice), the timer resolution and GPU/CPU tuning; the service applies them when the game starts.
+/// processor offers a choice), the timer resolution, one app's upload cap and GPU/CPU tuning; the service applies them
+/// when the game starts.
 /// Anti-cheat warnings for the game show while editing.
 /// </summary>
 /// <param name="client">The current connection to the service, or null while disconnected.</param>
@@ -34,6 +35,8 @@ public sealed class ProfilesPageViewModel(Func<EnginePipeClient?> client) : Obse
     private string? _gamesMessage;
     private IReadOnlyList<GpuProfileTuning> _gpuTuning = [];
     private CpuProfileTuning? _cpuTuning;
+    private string? _uploadCapApp;
+    private UploadRateChoice _uploadRate = UploadRateChoice.Default;
     private string? _warnings;
 
     /// <summary>
@@ -84,6 +87,47 @@ public sealed class ProfilesPageViewModel(Func<EnginePipeClient?> client) : Obse
 
     /// <summary>Picks a game's .exe, opening in the game's folder. Set by the window.</summary>
     public Func<string, string?> PickGameExe { get; set; } = _ => null;
+
+    /// <summary>Picks the .exe of the app whose uploads the profile caps. Set by the window.</summary>
+    public Func<string?> PickUploadApp { get; set; } = () => null;
+
+    /// <summary>The app whose uploads are capped while the game runs, by its .exe; null when the profile caps none.</summary>
+    public string? UploadCapApp
+    {
+        get => _uploadCapApp;
+        private set
+        {
+            if (Set(ref _uploadCapApp, value))
+                ShowUploadCap();
+        }
+    }
+
+    public bool HasUploadCap => UploadCapApp is not null;
+
+    /// <summary>The capped app's own description ("Microsoft OneDrive"), else its file name.</summary>
+    public string UploadCapName => UploadCapApp is { } app ? AppName(app) : "";
+
+    /// <summary>Under the capped app's name: "Uploads capped to 1 Mbit/s while Fortnite runs".</summary>
+    public string UploadCapSummary =>
+        HasUploadCap ? $"Uploads capped to {UploadRate.Label} while {SelectedGame?.Name ?? "the game"} runs" : "";
+
+    /// <summary>The button under the cap: it picks the app, or another one in its place.</summary>
+    public string UploadCapButton => HasUploadCap ? "Cap another app instead…" : "Cap an app's uploads…";
+
+    /// <summary>The caps offered, slowest first, plus a saved one that isn't among them.</summary>
+    public ObservableCollection<UploadRateChoice> UploadRates { get; } = [.. UploadRateChoice.All];
+
+    /// <summary>The most the capped app may send while the game runs.</summary>
+    public UploadRateChoice UploadRate
+    {
+        get => _uploadRate;
+        // A list that loses its selection sets null; the cap stays as it was.
+        set
+        {
+            if (value is not null && Set(ref _uploadRate, value))
+                OnPropertyChanged(nameof(UploadCapSummary));
+        }
+    }
 
     /// <summary>The game whose profile the detail pane shows.</summary>
     public GameRow? SelectedGame
@@ -313,6 +357,31 @@ public sealed class ProfilesPageViewModel(Func<EnginePipeClient?> client) : Obse
     /// <summary>Takes one app off the list, from the "×" on its row.</summary>
     public void RemoveApp(AppToClose app) => AppsToClose.Remove(app);
 
+    /// <summary>Picks the app whose uploads to cap, in place of any picked before; the cap stays as chosen.</summary>
+    public void CapUploads()
+    {
+        if (PickUploadApp() is not { } exe)
+            return;
+        UploadCapApp = exe;
+        // The service says straight away when it would refuse the app (anti-cheat, Windows itself, the game).
+        _ = RefreshWarningsAsync();
+    }
+
+    /// <summary>Takes the cap off, from the "×" on its row.</summary>
+    public void RemoveUploadCap()
+    {
+        UploadCapApp = null;
+        _ = RefreshWarningsAsync();
+    }
+
+    private void ShowUploadCap()
+    {
+        OnPropertyChanged(nameof(HasUploadCap));
+        OnPropertyChanged(nameof(UploadCapName));
+        OnPropertyChanged(nameof(UploadCapSummary));
+        OnPropertyChanged(nameof(UploadCapButton));
+    }
+
     /// <summary>Takes the settings of every GPU that isn't on factory settings, as the Overclocking page set them.</summary>
     public async Task UseCurrentGpuAsync()
     {
@@ -421,6 +490,7 @@ public sealed class ProfilesPageViewModel(Func<EnginePipeClient?> client) : Obse
         LowerBackgroundPriority = LowerBackgroundPriority,
         KeepOutOfEfficiencyMode = KeepOutOfEfficiencyMode,
         Cores = KeepOnCores ? _coreChoice : CoreChoice.AllCores,
+        UploadCap = UploadCapApp is { } app ? new UploadCap(app, UploadRate.BitsPerSecond) : null,
     };
 
     public async Task DeleteAsync()
@@ -464,6 +534,12 @@ public sealed class ProfilesPageViewModel(Func<EnginePipeClient?> client) : Obse
         LowerBackgroundPriority = profile?.LowerBackgroundPriority == true;
         KeepOutOfEfficiencyMode = profile?.KeepOutOfEfficiencyMode == true;
         KeepOnCores = profile is { Cores: not CoreChoice.AllCores } && profile.Cores == _coreChoice;
+        if (profile?.UploadCap is { } cap && !UploadRates.Any(r => r.BitsPerSecond == cap.BitsPerSecond))
+            UploadRates.Insert(UploadRates.Count(r => r.BitsPerSecond < cap.BitsPerSecond), new UploadRateChoice(cap.BitsPerSecond));
+        UploadRate = profile?.UploadCap is { } saved ? UploadRates.First(r => r.BitsPerSecond == saved.BitsPerSecond) : UploadRateChoice.Default;
+        UploadCapApp = profile?.UploadCap?.App;
+        // Another game's profile may cap the same app: its summary names this game.
+        ShowUploadCap();
         _gpuTuning = profile?.GpuTuning ?? [];
         _cpuTuning = profile?.CpuTuning;
         OnPropertyChanged(nameof(GpuTuningSummary));
@@ -483,6 +559,21 @@ public sealed class ProfilesPageViewModel(Func<EnginePipeClient?> client) : Obse
 
     /// <summary>A Windows path's file name, on any OS the tests run on.</summary>
     private static string FileName(string path) => path.Replace('/', '\\').TrimEnd('\\').Split('\\')[^1];
+
+    /// <summary>A program's own description ("Discord"), else its file name without ".exe".</summary>
+    internal static string AppName(string path)
+    {
+        try
+        {
+            if (FileVersionInfo.GetVersionInfo(path).FileDescription is { Length: > 0 } description)
+                return description.Trim();
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or ArgumentException or IOException)
+        {
+            // Gone or unreadable: the file name still says which program it is.
+        }
+        return FileTitle(path);
+    }
 
     /// <summary>A Windows path's file name without its extension, on any OS the tests run on.</summary>
     internal static string FileTitle(string path)
@@ -640,21 +731,21 @@ public sealed class AppToClose(string path)
     public string Path { get; } = path;
 
     /// <summary>The program's own description ("Discord"), else its file name.</summary>
-    public string Name { get; } = Describe(path);
+    public string Name { get; } = ProfilesPageViewModel.AppName(path);
+}
 
-    private static string Describe(string path)
-    {
-        try
-        {
-            if (FileVersionInfo.GetVersionInfo(path).FileDescription is { Length: > 0 } description)
-                return description.Trim();
-        }
-        catch (Exception ex) when (ex is FileNotFoundException or ArgumentException or IOException)
-        {
-            // Gone or unreadable: the file name still says which program it is.
-        }
-        return ProfilesPageViewModel.FileTitle(path);
-    }
+/// <summary>One upload cap the editor offers, such as 1 Mbit/s, the most the capped app may send while the game runs.</summary>
+public sealed record UploadRateChoice(ulong BitsPerSecond)
+{
+    /// <summary>The caps offered: enough to keep a backup trickling, without filling a typical home upload.</summary>
+    public static IReadOnlyList<UploadRateChoice> All { get; } =
+        [.. new ulong[] { 500_000, 1_000_000, 2_000_000, 5_000_000, 10_000_000, 20_000_000 }.Select(bits => new UploadRateChoice(bits))];
+
+    /// <summary>1 Mbit/s, the cap a new one starts at.</summary>
+    public static UploadRateChoice Default { get; } = All[1];
+
+    /// <summary>"1 Mbit/s", as the list shows it.</summary>
+    public string Label => UploadCap.Describe(BitsPerSecond);
 }
 
 /// <summary>One instant tweak the profile can include.</summary>

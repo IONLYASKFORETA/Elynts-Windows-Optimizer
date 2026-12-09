@@ -75,6 +75,8 @@ public sealed partial class Engine
         CloseApps(profile, processId, installed, problems);
         if (profile.LowerBackgroundPriority)
             LowerBackgroundApps(profile.ExePath, processId, installed, problems);
+        if (profile.UploadCap is { } cap)
+            Note(ApplyTweak(CapUploads.Define(cap.App, cap.BitsPerSecond), ApplyOptions.Default, temporary: true), problems);
 
         var offer = ChangeGameProcess(profile, processId, installed, problems);
 
@@ -259,7 +261,7 @@ public sealed partial class Engine
                 return $"{game!.Name} needs Battle.net running, so its profile never closes {WinPath.FileName(app)} or lowers its priority.";
         }
 
-        return WhyNotCoresInProfile(profile) ?? WhyNotTuningInProfile(profile);
+        return WhyNotUploadCapInProfile(profile) ?? WhyNotCoresInProfile(profile) ?? WhyNotTuningInProfile(profile);
     }
 
     private string? WhyNotInProfile(TweakDefinition tweak)
