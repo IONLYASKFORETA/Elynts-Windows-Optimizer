@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -37,7 +38,8 @@ public partial class TweakList : UserControl
             return;
         if (row.IsPlacebo)
         {
-            foreach (var fold in Descendants<Expander>(list))
+            // Only the placebo fold: a group's notes (Network's) are folds too, and stay as the user left them.
+            foreach (var fold in Descendants<Expander>(list).Where(f => AutomationProperties.GetName(f) == TweakItemViewModel.PlaceboGroup))
                 fold.IsExpanded = true;
         }
         // Once the page (and the fold) have been laid out.
