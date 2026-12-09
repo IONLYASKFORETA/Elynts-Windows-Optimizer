@@ -132,6 +132,14 @@ internal static partial class Tour
                 await SettleAsync();
                 Shoot(window, folder, $"{name}-graphics-driver-for-a-game", screen);
             }
+            // A tweak measured before and after in the sample PC's games, so the detail pane draws "On this PC" too.
+            if (page == Sections.Gaming)
+            {
+                model.SelectedTweak = model.Tweaks.FirstOrDefault(t => t.HasResults)
+                    ?? throw new InvalidOperationException("No Gaming tweak has a result on this PC.");
+                await SettleAsync();
+                Shoot(window, folder, $"{name}-on-this-pc", screen);
+            }
             // A game its launcher gave no .exe for (Steam), so the editor draws its "Choose its .exe…" state too.
             if (model.HasGameSelection)
             {
@@ -354,6 +362,9 @@ internal static partial class Tour
                 // The PC checks' findings: the third tile counts them, and each is listed first under Worth a look.
                 if (!home.ShowsFindings || home.Worth.Items.FirstOrDefault()?.Kind != WorthALookKind.Finding)
                     throw new InvalidOperationException("Home shows no PC checks findings, so the findings tile and their rows aren't drawn.");
+                // The newest result, which Results reads once the window connects, so its card is drawn too.
+                await WaitUntilAsync(() => home.HasNewestResult, TimeSpan.FromSeconds(30), () => $"Home's newest result ({model.Results.Message})");
+                await SettleAsync();
                 break;
             case Sections.Apps:
                 // Two apps ticked, so the install button says how many it installs rather than sitting greyed.
@@ -381,6 +392,13 @@ internal static partial class Tour
                     ?? throw new InvalidOperationException("The sample PC's play sessions didn't load."));
                 if (model.Results.Report is not { HasRanges: true, HasChart: true, GpuBound: true, HasConnection: true })
                     throw new InvalidOperationException("The better game's report has no range bars, chart, GPU-bound note or connection check.");
+                // On By change, which the tab shots draw, the change with a result in the most games, so its detail draws
+                // range bars, a game without enough play yet and "with 1 other change". Never undone here: the
+                // pages after Results draw the sample PC's own changes.
+                model.Results.SelectedChange = model.Results.Changes.MaxBy(c => c.Games.Count)
+                    ?? throw new InvalidOperationException("The sample PC's results by change didn't load.");
+                if (model.Results.SelectedChange.Games is not { Count: > 1 } games || !games.Any(g => g.HasRanges) || !games.Any(g => !g.HasRanges))
+                    throw new InvalidOperationException("The sample PC's change has no game with range bars and one without.");
                 await SettleAsync();
                 break;
             case MainViewModel.PcChecksPage:

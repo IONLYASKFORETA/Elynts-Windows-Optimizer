@@ -7,27 +7,6 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:Elynt.App.ViewModels">
     <UserControl.Resources>
-        <!-- One measure's range bar: its name, the likely range before (grey) and after (the accent wave) on one scale,
-             and "218 → 221 fps". -->
-        <DataTemplate x:Key="RangeRow" DataType="{x:Type vm:RangeBar}">
-            <Grid Margin="0,3">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="90" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource Text.Dim}" VerticalAlignment="Center" Text="{Binding Label}" />
-                <Canvas Grid.Column="1" Width="80" Height="8" Margin="0,0,12,0" VerticalAlignment="Center">
-                    <Border Canvas.Top="3.5" Width="80" Height="1" Background="{StaticResource Theme.Stroke}" />
-                    <Border Canvas.Left="{Binding BeforeLeft}" Width="{Binding BeforeWidth}" Height="8" CornerRadius="4"
-                            Background="{StaticResource Theme.TextFaint}" />
-                    <Border Canvas.Left="{Binding AfterLeft}" Width="{Binding AfterWidth}" Height="8" CornerRadius="4"
-                            Background="{DynamicResource Theme.AccentWave}" />
-                </Canvas>
-                <TextBlock Grid.Column="2" Style="{StaticResource Text.Body}" VerticalAlignment="Center" Foreground="{StaticResource Theme.Text}"
-                           Text="{Binding Values}" />
-            </Grid>
-        </DataTemplate>
         <!-- A label and its value on one line ("Average FPS  221 fps"). -->
         <DataTemplate x:Key="ReadoutRow" DataType="{x:Type vm:Readout}">
             <Grid Margin="0,3">

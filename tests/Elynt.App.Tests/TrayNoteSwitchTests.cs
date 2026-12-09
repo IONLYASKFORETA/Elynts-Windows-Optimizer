@@ -23,9 +23,10 @@ public sealed class TrayNoteSwitchTests : IDisposable
                 ("Tell me in the tray when an app adds itself to startup", "Startup & Services"),
                 ("Show a tray note when an update or another app undoes changes", "Undo history"),
                 ("Quiet tray notes when a profile is applied, undone or skipped", "Per-game profiles"),
+                ("Show a tray note when a game's result arrives or changes", "Results"),
             ],
             settings.All.Select(s => (s.Text, s.Page)));
-        Assert.Equal([settings.NewStartupItems, settings.Drift, settings.Profiles], settings.All);
+        Assert.Equal([settings.NewStartupItems, settings.Drift, settings.Profiles, settings.Verdicts], settings.All);
     }
 
     [Fact]
@@ -60,6 +61,7 @@ public sealed class TrayNoteSwitchTests : IDisposable
         Assert.False(settings.NewStartupItems.IsOn);
         Assert.True(settings.Drift.IsOn);
         Assert.True(settings.Profiles.IsOn);
+        Assert.True(settings.Verdicts.IsOn);
     }
 
     [Fact]

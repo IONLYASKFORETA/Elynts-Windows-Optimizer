@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using Elynt.Core;
 using Elynt.Core.Connection;
 using Elynt.Core.Ipc;
 using Elynt.Core.Measuring;
@@ -12,12 +13,30 @@ namespace Elynt.App.ViewModels;
 /// selected game's report, which the detail pane shows: its last measured session's numbers, what limited it, its
 /// frame times, its last session's connection check, its play sessions, its own switch and Clear. While the page shows, it follows the game being played:
 /// that game comes first, "Playing now", and its report leads with the live readout, for a second screen.
+/// Its By change tab lists each change and its verdict in each game, with the selected change in the detail pane and
+/// "Undo this change". The same read gives each tweak its "On this PC" and Home its newest result.
 /// </summary>
 /// <param name="client">The current connection to the service, or null while disconnected.</param>
 /// <param name="clock">Today, for "Today" and "Yesterday".</param>
-public sealed class ResultsPageViewModel(Func<EnginePipeClient?> client, TimeProvider? clock = null) : ObservableObject
+/// <param name="undone">
+/// Told when "Undo this change" undid a change, so the switches and the Undo history show it undone too.
+/// </param>
+public sealed class ResultsPageViewModel(Func<EnginePipeClient?> client, TimeProvider? clock = null, Func<CommandResult, Task>? undone = null)
+    : ObservableObject
 {
+    /// <summary>The page's name in the sidebar.</summary>
+    public const string Page = "Results";
+
+    /// <summary>The tabs, by their place: By game first, as the page opens.</summary>
+    public const int ByGameTab = 0;
+    public const int ByChangeTab = 1;
+
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private int _selectedTab = ByGameTab;
+    private ChangeRow? _selectedChange;
+    private string? _changeMessage;
+    private NewestResult? _newest;
+    private string? _wanted;
     private Task _loading = Task.CompletedTask;
     private bool _loaded;
     private bool _measureEveryGame = true;
@@ -137,6 +156,75 @@ public sealed class ResultsPageViewModel(Func<EnginePipeClient?> client, TimePro
         private set => Set(ref _reportMessage, value);
     }
 
+    /// <summary>The tab showing: <see cref="ByGameTab"/> or <see cref="ByChangeTab"/>. It decides what the detail pane shows.</summary>
+    public int SelectedTab
+    {
+        get => _selectedTab;
+        set
+        {
+            if (Set(ref _selectedTab, value))
+                OnPropertyChanged(nameof(ShowsByChange));
+        }
+    }
+
+    /// <summary>The By change tab is showing, so the detail pane shows the selected change rather than a game's report.</summary>
+    public bool ShowsByChange => SelectedTab == ByChangeTab;
+
+    /// <summary>
+    /// Every change a before-and-after compared, the newest made first, each with its verdict in each game. Raises a
+    /// change of itself when it is read again, for the tweaks' "On this PC".
+    /// </summary>
+    public ObservableCollection<ChangeRow> Changes { get; } = [];
+
+    public bool HasChanges => Changes.Count > 0;
+
+    /// <summary>No change has a before-and-after yet, so the tab says how one comes about.</summary>
+    public bool HasNoChanges => _loaded && Changes.Count == 0;
+
+    /// <summary>The change the detail pane shows on the By change tab.</summary>
+    public ChangeRow? SelectedChange
+    {
+        get => _selectedChange;
+        set
+        {
+            if (!Set(ref _selectedChange, value))
+                return;
+            ChangeMessage = null;
+            OnPropertyChanged(nameof(HasChange));
+        }
+    }
+
+    public bool HasChange => SelectedChange is not null;
+
+    /// <summary>The service's answer to "Undo this change", in the detail pane.</summary>
+    public string? ChangeMessage
+    {
+        get => _changeMessage;
+        private set => Set(ref _changeMessage, value);
+    }
+
+    /// <summary>The newest settled verdict for Home's card, or null while no game has one.</summary>
+    public NewestResult? Newest
+    {
+        get => _newest;
+        private set => Set(ref _newest, value);
+    }
+
+    /// <summary>
+    /// Shows a game's report on the By game tab, e.g. one a tray note or Home's card opens. A game the page doesn't list
+    /// yet is selected once it is read.
+    /// </summary>
+    public void Select(string gameId)
+    {
+        SelectedTab = ByGameTab;
+        _wanted = gameId;
+        if (Games.FirstOrDefault(g => SameGame(g.GameId, gameId)) is { } row)
+        {
+            _wanted = null;
+            SelectedGame = row;
+        }
+    }
+
     /// <summary>
     /// Reads the games with play sessions, keeping the selected game, and its report. A game that has started since the
     /// last read is selected instead, so a page left open shows it live.
@@ -157,6 +245,8 @@ public sealed class ResultsPageViewModel(Func<EnginePipeClient?> client, TimePro
             if (!always && shape == _shown)
                 return;
             _shown = shape;
+            ShowChanges(await engine.ListResultsByChangeAsync());
+            Newest = NewestResult.Of(list);
             var selected = SelectedGame?.GameId;
             var wasPlaying = Games.Where(g => g.Playing).Select(g => g.GameId).ToList();
             Games.Clear();
@@ -169,12 +259,57 @@ public sealed class ResultsPageViewModel(Func<EnginePipeClient?> client, TimePro
             OnPropertyChanged(nameof(HasNoGames));
             OnPropertyChanged(nameof(HasGames));
             var started = Games.FirstOrDefault(g => g.Playing && !wasPlaying.Any(id => SameGame(g.GameId, id)));
-            await SelectAsync(started ?? Games.FirstOrDefault(g => SameGame(g.GameId, selected)) ?? Games.FirstOrDefault());
+            var wanted = _wanted is { } id ? Games.FirstOrDefault(g => SameGame(g.GameId, id)) : null;
+            _wanted = null;
+            await SelectAsync(wanted ?? started ?? Games.FirstOrDefault(g => SameGame(g.GameId, selected)) ?? Games.FirstOrDefault());
         }
         catch (Exception ex)
         {
             Log.Error(ex, "Loading the results failed");
             Message = $"Couldn't read the play sessions: {ex.Message}";
+        }
+    }
+
+    /// <summary>Shows the changes as read, keeping the selected one, or selecting the first.</summary>
+    private void ShowChanges(IReadOnlyList<ChangeResult> changes)
+    {
+        var selected = SelectedChange?.ChangeId;
+        var message = ChangeMessage;
+        var today = Today();
+        Changes.Clear();
+        foreach (var change in changes)
+            Changes.Add(new ChangeRow(change, today, _clock.LocalTimeZone));
+        SelectedChange = Changes.FirstOrDefault(c => c.ChangeId == selected) ?? Changes.FirstOrDefault();
+        if (SelectedChange?.ChangeId == selected)
+            ChangeMessage = message;
+        OnPropertyChanged(nameof(Changes));
+        OnPropertyChanged(nameof(HasChanges));
+        OnPropertyChanged(nameof(HasNoChanges));
+    }
+
+    /// <summary>
+    /// "Undo this change": undoes the selected change from the Undo history, exactly as its Undo button there does, and
+    /// reads the results again. Its verdict stays listed: it is what the change did while it was in place.
+    /// </summary>
+    public async Task UndoChangeAsync()
+    {
+        if (SelectedChange is not { CanUndo: true } row || client() is not { } engine)
+            return;
+        try
+        {
+            var result = await engine.UndoChangeAsync(row.ChangeId);
+            Log.Information("Undo change {Change} ({Tweak}) from Results: {Succeeded} {Message}", row.ChangeId, row.TweakId, result.Succeeded, result.Message);
+            if (result.Succeeded && undone is not null)
+                await undone(result);
+            // A read already running may have started before the undo.
+            await _loading;
+            await LoadAsync();
+            ChangeMessage = result.Message;
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Undoing {Change} from Results failed", row.Name);
+            ChangeMessage = $"Couldn't undo it: {ex.Message} The Undo history shows where it stands.";
         }
     }
 
@@ -421,6 +556,65 @@ public sealed class ResultsPageViewModel(Func<EnginePipeClient?> client, TimePro
 
         /// <summary>The last session was GPU-bound. Shown only on a row without a verdict, whose pill says enough.</summary>
         public bool GpuBound => !HasPill && game.Latest?.Totals?.GpuBound == true;
+    }
+
+    /// <summary>
+    /// One change on the By change tab: its name, where it lives and its verdict in each game; selected, the detail pane
+    /// shows each game's result and "Undo this change".
+    /// </summary>
+    public sealed class ChangeRow(ChangeResult change, DateOnly today, TimeZoneInfo zone)
+    {
+        public Guid ChangeId => change.ChangeId;
+
+        /// <summary>What it changed: the tweak whose detail pane shows this result under "On this PC".</summary>
+        public string TweakId => change.TweakId;
+
+        public string Name => change.Name;
+
+        /// <summary>Its page, and its group there: "Gaming · Graphics driver".</summary>
+        public string Where => change.Where;
+
+        /// <summary>Its verdict in each game, the newest played first.</summary>
+        public IReadOnlyList<ChangeVerdictView> Games { get; } = [.. change.Games.Select(g => ChangeVerdictView.Of(g, today, zone))];
+
+        /// <summary>It is still in place, so "Undo this change" can undo it.</summary>
+        public bool CanUndo => change.CanUndo;
+
+        public bool CantUndo => !CanUndo;
+    }
+}
+
+/// <summary>
+/// A change's verdict in one game, as the By change detail and a tweak's "On this PC" show it: the game's verdict pill,
+/// how many other changes share it, why, and the range bars for average FPS and 1% lows once it is settled.
+/// </summary>
+/// <param name="With">"with 1 other change", or empty for a change made on its own.</param>
+/// <param name="Detail">Why, over how many play sessions, and that it can't say which change did it when others share it.</param>
+public sealed record ChangeVerdictView(string GameId, string Game, VerdictPill Pill, string With, string Detail, IReadOnlyList<RangeBar> Ranges)
+{
+    public bool HasWith => With.Length > 0;
+
+    public bool HasRanges => Ranges.Count > 0;
+
+    public static ChangeVerdictView Of(ChangeInGame game, DateOnly today, TimeZoneInfo zone)
+    {
+        var comparison = game.Comparison;
+        var others = game.OtherChanges == 1 ? "1 other change" : $"{game.OtherChanges} other changes";
+        var with = game.OtherChanges == 0 ? "" : $"with {others}";
+        var settled = comparison.Verdict != Verdict.NotEnoughPlay;
+        var sessions = comparison.Before.Sessions + comparison.After.Sessions;
+        var detail = settled ? $"{comparison.Reason}, over {sessions} play sessions." : $"{comparison.Reason}.";
+        if (settled && game.OtherChanges > 0)
+            detail += $" Made together with {others}, so this can't say which one did it.";
+        if (game.StartedAgain is { } update)
+        {
+            // Play since the update isn't compared with play before it, so the verdict is history.
+            var was = VerdictPill.Of(comparison.Verdict).Text.ToLower(CultureInfo.CurrentCulture);
+            return new(game.GameId, game.Game, VerdictPill.StartedAgain, with,
+                $"{ResultsPageViewModel.Restarted(update, today, zone)}. Before it, {was}: {char.ToLower(detail[0], CultureInfo.CurrentCulture)}{detail[1..]}", []);
+        }
+        return new(game.GameId, game.Game, VerdictPill.Of(comparison.Verdict), with, detail,
+            settled ? [.. RangeBar.For(comparison).Where(bar => bar.Label is RangeBar.AverageFps or RangeBar.P1Fps)] : []);
     }
 }
 
@@ -765,6 +959,10 @@ public sealed record RangeBar(string Label, string Values, double BeforeLeft, do
     /// <summary>A range narrower than this is drawn this wide, as a dot, so it still shows.</summary>
     public const double Smallest = 6;
 
+    /// <summary>The labels of the two measures that decide a verdict.</summary>
+    public const string AverageFps = "Average FPS";
+    public const string P1Fps = "1% lows";
+
     public static IReadOnlyList<RangeBar> For(Comparison comparison)
     {
         static string Number(double value, string format) => value.ToString(format, CultureInfo.CurrentCulture);
@@ -774,8 +972,8 @@ public sealed record RangeBar(string Label, string Values, double BeforeLeft, do
             if (range is not null)
                 bars.Add(Of(label, $"{Number(range.Before, format)} → {Number(range.After, format)} {unit}", range));
         }
-        Add("Average FPS", comparison.AverageFps, "0", "fps");
-        Add("1% lows", comparison.P1Fps, "0", "fps");
+        Add(AverageFps, comparison.AverageFps, "0", "fps");
+        Add(P1Fps, comparison.P1Fps, "0", "fps");
         Add("Stutters", comparison.Stutters, "0.#", "a minute");
         Add("Input lag", comparison.InputLagMs, "0", "ms (est.)");
         return bars;

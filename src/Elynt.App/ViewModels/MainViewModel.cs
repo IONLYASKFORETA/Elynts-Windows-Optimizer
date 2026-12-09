@@ -38,7 +38,7 @@ public sealed class MainViewModel(
 
     public const string Home = "Home";
     public const string PerGameProfiles = "Per-game profiles";
-    public const string ResultsPage = "Results";
+    public const string ResultsPage = ResultsPageViewModel.Page;
     public const string PcChecksPage = PcChecksPageViewModel.Page;
     public const string UndoHistory = "Undo history";
     public const string Settings = "Settings";
@@ -104,8 +104,9 @@ public sealed class MainViewModel(
     public event Action<BiosPageViewModel.GuideItem>? GuideOpened;
 
     /// <summary>
-    /// Opens a page with one of its rows selected: a search result, or a tweak, repair tool, app, PC check or BIOS guide
-    /// another page links to. A row the page doesn't list leaves the page's own selection.
+    /// Opens a page with one of its rows selected: a search result, or a tweak, repair tool, app, PC check, BIOS guide or
+    /// game on Results that another page or a tray note links to. A row the page doesn't list leaves the page's own
+    /// selection, except a game on Results, which is selected once Results has read it.
     /// </summary>
     public void Open(PageTarget target)
     {
@@ -121,6 +122,8 @@ public sealed class MainViewModel(
             Catalogue.Select(id);
         else if (IsPcChecksPage)
             PcChecks.Select(id);
+        else if (IsResultsPage)
+            Results.Select(id);
         else if (IsBiosPage && Bios!.Unfold(id) is { } guide)
             GuideOpened?.Invoke(guide);
     }
@@ -310,10 +313,10 @@ public sealed class MainViewModel(
     public bool HasSelection => IsTweakPage && SelectedTweak is not null;
 
     /// <summary>
-    /// Shows the right-hand detail pane: only a tweak, a repair tool, a game's profile, a game's results or a PC check
-    /// have details, so other pages get the width.
+    /// Shows the right-hand detail pane: only a tweak, a repair tool, a game's profile, a game's results, a change's
+    /// results or a PC check have details, so other pages get the width.
     /// </summary>
-    public bool HasDetail => HasSelection || HasRepairSelection || HasGameSelection || HasResultSelection || HasCheckSelection;
+    public bool HasDetail => HasSelection || HasRepairSelection || HasGameSelection || HasResultSelection || HasChangeSelection || HasCheckSelection;
 
     /// <summary>A game is selected on Per-game profiles, so the detail pane shows its profile editor.</summary>
     public bool HasGameSelection => IsGamesPage && Profiles.HasGame;
@@ -351,22 +354,48 @@ public sealed class MainViewModel(
 
     private ResultsPageViewModel NewResults()
     {
-        var results = new ResultsPageViewModel(() => IsConnected ? _client : null);
+        var results = new ResultsPageViewModel(() => IsConnected ? _client : null, undone: async result =>
+        {
+            // Undone from Results: the switches and the Undo history show it too.
+            ReloadSessionSettings(result.Tweak?.Refresh);
+            if (_client is { } client)
+                await ReloadAsync(client);
+        });
         results.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(ResultsPageViewModel.HasGame))
+            switch (e.PropertyName)
             {
-                OnPropertyChanged(nameof(HasResultSelection));
-                OnPropertyChanged(nameof(HasDetail));
+                case nameof(ResultsPageViewModel.HasGame) or nameof(ResultsPageViewModel.HasChange) or nameof(ResultsPageViewModel.ShowsByChange):
+                    OnPropertyChanged(nameof(HasResultSelection));
+                    OnPropertyChanged(nameof(HasChangeSelection));
+                    OnPropertyChanged(nameof(HasDetail));
+                    break;
+                case nameof(ResultsPageViewModel.Changes):
+                    ShowResultsOnTweaks();
+                    break;
+                case nameof(ResultsPageViewModel.Newest):
+                    HomePage.NewestResult = results.Newest;
+                    break;
             }
         };
         return results;
     }
 
+    /// <summary>Gives each tweak row its "On this PC" from Results by change, as last read.</summary>
+    private void ShowResultsOnTweaks()
+    {
+        var changes = _results?.Changes ?? [];
+        foreach (var tweak in _allTweaks)
+            tweak.ShowResults(changes);
+    }
+
     public bool IsResultsPage => IsConnected && SelectedPage == ResultsPage;
 
-    /// <summary>A game is selected on Results, so the detail pane shows its report.</summary>
-    public bool HasResultSelection => IsResultsPage && Results.HasGame;
+    /// <summary>A game is selected on Results' By game tab, so the detail pane shows its report.</summary>
+    public bool HasResultSelection => IsResultsPage && !Results.ShowsByChange && Results.HasGame;
+
+    /// <summary>A change is selected on Results' By change tab, so the detail pane shows its result in each game.</summary>
+    public bool HasChangeSelection => IsResultsPage && Results.ShowsByChange && Results.HasChange;
 
     private PcChecksPageViewModel? _pcChecks;
 
@@ -524,6 +553,7 @@ public sealed class MainViewModel(
                 OnPropertyChanged(nameof(HasGameSelection));
                 OnPropertyChanged(nameof(IsResultsPage));
                 OnPropertyChanged(nameof(HasResultSelection));
+                OnPropertyChanged(nameof(HasChangeSelection));
                 OnPropertyChanged(nameof(IsPcChecksPage));
                 OnPropertyChanged(nameof(HasCheckSelection));
                 OnPropertyChanged(nameof(HasDetail));
@@ -643,6 +673,7 @@ public sealed class MainViewModel(
             _client = await EnginePipeClient.ConnectAsync(timeout: TimeSpan.FromSeconds(3));
             var views = await _client.ListTweaksAsync();
             _allTweaks = TweakItemViewModel.Rows(views, FlipAsync, ChooseAsync);
+            ShowResultsOnTweaks();
             Catalogue.Show(await _client.ListAppsAsync());
             _allRepairTools = (await _client.ListRepairToolsAsync()).Select(v => new RepairToolItemViewModel(v)).ToList();
             await Notes.LoadAsync(_client);
@@ -659,6 +690,8 @@ public sealed class MainViewModel(
             Status = "Connected. Every switch shows the setting as it is on this PC right now.";
             // The checks answer in their own time; Home's findings tile and the page fill in when they do.
             _ = PcChecks.RunAsync();
+            // So do the results, for Home's newest result and each tweak's "On this PC", before Results is opened.
+            _ = Results.LoadAsync();
             ShowPage();
         }
         catch (AccountRefusedException ex)
@@ -882,6 +915,7 @@ public sealed class MainViewModel(
     {
         var views = await client.ListTweaksAsync();
         _allTweaks = TweakItemViewModel.Rows(views, FlipAsync, ChooseAsync);
+        ShowResultsOnTweaks();
         await LoadHistoryAsync(client);
         if (!IsHistoryPage)
             ShowPage();
@@ -975,6 +1009,7 @@ public sealed class MainViewModel(
         OnPropertyChanged(nameof(HasRepairSelection));
         OnPropertyChanged(nameof(HasGameSelection));
         OnPropertyChanged(nameof(HasResultSelection));
+        OnPropertyChanged(nameof(HasChangeSelection));
         OnPropertyChanged(nameof(HasCheckSelection));
         OnPropertyChanged(nameof(HasDetail));
         OnPropertyChanged(nameof(IsBiosPage));
@@ -1048,6 +1083,7 @@ public sealed class MainViewModel(
             if (result.Succeeded && result.Tweak is { } game && _allTweaks.All(t => t.View.Id != game.Id))
             {
                 _allTweaks = [.. _allTweaks, new TweakItemViewModel(game, FlipAsync)];
+                ShowResultsOnTweaks();
                 ShowPage();
                 SelectedTweak = Tweaks.FirstOrDefault(t => t.View.Id == game.Id);
             }

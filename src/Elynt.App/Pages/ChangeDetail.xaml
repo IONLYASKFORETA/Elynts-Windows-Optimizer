@@ -1,0 +1,53 @@
+<!-- The selected change on Results' By change tab, in the detail pane: its name and where it lives, its result in each
+     game (the verdict, how many other changes share it, why, and range bars for average FPS and 1% lows once it is
+     settled), then "Undo this change". -->
+<UserControl x:Class="Elynt.App.Pages.ChangeDetail"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Elynt.App.ViewModels">
+    <UserControl.Resources>
+        <!-- The change's result in one game: the game, its verdict pill and "with 1 other change", why, then the ranges. -->
+        <DataTemplate x:Key="GameResult" DataType="{x:Type vm:ChangeVerdictView}">
+            <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,0,0,8">
+                <StackPanel>
+                    <TextBlock Text="{Binding Game}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource Theme.Text}" />
+                    <WrapPanel Margin="0,6,0,0">
+                        <ContentControl VerticalAlignment="Center" Focusable="False" Content="{Binding Pill}"
+                                        ContentTemplate="{StaticResource VerdictPillTemplate}" />
+                        <TextBlock Style="{StaticResource Text.Dim}" VerticalAlignment="Center" Margin="8,0,0,0" Text="{Binding With}"
+                                   Visibility="{Binding HasWith, Converter={StaticResource Visible}}" />
+                    </WrapPanel>
+                    <TextBlock Style="{StaticResource Text.Body}" Margin="0,6,0,0" Text="{Binding Detail}" />
+                    <ItemsControl Margin="0,6,0,0" ItemsSource="{Binding Ranges}" ItemTemplate="{StaticResource RangeRow}" Focusable="False"
+                                  Visibility="{Binding HasRanges, Converter={StaticResource Visible}}" />
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <StackPanel>
+        <!-- The change's parts read the row, which is null while nothing is selected. -->
+        <StackPanel DataContext="{Binding SelectedChange}">
+            <TextBlock Style="{StaticResource Text.H2}" FontSize="19" Text="{Binding Name}" TextWrapping="Wrap" />
+            <WrapPanel Margin="0,12,0,0">
+                <Border Style="{StaticResource Pill}">
+                    <TextBlock Text="{Binding Where}" TextWrapping="Wrap" Foreground="{StaticResource Theme.TextDim}" />
+                </Border>
+            </WrapPanel>
+
+            <TextBlock Style="{StaticResource Text.Label}" Text="RESULT IN EACH GAME" />
+            <ItemsControl ItemsSource="{Binding Games}" ItemTemplate="{StaticResource GameResult}" Focusable="False" />
+            <TextBlock Style="{StaticResource Text.Dim}" Margin="0,2,0,0"
+                       Text="Each game compares its play sessions before the change with those after it. The bars are the likely range before (grey) and after." />
+
+            <TextBlock Style="{StaticResource Text.Label}" Text="UNDO" />
+            <Button Content="Undo this change" Click="UndoChange" IsEnabled="{Binding CanUndo}" HorizontalAlignment="Left" Padding="12,4" />
+            <TextBlock Style="{StaticResource Text.Dim}" Margin="0,8,0,0" Visibility="{Binding CantUndo, Converter={StaticResource Visible}}"
+                       Text="Nothing to undo here: it was undone or changed again since, or it can't be undone. The Undo history shows each change." />
+            <TextBlock Style="{StaticResource Text.Dim}" Margin="0,8,0,0" Visibility="{Binding CanUndo, Converter={StaticResource Visible}}"
+                       Text="Puts back exactly what was there before, as Undo on the Undo history does. Its result here stays: it is what the change did while it was in place." />
+        </StackPanel>
+
+        <TextBlock Style="{StaticResource Text.Message}" Margin="0,10,0,0" Text="{Binding ChangeMessage}" />
+    </StackPanel>
+</UserControl>

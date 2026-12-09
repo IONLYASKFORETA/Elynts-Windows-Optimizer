@@ -43,7 +43,9 @@ rather than to the page's resources (CI fails on a colour outside `Theme/`).
   `Pill.Danger` (red: "Destructive", "Can't be undone"), `ReversibilityPill` + `LockPill` (a tweak's reversibility and
   lock, danger or plain), `RestartPill` + `RestartPillText` (a repair tool's restart need), `VerdictPillTemplate` (a
   verdict, as the template of a ContentControl showing a `VerdictPill`: "Better" in the accent wave's outline with an up
-  arrow, "Worse" orange with a down arrow, "No clear difference" plain, "Not enough play yet" dim), `WarningBox` (orange:
+  arrow, "Worse" orange with a down arrow, "No clear difference" plain, "Not enough play yet" dim), `RangeRow` (a
+  `RangeBar`'s likely range before and after, as the item template of its list: a game's report, a change's result in a
+  game), `WarningBox` (orange:
   read this first), `DangerBox` (red: can't be undone), `CodeBox` (monospace), `GuideFold` (an Expander as a card that
   folds open: a BIOS guide, Gaming's advice).
 - **Lists:**
