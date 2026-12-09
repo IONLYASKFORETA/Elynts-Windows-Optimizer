@@ -100,7 +100,7 @@ public sealed class IntelDriverSettings(IIntel3dFeatures features) : IDriverSett
                 features.Set(setting, app, value);
             // Once none of its own values differ, it goes back to the settings for all games, so later changes to those
             // reach it again. The driver can't say who turned its own settings on, and the game runs the same either way.
-            if (OwnSettings().All(feature => features.Get(feature, app) == features.Get(feature, AllGames)))
+            if (HasSwitch() && OwnSettings().All(feature => features.Get(feature, app) == features.Get(feature, AllGames)))
                 features.Set(IntelIgclSettings.GlobalOrPerApp, app, IntelIgclSettings.UseGlobal);
         }
     }
@@ -132,7 +132,14 @@ public sealed class IntelDriverSettings(IIntel3dFeatures features) : IDriverSett
     /// <summary>IGCL names a game by its .exe file name only.</summary>
     private static string AppName(string game) => WinPath.FileName(game);
 
-    private bool UsesOwnSettings(string app) => features.Get(IntelIgclSettings.GlobalOrPerApp, app) == IntelIgclSettings.UsePerApp;
+    /// <summary>
+    /// Whether the game uses its own settings. A driver without the switch between a game's own settings and all
+    /// games' is taken to use a game's own values whenever it has them.
+    /// </summary>
+    private bool UsesOwnSettings(string app) =>
+        !HasSwitch() || features.Get(IntelIgclSettings.GlobalOrPerApp, app) == IntelIgclSettings.UsePerApp;
+
+    private bool HasSwitch() => Offered(IntelIgclSettings.GlobalOrPerApp) is not null;
 
     /// <summary>The features a game can have its own value for, the switch between its own and all games' settings aside.</summary>
     private IEnumerable<uint> OwnSettings() => features.Supported()

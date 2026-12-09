@@ -52,6 +52,12 @@ try
     builder.Services.AddSingleton<IgclGpuTuning>();
     builder.Services.AddSingleton<NvmlLibrary>();
     builder.Services.AddSingleton<NvapiDrs>();
+    // One per GPU vendor, shared by every connection and the per-game profiles, so each takes turns on its driver.
+    builder.Services.AddSingleton<IReadOnlyList<Elynt.Core.Drivers.IDriverSettings>>(sp =>
+    [
+        new Elynt.Core.Drivers.NvidiaDriverSettings(sp.GetRequiredService<NvapiDrs>()),
+        new Elynt.Core.Drivers.IntelDriverSettings(sp.GetRequiredService<IgclGpuTuning>()),
+    ]);
     builder.Services.AddSingleton(sp => new GpuTuning(
         [
             sp.GetRequiredService<AdlxGpuTuning>(),

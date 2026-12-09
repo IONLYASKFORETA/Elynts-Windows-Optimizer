@@ -31,6 +31,7 @@ internal sealed class ProfileHost(
     ISessionStore sessions,
     IFrameCapture capture,
     LiveFeed live,
+    IReadOnlyList<Elynt.Core.Drivers.IDriverSettings> driverSettings,
     ILoggerFactory loggers) : IHostedService, IDisposable
 {
     private readonly ILogger _log = loggers.CreateLogger<ProfileHost>();
@@ -93,6 +94,8 @@ internal sealed class ProfileHost(
             Services = _services,
             Processes = processes,
             Timer = timer,
+            // A graphics driver setting the driver changes live can be in a profile.
+            DriverSettings = driverSettings,
         },
         journal,
         sid,

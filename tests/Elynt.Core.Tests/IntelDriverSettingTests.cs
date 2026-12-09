@@ -319,6 +319,23 @@ public class IntelDriverSettingTests
         Assert.Contains("Shared GPU Memory Override", advice.Text);
     }
 
+    [Fact]
+    public void A_driver_without_the_switch_between_a_games_own_settings_and_all_games_still_sets_and_puts_back_a_games_value()
+    {
+        _intel.Unsupported(IntelIgclSettings.GlobalOrPerApp);
+        var engine = NewEngine();
+
+        var on = engine.Apply(LowLatencyFor(Game));
+
+        Assert.True(on.Succeeded, on.Message);
+        Assert.Equal(IntelIgclSettings.LowLatencyOn, _intel.Get(IntelIgclSettings.LowLatency, "shooter.exe"));
+
+        var off = engine.UndoTweak(LowLatencyFor(Game));
+
+        Assert.True(off.Succeeded, off.Message);
+        Assert.Equal(0u, _intel.Get(IntelIgclSettings.LowLatency, "shooter.exe"));
+    }
+
     // ---- helpers ----
 
     private DriverAdapters Drivers() => new(_drivers, [], Path.GetTempPath(), new FakeDownloader(), new FakeSignatureVerifier(), new FakeInstallerRunner());

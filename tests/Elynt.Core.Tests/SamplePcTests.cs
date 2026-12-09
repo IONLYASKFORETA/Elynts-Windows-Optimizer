@@ -50,6 +50,11 @@ public sealed class SamplePcTests : IDisposable
     }
 
     [Fact]
+    public void Gaming_shows_no_Intel_driver_settings_on_the_sample_PC_which_has_NVIDIA_graphics_only() =>
+        Assert.DoesNotContain(NewEngine().ListTweaks(), t =>
+            t.Id.StartsWith("gaming.intel-", StringComparison.Ordinal) || t.Group?.Contains("Intel", StringComparison.Ordinal) == true);
+
+    [Fact]
     public void Drift_includes_a_driver_setting_changed_in_NVIDIAs_app() =>
         Assert.Contains(NewEngine().CheckDrift().Drifted, d => d.TweakId == SamplePc.DriftedDriverSetting);
 
