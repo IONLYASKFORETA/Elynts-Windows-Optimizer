@@ -11,9 +11,19 @@ public sealed record Advice(string Id, string Section, string Title, string Text
     /// <summary>The hardware, edition and build it fits; on any other PC it isn't shown at all.</summary>
     public Applicability Applicability { get; init; } = Applicability.Always;
 
+    /// <summary>
+    /// The tweak group it is a note of, shown under that group's header (Gaming's Network), or null for advice about the
+    /// whole page, shown above its list.
+    /// </summary>
+    public string? Group { get; init; }
+
     /// <summary>The advice as the window shows it.</summary>
-    public AdviceView View => new(Id, Section, Title, Text, Sources);
+    public AdviceView View => new(Id, Section, Title, Text, Sources) { Group = Group };
 }
 
 /// <summary>A piece of advice as the window shows it, on a PC it fits.</summary>
-public sealed record AdviceView(string Id, string Section, string Title, string Text, IReadOnlyList<Source> Sources);
+public sealed record AdviceView(string Id, string Section, string Title, string Text, IReadOnlyList<Source> Sources)
+{
+    /// <summary>The tweak group it is a note of, or null for advice about the whole page.</summary>
+    public string? Group { get; init; }
+}

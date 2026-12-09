@@ -20,6 +20,7 @@ public class EngineTests
     private readonly FakeNvidiaDrs _drs = new();
     private readonly FakeIntel3dFeatures _intel = new();
     private readonly FakeAdlx3dSettings _amd = new();
+    private readonly FakeQosPolicies _qos = new();
     private FakeSystemInfo _system = new();
 
     private Engine NewEngine() => NewEngineWith(_store);
@@ -261,6 +262,7 @@ public class EngineTests
         // Tamper Protection off, so the Defender-off tweak's round trip can run; on a real PC the user clears it by hand.
         DefenderState = new FakeDefenderState { TamperProtectionOn = false },
         DriverSettings = [new NvidiaDriverSettings(_drs), new IntelDriverSettings(_intel), new AmdDriverSettings(_amd)],
+        Qos = _qos,
     };
 
     private Engine NewEngineWith(IJournalStore store) => new(Catalogue.Default, Adapters(), new ChangeJournal(store), "S-1-5-21-test");
@@ -337,9 +339,12 @@ public class EngineTests
 
     private void Seed(TweakDefinition tweak, StartingState start)
     {
-        // Apps a tweak removes start out installed, so there is something to remove and reinstall.
+        // Apps a tweak removes start out installed, so there is something to remove and reinstall; so does an app
+        // whose own settings a tweak changes, which it applies to only then.
         foreach (var step in tweak.Steps.OfType<AppRemovalStep>())
             _apps.Install(step.App.PackageName);
+        if (tweak.ForApp is { } app)
+            _apps.Install(app.PackageName);
         // Features a tweak switches start out the other way, on a PC that has them.
         foreach (var step in tweak.Steps.OfType<OptionalFeatureStep>())
             _features.Add(step.Feature, enabled: !step.Enabled);
@@ -351,7 +356,8 @@ public class EngineTests
                 _boot.Set(boot.Element, boot.Value is null ? "Yes" : "Other");
             if (target is DeviceTarget device)
                 _devices.Add($@"{device.HardwareId}\0", device.HardwareId, enabled: !device.Enabled);
-            if (target is PowerSettingTarget setting && start == StartingState.OtherValue)
+            // A setting the tweak sets to 0, which the fake reads for one never set, starts away from it every time.
+            if (target is PowerSettingTarget setting && (start == StartingState.OtherValue || setting.Value == 0))
             {
                 _power.SetSetting(PowerPlans.Balanced, setting.Subgroup, setting.Setting, PowerSource.Ac, 50);
                 _power.SetSetting(PowerPlans.Balanced, setting.Subgroup, setting.Setting, PowerSource.Dc, 25);
@@ -365,6 +371,11 @@ public class EngineTests
             }
             // A driver setting starts in each form undo puts back: a value set in the NVIDIA app, no value of its own
             // (for a game, on a profile the user made, or with no profile at all), and NVIDIA's own value.
+            // A QoS policy of the same name is already there: one with another mark, or one that only limits sending.
+            if (target is QosPolicyTarget qos && start == StartingState.OtherValue)
+                _qos.Set(qos.Policy with { Dscp = 8 }, qos.Store);
+            if (target is QosPolicyTarget qosLimit && start == StartingState.DifferentType)
+                _qos.Set(qosLimit.Policy with { Dscp = null, ThrottleBitsPerSecond = 1_000_000 }, qosLimit.Store);
             if (target is DriverSettingTarget { Vendor: GpuVendor.Intel } intel)
                 SeedIntel(intel, start);
             if (target is DriverSettingTarget { Vendor: GpuVendor.Amd } amd)

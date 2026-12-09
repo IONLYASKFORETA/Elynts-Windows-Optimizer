@@ -37,7 +37,9 @@ public static class CatalogueRoundTrip
     }
 }
 
-/// <summary>Everything a tweak touches: registry values, boot settings, power plans, power modes and driver settings.</summary>
+/// <summary>
+/// Everything a tweak touches: registry values, boot settings, power plans, power modes, driver settings and QoS policies.
+/// </summary>
 public static class SystemSnapshot
 {
     public static IReadOnlyList<string> Take(SystemAdapters system, TweakDefinition tweak)
@@ -69,6 +71,9 @@ public static class SystemSnapshot
                 case PowerPlanTarget plan:
                     lines.Add($"active power plan: {system.Power!.GetActive()}");
                     lines.Add($"power plan {plan.Plan}: {(system.Power.Exists(plan.Plan) ? "present" : "absent")}");
+                    break;
+                case QosPolicyTarget qos:
+                    lines.Add($"QoS policy {qos.Policy.Name} in {qos.Store}: {system.Qos!.Find(qos.Policy.Name, qos.Store)?.ToString() ?? "absent"}");
                     break;
                 case ScanExclusionTarget exclusion:
                     lines.Add($"scan exclusion {exclusion.Folder}: {(system.ScanExclusions!.Contains(exclusion.Folder) ? "present" : "absent")}");

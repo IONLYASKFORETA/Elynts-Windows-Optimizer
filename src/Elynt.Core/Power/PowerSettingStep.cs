@@ -21,6 +21,14 @@ public static class PowerSettings
 
     /// <summary>PROCTHROTTLEMAX: the highest share of its top speed, in percent, the processor may run at.</summary>
     public static readonly Guid MaxProcessorState = new("bc5038f7-23e0-4960-96da-33abaf5935ec");
+
+    /// <summary>Wireless Adapter Settings (no powercfg alias).</summary>
+    public static readonly Guid WirelessAdapterSubgroup = new("19cbb8fa-5279-450e-9fac-8a3d5fedd0c1");
+
+    /// <summary>
+    /// Wireless Adapter Settings > Power Saving Mode: 0 Maximum Performance, 1 Low, 2 Medium and 3 Maximum Power Saving.
+    /// </summary>
+    public static readonly Guid WifiPowerSavingMode = new("12bbebe6-58d6-4636-95bb-3217ef867c1a");
 }
 
 /// <summary>

@@ -68,6 +68,9 @@ public sealed record UpdatePauseTarget(string ValueName, int Days) : ChangeTarge
 /// <summary>Stops Microsoft Defender scanning one folder.</summary>
 public sealed record ScanExclusionTarget(string Folder) : ChangeTarget;
 
+/// <summary>Puts one Windows QoS policy (a priority mark or a send-rate limit for one program) in a policy store.</summary>
+public sealed record QosPolicyTarget(Qos.QosPolicy Policy, Qos.QosStore Store) : ChangeTarget;
+
 /// <summary>
 /// Sets one graphics driver setting of a GPU vendor's driver, for all games (<paramref name="Game"/> null) or on one
 /// game's driver profile, by its full .exe path.

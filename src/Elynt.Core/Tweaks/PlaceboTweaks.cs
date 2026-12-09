@@ -8,7 +8,8 @@ namespace Elynt.Core.Tweaks;
 /// <summary>
 /// The Gaming section's possible-placebo group: popular tweaks with no reputable evidence of a gaming benefit. They
 /// ship for people who want to try them, folded away at the bottom of Gaming, each saying why it is likely placebo.
-/// Source: research/gaming-tweak-catalogue.md, rows 10–18, 20 and 21.
+/// Source: research/gaming-tweak-catalogue.md, rows 10–18, 20 and 21. The network ones (Nagle, network throttling,
+/// interrupt moderation) belong to the Network group; they stay here with their ids, which the journal points at.
 /// </summary>
 public static class PlaceboTweaks
 {
@@ -83,6 +84,7 @@ public static class PlaceboTweaks
         ])
     {
         Summary = "Makes Windows answer each TCP packet straight away, though most game traffic uses UDP instead.",
+        Group = NetworkTweaks.NetworkGroup,
         Risks = RiskFlags.NeedsReboot,
     };
 
@@ -153,6 +155,7 @@ public static class PlaceboTweaks
         ])
     {
         Summary = "Makes network adapters interrupt the CPU for every packet instead of batching them.",
+        Group = NetworkTweaks.NetworkGroup,
         Risks = RiskFlags.NeedsReboot,
     };
 
@@ -179,6 +182,7 @@ public static class PlaceboTweaks
         Steps: [new RegistryValueStep(new(RegistryRoot.LocalMachine, SystemProfile, "NetworkThrottlingIndex"), RegistryValue.DWord(0xFFFFFFFF))])
     {
         Summary = "Lifts a network limit Windows sets while audio or video plays, which is far above what games send.",
+        Group = NetworkTweaks.NetworkGroup,
         Risks = RiskFlags.NeedsReboot,
     };
 
