@@ -32,16 +32,10 @@ public sealed class FakeNetworkEvents : INetworkEvents
             _programs.Remove(processId);
     }
 
-    /// <summary>How many times a program was asked for, so a test can see each is named once.</summary>
-    public int Named { get; private set; }
-
     public NetworkProgram? ProgramOf(int processId)
     {
         lock (_gate)
-        {
-            Named++;
             return _programs.GetValueOrDefault(processId);
-        }
     }
 
     /// <summary>How many captures were started.</summary>
