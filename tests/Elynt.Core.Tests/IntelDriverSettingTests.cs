@@ -291,6 +291,37 @@ public class IntelDriverSettingTests
     }
 
     [Fact]
+    public void A_frame_cap_can_be_set_for_one_game_and_another_cap_for_it_takes_the_place_of_the_first()
+    {
+        var before = _intel.Describe();
+        var engine = NewEngine();
+        var cap141 = IntelDriverTweaks.MaxFrameRate141ForGame.IdFor(Game);
+        var cap117 = IntelDriverTweaks.MaxFrameRate117ForGame.IdFor(Game);
+
+        Assert.True(engine.Apply(cap141).Succeeded);
+        var second = engine.Apply(cap117);
+
+        Assert.True(second.Succeeded, second.Message);
+        Assert.EndsWith("It takes the place of \"Max frame rate: 141 fps for a game: shooter.exe\", so the app undid that change first.", second.Message);
+        Assert.Equal((117u, 0u), (_intel.ValueIn(IntelIgclSettings.FrameLimit, Game), _intel.ValueIn(IntelIgclSettings.FrameLimit)));
+
+        Assert.True(engine.UndoTweak(cap117).Succeeded);
+        // None of its own values differ from all games' any more, so the game goes back to the settings for all games.
+        Assert.Equal(before, _intel.Describe());
+    }
+
+    [Fact]
+    public void A_frame_cap_for_one_game_is_refused_where_the_driver_caps_all_games_only()
+    {
+        _intel.PerApp(IntelIgclSettings.FrameLimit, false);
+
+        var forGame = NewEngine().Apply(IntelDriverTweaks.MaxFrameRate141ForGame.IdFor(Game));
+
+        Assert.False(forGame.Succeeded);
+        Assert.Contains("for all games only", forGame.Message);
+    }
+
+    [Fact]
     public void A_setting_the_driver_doesnt_offer_is_hidden_and_one_it_offers_for_all_games_only_cant_be_set_for_a_game()
     {
         _intel.Unsupported(IntelIgclSettings.FramePacing);

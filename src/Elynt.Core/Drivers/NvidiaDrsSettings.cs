@@ -26,6 +26,12 @@ public static class NvidiaDrsSettings
     /// <summary>VRR_MODE_ID, "Enable G-SYNC globally": 0 off, 1 fullscreen only (the default), 2 fullscreen and windowed.</summary>
     public const uint GsyncMode = 0x1194F158;
 
+    /// <summary>VRR_APP_OVERRIDE_ID, "G-SYNC": one game's own G-SYNC. 0 allows it (the default), as the global mode has it.</summary>
+    public const uint GsyncForGame = 0x10A879CF;
+
+    /// <summary>VRR_APP_OVERRIDE_FORCE_OFF: G-SYNC off for the game.</summary>
+    public const uint GsyncForGameOff = 1;
+
     /// <summary>REFRESH_RATE_OVERRIDE_ID, "Preferred refresh rate": 0 lets the game decide (the default), 1 is the highest available.</summary>
     public const uint PreferredRefreshRate = 0x0064B541;
 
@@ -51,6 +57,7 @@ public static class NvidiaDrsSettings
         [FrameRateLimiter] = 0,
         [VerticalSync] = VerticalSyncGameDecides,
         [GsyncMode] = 1,
+        [GsyncForGame] = 0,
         [PreferredRefreshRate] = 0,
         [PowerManagementMode] = 5,
         [TextureFilteringQuality] = 0,

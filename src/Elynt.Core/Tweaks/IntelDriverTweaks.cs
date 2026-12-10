@@ -117,6 +117,23 @@ public static class IntelDriverTweaks
     public static TweakDefinition MaxFrameRate162 { get; } = MaxFrameRate(162, "just under a 165 Hz monitor's refresh rate");
     public static TweakDefinition MaxFrameRate237 { get; } = MaxFrameRate(237, "just under a 240 Hz monitor's refresh rate");
 
+    /// <summary>
+    /// The same caps for one game at a time, where the driver reports its frame limit can be set per game. A per-game
+    /// tweak has a switch per game rather than a pick-one row, so each cap is its own; setting a second cap for a game
+    /// undoes the app's first one for it.
+    /// </summary>
+    private static PerGameTweak MaxFrameRateForGame(TweakDefinition allGames, uint fps) => ForGame(
+        allGames,
+        $"gaming.intel-max-frame-rate-{fps}-for-game",
+        $"Max frame rate: {fps} fps for a game",
+        $"Caps the games you pick at {fps} fps in Intel's driver.");
+
+    public static PerGameTweak MaxFrameRate60ForGame { get; } = MaxFrameRateForGame(MaxFrameRate60, 60);
+    public static PerGameTweak MaxFrameRate117ForGame { get; } = MaxFrameRateForGame(MaxFrameRate117, 117);
+    public static PerGameTweak MaxFrameRate141ForGame { get; } = MaxFrameRateForGame(MaxFrameRate141, 141);
+    public static PerGameTweak MaxFrameRate162ForGame { get; } = MaxFrameRateForGame(MaxFrameRate162, 162);
+    public static PerGameTweak MaxFrameRate237ForGame { get; } = MaxFrameRateForGame(MaxFrameRate237, 237);
+
     /// <summary>A pick-one of common caps rather than a typed value: every option is an ordinary tweak with exact undo.</summary>
     public static ChoiceGroup MaxFrameRateChoice { get; } = new(
         "gaming.intel-max-frame-rate",
@@ -266,7 +283,12 @@ public static class IntelDriverTweaks
     ];
 
     /// <summary>Settings for one game at a time, each next to its all-games setting.</summary>
-    public static IReadOnlyList<PerGameTweak> PerGame { get; } = [LowLatencyForGame, VerticalSyncOffForGame, TextureFilteringPerformanceForGame];
+    public static IReadOnlyList<PerGameTweak> PerGame { get; } =
+    [
+        LowLatencyForGame,
+        MaxFrameRate60ForGame, MaxFrameRate117ForGame, MaxFrameRate141ForGame, MaxFrameRate162ForGame, MaxFrameRate237ForGame,
+        VerticalSyncOffForGame, TextureFilteringPerformanceForGame,
+    ];
 
     public static IReadOnlyList<ChoiceGroup> Choices { get; } = [MaxFrameRateChoice, VerticalSyncChoice, FramePacingChoice];
 
