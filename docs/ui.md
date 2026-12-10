@@ -70,8 +70,8 @@ rather than to the page's resources (CI fails on a colour outside `Theme/`).
   hint text shown while it's empty, so give it one, and put the result count just under it ("12 apps"). `Meter` (thin
   ProgressBar, Maximum 1). `Slider.FromDefault` (a setting's slider whose fill runs from its default point, marked on
   the track, to its value; give it `theme:SliderFill.Origin="{Binding Default}"`); Overclocking's rows
-  (`Pages/TuningSliderRow`) pair it with a number box for an exact value. `NavItem` (sidebar). Plain TextBox, ComboBox, CheckBox, TabControl, ProgressBar, ScrollBar,
-  ToolTip and ListView already match through FluentColors.xaml.
+  (`Pages/TuningSliderRow`) pair it with a number box for an exact value. `NavItem` (sidebar). Plain TextBox,
+  ComboBox, CheckBox, TabControl, ProgressBar, ScrollBar, ToolTip and ListView already match through FluentColors.xaml.
 - Dim text with `Text.Dim` or `Theme.TextDim`, never with Opacity.
 
 ## Sizes
