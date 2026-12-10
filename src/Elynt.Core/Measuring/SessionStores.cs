@@ -14,6 +14,12 @@ public sealed record SessionBook(MeasuringSettings Settings, IReadOnlyList<PlayS
     /// again.
     /// </summary>
     public IReadOnlyList<ToldVerdict> Told { get; init; } = [];
+
+    /// <summary>
+    /// The newest spot test of each game, the running one among them, kept with the play sessions so a test carries on
+    /// after a restart and the sessions it ran in are left out of before-and-after.
+    /// </summary>
+    public IReadOnlyList<SpotTest> SpotTests { get; init; } = [];
 }
 
 /// <summary>The verdict a tray note told for a game's newest before-and-after.</summary>

@@ -31,7 +31,8 @@ namespace Elynt.Core.Tests;
 /// undone), a power plan chosen in the app and a monthly update delay another tool set, so both pick-one rows have an
 /// option on. Every list the app shows has at least two rows and every state a page handles has an example (drift, an
 /// undone change, changes on three days, a driver backup, PC checks in every state, both tests run, an on-off test
-/// part-way), so the tour draws each row template and a binding error in any of them fails CI.
+/// part-way, a spot test finished and one part-way), so the tour draws each row template and a binding error in any of
+/// them fails CI.
 /// Nothing is real.
 /// <see cref="SamplePcTests"/> keeps it that way.
 /// </summary>
@@ -146,6 +147,7 @@ public static class SamplePc
         var power = new FakePowerPlans();
         var live = new LiveFeed();
         var profiles = new InMemoryProfileStore();
+        var sessions = new InMemorySessionStore();
         var engine = new Engine(
             Catalogue.Default,
             new SystemAdapters(
@@ -200,6 +202,7 @@ public static class SamplePc
             User,
             gpuTuning: gpuTuning,
             cpuTuning: cpuTuning,
+            sessions: sessions,
             live: live,
             testResults: TestsRun(),
             profiles: profiles);
@@ -263,6 +266,7 @@ public static class SamplePc
         // A clean from when the PC had an AMD card, so Drivers has a backup to restore.
         Check(engine.CleanDrivers(new DriverCleanRequest(GpuVendor.Amd)).Succeeded, "cleaning the old AMD drivers");
         PlayGames(engine, games, live, nvml, profiles);
+        KeepSpotTests(sessions);
         DismissChecks(engine);
         return engine;
     }
@@ -423,6 +427,92 @@ public static class SamplePc
     }
 
     private const int DriverLatencySeconds = 60;
+
+    /// <summary>The system-wide timer resolution, which VALORANT's spot test waits for the owner to switch on and restart for.</summary>
+    public static readonly string SpotTestedPartWay = GamingTweaks.GlobalTimerResolution.Id;
+
+    /// <summary>The Ultimate Performance power plan, which Counter-Strike 2's finished spot test found better.</summary>
+    public static readonly string SpotTestedFinished = GamingTweaks.UltimatePerformancePlan.Id;
+
+    /// <summary>Where Steam keeps Counter-Strike 2, which is the game's id.</summary>
+    private const string Cs2Folder = @"C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive";
+
+    /// <summary>
+    /// Two spot tests for Results: Counter-Strike 2's of the Ultimate Performance power plan, finished two days ago and
+    /// "Better", and VALORANT's of system-wide timer resolution, part-way now, its three runs before the change done (the
+    /// second far off the others, so "Run again" shows) and the owner's change and restart next. Each build gets a copy,
+    /// moved to its own "now". They are run on their own, so neither game gains a play session from them and the games'
+    /// before-and-afters stay as they are.
+    /// </summary>
+    private static void KeepSpotTests(InMemorySessionStore sessions)
+    {
+        var (now, tests) = SpotTestsRun.Value;
+        var moved = DateTimeOffset.Now - now;
+        sessions.Save(User, sessions.Load(User) with
+        {
+            SpotTests = [.. tests.Select(test => test with
+            {
+                StartedAt = test.StartedAt + moved,
+                EndedAt = test.EndedAt + moved,
+                Runs = [.. test.Runs.Select(run => run with { RanAt = run.RanAt + moved })],
+            })],
+        });
+    }
+
+    private static readonly Lazy<(DateTimeOffset Now, IReadOnlyList<SpotTest> Tests)> SpotTestsRun =
+        new(() => Task.Run(RunSpotTestsAsync).GetAwaiter().GetResult());
+
+    /// <summary>
+    /// Runs the two spot tests once per test run, through the Engine's own commands, over frames scripted for the session
+    /// recorder on a fake clock, as <see cref="RunTestsAsync"/> does the tests the user starts.
+    /// </summary>
+    private static async Task<(DateTimeOffset Now, IReadOnlyList<SpotTest> Tests)> RunSpotTestsAsync()
+    {
+        var now = DateTimeOffset.Now;
+        var clock = new FakeTimeProvider(now.AddHours(-50));
+        var sessions = new InMemorySessionStore();
+        var live = new LiveFeed();
+        var events = new FakeProcessEvents();
+        var capture = new FakeFrameCapture();
+        var engine = new Engine(
+            Catalogue.Default,
+            new SystemAdapters(new FakeRegistry(), new FakeSystemInfo { OsBuild = "26100.4652" }, Games: Games()) { Power = new FakePowerPlans() },
+            new ChangeJournal(new InMemoryJournalStore()),
+            User,
+            clock: clock,
+            sessions: sessions,
+            live: live);
+        Check(engine.AddGame(Valorant).Succeeded, "adding VALORANT for its spot test");
+        // Never disposed, which would end the game left running at the end.
+        _ = new SessionRecorder(events, capture, _ => engine, clock, live: live);
+
+        // Counter-Strike 2: about 8% faster with the plan on, every run.
+        events.Start(1, Cs2, User);
+        Check(engine.StartSpotTest(Cs2Folder, SpotTestedFinished).Succeeded, "starting Counter-Strike 2's spot test");
+        foreach (var (fps, lows) in new[] { (104, 71), (100, 68), (108, 74), (101, 69), (110, 75), (99, 68), (109, 74) })
+            await RunAsync(fps, lows);
+        events.Exit(1);
+
+        // VALORANT, a few minutes ago: three runs before the change, the second 10% slower than the others.
+        clock.Advance(now.AddMinutes(-6) - clock.GetUtcNow());
+        events.Start(2, Valorant, User);
+        Check(engine.StartSpotTest(Valorant, SpotTestedPartWay).Succeeded, "starting VALORANT's spot test");
+        foreach (var (fps, lows) in new[] { (236, 160), (212, 150), (238, 161) })
+            await RunAsync(fps, lows);
+        return (now, sessions.Load(User).SpotTests);
+
+        // One press of the hotkey: a minute in the spot, one frame in 50 slow, then a few seconds back to it.
+        async Task RunAsync(double fps, double lows)
+        {
+            var running = engine.RunSpotTestAsync();
+            capture.Play(FakeFrameCapture.Steady(fps, Engine.SpotRunLength, (i, f) =>
+                i % 50 == 25 ? f with { FrameTimeMs = 1000 / lows, DisplayedTimeMs = 1000 / lows } : f));
+            clock.Advance(Engine.SpotRunLength);
+            var ran = await running;
+            Check(ran.Succeeded, $"a spot test run ({ran.Message})");
+            clock.Advance(TimeSpan.FromSeconds(20));
+        }
+    }
 
     /// <summary>The router at 1 ms on its cable, the ISP at 9 ms, and each server's pings, round and round.</summary>
     private static FakePinger Pings()

@@ -371,7 +371,7 @@ internal static class BeforeAndAfter
     }
 
     /// <summary>A measure that decides the verdict, with its normal spread and its own verdict.</summary>
-    private static MeasureRange Judged(MeasureRange range, double spread, bool enough)
+    internal static MeasureRange Judged(MeasureRange range, double spread, bool enough)
     {
         var floor = spread * range.Before;
         var verdict = !enough ? Verdict.NotEnoughPlay
@@ -386,14 +386,14 @@ internal static class BeforeAndAfter
     /// The game's verdict: worse if either measure is worse, better if one is better and neither is worse, no clear
     /// difference if both are, otherwise not enough play yet.
     /// </summary>
-    private static Verdict Combine(Verdict fps, Verdict lows) =>
+    internal static Verdict Combine(Verdict fps, Verdict lows) =>
         fps == Verdict.Worse || lows == Verdict.Worse ? Verdict.Worse
         : fps == Verdict.Better || lows == Verdict.Better ? Verdict.Better
         : fps == Verdict.NoClearDifference && lows == Verdict.NoClearDifference ? Verdict.NoClearDifference
         : Verdict.NotEnoughPlay;
 
     /// <summary>"1% lows up, average FPS about the same": what moved first.</summary>
-    private static string Moved(MeasureRange fps, MeasureRange lows)
+    internal static string Moved(MeasureRange fps, MeasureRange lows)
     {
         var parts = new[] { ("average FPS", fps.Verdict), ("1% lows", lows.Verdict) }
             .OrderBy(p => p.Verdict is Verdict.Better or Verdict.Worse ? 0 : 1)

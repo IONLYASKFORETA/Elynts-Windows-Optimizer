@@ -125,7 +125,7 @@ public sealed partial class Engine
     /// </summary>
     public ProfileRunResult RecoverTemporaryChanges()
     {
-        var open = History.Temporary().Count;
+        var open = History.Temporary().Count(entry => !HeldBySpotTest(entry));
         if (open == 0)
             return new(true, "No per-game profile changes were left behind.", []);
 
@@ -144,7 +144,7 @@ public sealed partial class Engine
         {
             // A newer change to the same tweak wins: undoing that is the user's to do. (A tweak the user turns on
             // while the profile already has it on takes over the profile's change; see ApplyTweak.)
-            if (!History.IsNewest(entry))
+            if (!History.IsNewest(entry) || HeldBySpotTest(entry))
                 continue;
             if (History.Resolve(entry.TweakId, entry) is not { } tweak)
             {
