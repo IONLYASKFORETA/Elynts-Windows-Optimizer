@@ -293,6 +293,21 @@ public sealed class OnOffTestTests : IDisposable
     }
 
     [Fact]
+    public void A_change_that_cant_be_switched_back_off_as_the_test_stops_mid_game_says_so()
+    {
+        Assert.True(Engine.StartOnOffTest(Valorant, Plan.Id).Succeeded);
+        LaunchAnOnSession();
+        _power.Remove(PowerPlans.Balanced);
+
+        var stopped = Engine.StopOnOffTest(Valorant);
+
+        Assert.False(stopped.Succeeded);
+        Assert.StartsWith("Stopped the on-off test of Use the High performance power plan in VALORANT. Use the High performance power " +
+            "plan couldn't be switched back off: ", stopped.Message);
+        Assert.Equal(PowerPlans.HighPerformance, _power.Active);
+    }
+
+    [Fact]
     public void A_change_the_user_has_on_is_off_while_the_test_runs_and_on_again_once_it_stops()
     {
         Assert.True(Engine.Apply(Plan.Id).Succeeded);

@@ -112,13 +112,7 @@ public sealed partial class Engine
             var made = ApplyTweak(tweak, ApplyOptions.Default);
             return made.Succeeded ? [] : [$"{tweak.Name} couldn't be switched back on: {made.Message} Switch it on from its page."];
         }
-        if (test.Draw is { On: true, EndedAt: null } && History.Newest(tweak.Id) is { Temporary: true } change)
-        {
-            var undone = History.Undo(change);
-            if (!undone.Succeeded)
-                return [$"{tweak.Name} couldn't be switched off: {undone.Message}"];
-        }
-        return [];
+        return test.Draw is { On: true, EndedAt: null } && UndoTemporaryChange(tweak) is { } problem ? [problem] : [];
     }
 
     /// <summary>

@@ -561,6 +561,18 @@ public sealed partial class Engine(
         return undone.Succeeded ? Done(tweak, undone.Message) : Failed(tweak, undone.Message);
     }
 
+    /// <summary>
+    /// Undoes the change when its newest change is a temporary one, such as an on-off test's or a spot test's, so the
+    /// user's own setting is back. Returns why it couldn't, or null.
+    /// </summary>
+    private string? UndoTemporaryChange(TweakDefinition tweak)
+    {
+        if (History.Newest(tweak.Id) is not { Temporary: true } change)
+            return null;
+        var undone = History.Undo(change);
+        return undone.Succeeded ? null : $"{tweak.Name} couldn't be switched back off: {undone.Message}";
+    }
+
     public CommandResult UndoChange(Guid changeId)
     {
         var undone = History.UndoChange(changeId);

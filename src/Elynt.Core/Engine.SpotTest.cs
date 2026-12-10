@@ -273,13 +273,7 @@ public sealed partial class Engine
     private bool WaitsForRestart(TweakDefinition tweak) => History.LastChangedAt(tweak.Id) > system.System.BootTime;
 
     /// <summary>Undoes the spot test's temporary change, so the user's own setting is back. Returns why it couldn't.</summary>
-    private string? PutBackSpotChange(TweakDefinition tweak)
-    {
-        if (History.Newest(tweak.Id) is not { Temporary: true } change)
-            return null;
-        var undone = History.Undo(change);
-        return undone.Succeeded ? null : $"Couldn't switch '{tweak.Name}' back off: {undone.Message}";
-    }
+    private string? PutBackSpotChange(TweakDefinition tweak) => UndoTemporaryChange(tweak);
 
     /// <summary>
     /// A running spot test's change, switched on for its runs since Windows last started: it stays between runs, when the
