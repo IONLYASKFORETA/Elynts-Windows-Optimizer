@@ -24,7 +24,9 @@ public static class Program
         // Animated accents switch, which saves: a throwaway settings file keeps that out of the user's own file, and
         // starts every tour with nothing saved.
         var scratch = Directory.CreateTempSubdirectory("elynt-tour-");
-        var engine = SamplePc.NewEngine(scratch.FullName);
+        // Where the repair tools run, so the tour can hold one part-way.
+        var repair = new FakeRepairSystem();
+        var engine = SamplePc.NewEngine(scratch.FullName, repair);
         // An administrator account until the tour's last step, which shows what a standard account sees.
         var administrators = new FakeAdministratorCheck();
         var service = new SampleService(new EnginePipeServer(
@@ -51,7 +53,7 @@ public static class Program
             try
             {
                 // App.xaml's StartupUri opens the window once this handler first yields.
-                await Tour.RunAsync(app, output, administrators, service, setup);
+                await Tour.RunAsync(app, output, administrators, service, setup, repair);
                 exitCode = 0;
             }
             catch (Exception ex)

@@ -35,15 +35,55 @@
             </CollectionViewSource.GroupDescriptions>
         </CollectionViewSource>
 
-        <!-- A sidebar entry: the page's icon and name. Folded, only the icon shows, and the name shows on hover. -->
+        <!-- A sidebar entry: the page's icon and name. Folded, only the icon shows, and the name shows on hover. While a
+             long job runs on the page, an orange dot sits at the entry's right (on the icon's corner when folded) and says
+             what the job is doing on hover. -->
+        <theme:JobOnPage x:Key="JobOnPage" />
         <DataTemplate x:Key="NavEntry">
-            <StackPanel Orientation="Horizontal" Background="Transparent" ToolTip="{Binding}"
-                        ToolTipService.IsEnabled="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=Window}}">
-                <TextBlock Style="{StaticResource Text.Icon}" Text="{Binding Converter={StaticResource PageIcon}}" FontSize="15" Width="22" />
-                <TextBlock Margin="10,0,0,0" FontSize="13.5" VerticalAlignment="Center" Text="{Binding}" Style="{StaticResource WideOnly}" />
-            </StackPanel>
+            <Grid Background="Transparent" ToolTip="{Binding}"
+                  ToolTipService.IsEnabled="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=Window}}">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource Text.Icon}" Text="{Binding Converter={StaticResource PageIcon}}" FontSize="15" Width="22" />
+                    <TextBlock Margin="10,0,0,0" FontSize="13.5" VerticalAlignment="Center" Text="{Binding}" Style="{StaticResource WideOnly}" />
+                </StackPanel>
+                <Ellipse Width="7" Height="7" Fill="{StaticResource Theme.Orange}">
+                    <Ellipse.Visibility>
+                        <MultiBinding Converter="{StaticResource JobOnPage}">
+                            <Binding />
+                            <Binding Path="DataContext.Jobs.Running" RelativeSource="{RelativeSource AncestorType=Window}" />
+                        </MultiBinding>
+                    </Ellipse.Visibility>
+                    <Ellipse.ToolTip>
+                        <MultiBinding Converter="{StaticResource JobOnPage}">
+                            <Binding />
+                            <Binding Path="DataContext.Jobs.Running" RelativeSource="{RelativeSource AncestorType=Window}" />
+                        </MultiBinding>
+                    </Ellipse.ToolTip>
+                    <Ellipse.Style>
+                        <Style TargetType="Ellipse">
+                            <Setter Property="HorizontalAlignment" Value="Right" />
+                            <Setter Property="VerticalAlignment" Value="Center" />
+                            <Setter Property="Margin" Value="0,0,2,0" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                    <Setter Property="HorizontalAlignment" Value="Left" />
+                                    <Setter Property="VerticalAlignment" Value="Top" />
+                                    <Setter Property="Margin" Value="17,-2,0,0" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Ellipse.Style>
+                </Ellipse>
+            </Grid>
         </DataTemplate>
+        <theme:TaskbarProgress x:Key="TaskbarProgress" />
     </Window.Resources>
+    <!-- The long jobs on the taskbar button: how far they have got, moving while one can't tell, and red after one failed
+         until its page is looked at. -->
+    <Window.TaskbarItemInfo>
+        <TaskbarItemInfo ProgressState="{Binding Jobs.TaskbarState, Mode=OneWay, Converter={StaticResource TaskbarProgress}}"
+                         ProgressValue="{Binding Jobs.TaskbarValue, Mode=OneWay}" />
+    </Window.TaskbarItemInfo>
     <!-- Layout A: the sidebar, the page, and the detail pane on the right when something is selected. -->
     <Grid Background="{StaticResource Theme.Bg}" TextElement.Foreground="{StaticResource Theme.Text}"
           d:DataContext="{d:DesignInstance vm:MainViewModel}"

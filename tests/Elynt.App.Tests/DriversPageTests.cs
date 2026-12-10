@@ -3,6 +3,7 @@ using Elynt.App.ViewModels;
 using Elynt.Core.Drivers;
 using Elynt.Core.Ipc;
 using Elynt.Core.Tests;
+using Elynt.Core.Tweaks;
 
 namespace Elynt.App.Tests;
 
@@ -39,7 +40,58 @@ public sealed class DriversPageTests : IAsyncLifetime
         _scratch.Delete(recursive: true);
     }
 
-    private GpuItemViewModel Card(InstalledGpu gpu) => new(gpu, () => _client, _ => { });
+    private GpuItemViewModel Card(InstalledGpu gpu, LongJobs? jobs = null) => new(gpu, () => _client, _ => { }, jobs: jobs);
+
+    [Fact]
+    public void An_install_says_which_step_it_is_on_out_of_the_steps_it_takes()
+    {
+        var card = Card(_report.Gpus[0]);
+        var verifying = new DriverInstallProgress(DriverInstallStage.Verifying, "Checking the download's signature…");
+        var installing = new DriverInstallProgress(DriverInstallStage.Installing, "Installing driver 591.86. The screen may flicker…");
+        var full = (card.StepText(verifying), card.StepText(installing));
+
+        // A lean install unpacks and strips the package as a step of its own.
+        card.LeanInstall = true;
+
+        Assert.Equal(("Step 3 of 4: Checking the download's signature…", "Step 4 of 4: Installing driver 591.86. The screen may flicker…"), full);
+        Assert.Equal(("Step 3 of 5: Checking the download's signature…", "Step 5 of 5: Installing driver 591.86. The screen may flicker…"),
+            (card.StepText(verifying), card.StepText(installing)));
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task An_install_puts_a_dot_on_Drivers_and_a_moving_bar_on_its_card_until_it_ends()
+    {
+        var jobs = new LongJobs();
+        var card = Card(_report.Gpus[0], jobs);
+        await card.CheckAsync().WaitAsync(TestContext.Current.CancellationToken);
+        var checkedOnly = jobs.Running.Count;
+        var (dotted, moving) = (false, false);
+        jobs.PropertyChanged += (_, _) => (dotted, moving) = (dotted || jobs.Running.ContainsKey(Sections.Drivers), moving || card.Job.IsIndeterminate);
+
+        await card.InstallAsync().WaitAsync(TestContext.Current.CancellationToken);
+
+        // A check is a quick lookup, not a long job.
+        Assert.Equal(0, checkedOnly);
+        Assert.Equal((true, true), (dotted, moving));
+        Assert.Equal((0, TaskbarState.None, false), (jobs.Running.Count, jobs.TaskbarState, card.Job.IsRunning));
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task Removing_old_drivers_puts_a_dot_on_Drivers_until_it_ends()
+    {
+        var jobs = new LongJobs();
+        var cleaning = new DriverCleaningViewModel(() => _client, _ => { }, jobs);
+        await cleaning.LoadAsync().WaitAsync(TestContext.Current.CancellationToken);
+        var loaded = jobs.Running.Count;
+        var dotted = false;
+        jobs.PropertyChanged += (_, _) => dotted |= jobs.Running.ContainsKey(Sections.Drivers);
+
+        await cleaning.CleanAsync().WaitAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, loaded);
+        Assert.True(dotted);
+        Assert.Equal((0, TaskbarState.None), (jobs.Running.Count, jobs.TaskbarState));
+    }
 
     [Fact(Timeout = 10_000)]
     public async Task Check_leads_until_the_newest_driver_is_known_then_a_newer_one_puts_install_first()

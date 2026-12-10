@@ -1,5 +1,6 @@
 using Elynt.Core.Drivers;
 using Elynt.Core.Ipc;
+using Elynt.Core.Tweaks;
 using Serilog;
 
 namespace Elynt.App.ViewModels;
@@ -14,15 +15,16 @@ namespace Elynt.App.ViewModels;
 /// Runs after a driver installs: the window checks for drift again, which re-reads the driver's own settings, since an
 /// install can reset them.
 /// </param>
+/// <param name="jobs">The window's long jobs, which show an install or a clean as a dot on Drivers and on the taskbar button.</param>
 public sealed class DriversPageViewModel(DriverReport report, Func<EnginePipeClient?> client, Action<DriverInstallResult> askToReboot,
-    Func<Task>? afterInstall = null)
+    Func<Task>? afterInstall = null, LongJobs? jobs = null)
 {
     public IReadOnlyList<GpuItemViewModel> Gpus { get; } =
         report.Gpus
             .Concat(report.Chipset is { } chipset
                 ? [new InstalledGpu(chipset.Name, DriverRequest.Chipset, chipset.Vendor, chipset.DriverVersion ?? "not installed", "")]
                 : [])
-            .Select(g => new GpuItemViewModel(g, client, askToReboot, afterInstall)).ToList();
+            .Select(g => new GpuItemViewModel(g, client, askToReboot, afterInstall, jobs)).ToList();
 
     public string? Problem { get; } = report.Problem ?? (report.Gpus.Count == 0 ? "No graphics card was found." : null);
 
@@ -44,7 +46,7 @@ public sealed class DriversPageViewModel(DriverReport report, Func<EnginePipeCli
     public Task CheckAllAsync() => Task.WhenAll(Gpus.Where(g => g.IsIdle).Select(g => g.CheckAsync()));
 
     /// <summary>Problem-driver warnings, old-driver cleaning and its backups. Loads itself.</summary>
-    public DriverCleaningViewModel Cleaning { get; } = Loaded(new DriverCleaningViewModel(client, askToReboot));
+    public DriverCleaningViewModel Cleaning { get; } = Loaded(new DriverCleaningViewModel(client, askToReboot, jobs));
 
     private static DriverCleaningViewModel Loaded(DriverCleaningViewModel cleaning)
     {
@@ -53,8 +55,10 @@ public sealed class DriversPageViewModel(DriverReport report, Func<EnginePipeCli
     }
 }
 
+/// <summary>One GPU's card, or the chipset's: its installed driver, a check for a newer one, and the install with its steps.</summary>
+/// <param name="jobs">The window's long jobs, which show an install as a dot on Drivers and on the taskbar button.</param>
 public sealed class GpuItemViewModel(InstalledGpu gpu, Func<EnginePipeClient?> client, Action<DriverInstallResult> askToReboot,
-    Func<Task>? afterInstall = null) : ObservableObject
+    Func<Task>? afterInstall = null, LongJobs? jobs = null) : ObservableObject
 {
     private bool _useStudio;
     private bool _cleanInstall;
@@ -177,9 +181,44 @@ public sealed class GpuItemViewModel(InstalledGpu gpu, Func<EnginePipeClient?> c
         VendorPage = check.Found ? null : check.VendorPage;
     });
 
+    /// <summary>
+    /// The install under way: its step, with a bar that keeps moving since the service can't say how far a download or
+    /// an installer has got.
+    /// </summary>
+    public LongJob Job { get; } = (jobs ?? new LongJobs()).For(Sections.Drivers);
+
+    /// <summary>
+    /// How an install's step reads on the card: "Step 3 of 4: Checking the download's signature…". A lean install has
+    /// one more step, unpacking and stripping the package, so it counts five.
+    /// </summary>
+    public string StepText(DriverInstallProgress progress)
+    {
+        DriverInstallStage[] steps = Request.Lean
+            ? [DriverInstallStage.LookingUp, DriverInstallStage.Downloading, DriverInstallStage.Verifying, DriverInstallStage.Slimming, DriverInstallStage.Installing]
+            : [DriverInstallStage.LookingUp, DriverInstallStage.Downloading, DriverInstallStage.Verifying, DriverInstallStage.Installing];
+        var step = Array.IndexOf(steps, progress.Stage) + 1;
+        return step > 0 ? LongJob.StepText(step, steps.Length, progress.Message) : progress.Message;
+    }
+
     public Task InstallAsync() => RunAsync("Downloading, checking and installing the driver. This can take several minutes…", async c =>
     {
-        var result = await c.InstallDriverAsync(Request, new Progress<DriverInstallProgress>(p => Message = p.Message));
+        DriverInstallResult result;
+        Job.Start(Message);
+        try
+        {
+            result = await c.InstallDriverAsync(Request, new Progress<DriverInstallProgress>(p =>
+            {
+                Message = StepText(p);
+                Job.Report(null, Message);
+            }));
+        }
+        catch
+        {
+            Job.End(succeeded: false);
+            throw;
+        }
+        // Ended before the drift check and the restart prompt, which aren't the install.
+        Job.End(result.Succeeded);
         Log.Information("Driver install for {Gpu}: {Succeeded} reboot={Reboot} {Message}", gpu.Name, result.Succeeded, result.RebootNeeded, result.Message);
         Message = result.Message;
         VendorPage = result.Succeeded ? null : result.VendorPage;

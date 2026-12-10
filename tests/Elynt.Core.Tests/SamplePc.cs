@@ -144,7 +144,8 @@ public static class SamplePc
     }
 
     /// <param name="scratch">A folder the sample PC may write to (driver backups and downloads); the caller deletes it.</param>
-    public static Engine NewEngine(string scratch)
+    /// <param name="repair">The PC the repair tools run on, for a caller that holds a run part-way; else one that runs each at once.</param>
+    public static Engine NewEngine(string scratch, FakeRepairSystem? repair = null)
     {
         var registry = new FakeRegistry();
         var apps = new FakeRemovableApps();
@@ -177,7 +178,7 @@ public static class SamplePc
                 },
                 new FakeHardwareInfo { Snapshot = Hardware },
                 Packages(),
-                new FakeRepairSystem(),
+                repair ?? new FakeRepairSystem(),
                 Drivers: Drivers(scratch),
                 Games: games,
                 Cleanup: Cleanup())

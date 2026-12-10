@@ -17,8 +17,10 @@ namespace Elynt.App.ViewModels;
 /// <param name="fix">Carries out a finding's fix: opens its tweak, starts a cleanup scan, or opens Windows' display settings.</param>
 /// <param name="mice">Every mouse's reports, which the mouse polling test listens to in the window.</param>
 /// <param name="clock">Counts down the mouse polling test's two seconds.</param>
+/// <param name="jobs">The window's long jobs, which show a running test as a dot on PC checks and on the taskbar button.</param>
 public sealed class PcChecksPageViewModel(
-    Func<EnginePipeClient?> client, IDisplays displays, Func<FixView, Task>? fix = null, IMouseInput? mice = null, TimeProvider? clock = null)
+    Func<EnginePipeClient?> client, IDisplays displays, Func<FixView, Task>? fix = null, IMouseInput? mice = null, TimeProvider? clock = null,
+    LongJobs? jobs = null)
     : ObservableObject
 {
     /// <summary>The page's name in the sidebar.</summary>
@@ -122,9 +124,16 @@ public sealed class PcChecksPageViewModel(
             return;
         SelectedTest = test;
         test.Begin();
+        var job = jobs?.For(Page);
+        job?.Start($"{test.Name}: {test.Step}");
         try
         {
-            test.Finish(await test.RunAsync(engine, new Progress<TestProgress>(test.Report)));
+            test.Finish(await test.RunAsync(engine, new Progress<TestProgress>(progress =>
+            {
+                test.Report(progress);
+                job?.Report(progress.Fraction, $"{test.Name}: {test.Step}");
+            })));
+            job?.End(succeeded: true);
         }
         catch (TestNotFinishedException ex)
         {
@@ -142,6 +151,8 @@ public sealed class PcChecksPageViewModel(
             Log.Error(ex, "Running {Test} failed", test.Name);
             test.Fail($"The test didn't finish: {ex.Message} A test only measures, so nothing was changed.");
         }
+        // Still running here only when it didn't finish.
+        job?.End(succeeded: false);
         ListTestsNotRun();
     }
 

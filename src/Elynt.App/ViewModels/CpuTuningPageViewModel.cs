@@ -2,6 +2,7 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using Elynt.Core.Ipc;
 using Elynt.Core.Tuning.Cpu;
+using Elynt.Core.Tweaks;
 using Serilog;
 
 namespace Elynt.App.ViewModels;
@@ -22,10 +23,14 @@ public sealed class CpuTuningPageViewModel : ObservableObject
     private bool _isBusy;
     private string? _message;
     private string _countdown = "";
+    // The stress test reports no steps, so the taskbar button's bar keeps moving until it ends.
+    private readonly LongJob? _stressJob;
 
-    public CpuTuningPageViewModel(EnginePipeClient client, CpuTuningReport report)
+    /// <param name="jobs">The window's long jobs, which show the stress test as a dot on Overclocking and on the taskbar button.</param>
+    public CpuTuningPageViewModel(EnginePipeClient client, CpuTuningReport report, LongJobs? jobs = null)
     {
         _client = client;
+        _stressJob = jobs?.For(Sections.Overclocking);
         _report = report;
         Show(report);
         Apply = new Command(() => RunAsync(c => c.SetCpuTuningAsync(ChangedTune(), Options)), () => !IsBusy && Available && Controls.Any(s => s.IsChanged));
@@ -134,7 +139,15 @@ public sealed class CpuTuningPageViewModel : ObservableObject
     private async Task StressTestAsync()
     {
         Message = "Stress testing for 5 minutes. The PC will be busy; don't start a game until it finishes.";
-        await RunAsync(c => c.RunCpuStressTestAsync());
+        _stressJob?.Start("Stress testing the CPU for 5 minutes…");
+        var succeeded = false;
+        await RunAsync(async c =>
+        {
+            var result = await c.RunCpuStressTestAsync();
+            succeeded = result.Succeeded;
+            return result;
+        });
+        _stressJob?.End(succeeded);
     }
 
     private async Task RunAsync(Func<EnginePipeClient, Task<CpuTuningResult>> command)

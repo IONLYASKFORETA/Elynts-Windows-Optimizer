@@ -3,6 +3,7 @@ using Elynt.App.ViewModels;
 using Elynt.Core.Cleanup;
 using Elynt.Core.Ipc;
 using Elynt.Core.Tests;
+using Elynt.Core.Tweaks;
 
 namespace Elynt.App.Tests;
 
@@ -81,6 +82,25 @@ public sealed class CleanupPageTests : IAsyncLifetime
         Assert.Equal((true, 0.0, false, "Cleaning…"), started);
         Assert.Equal((0.5, "Cleaning Thumbnail cache (3 of 4)…"), reported);
         Assert.Equal((false, true, "Cleaning Thumbnail cache (3 of 4)…"), (page.IsBusy, page.CanScan, page.Status));
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task A_clean_puts_a_dot_on_Cleanup_and_its_bar_on_the_taskbar_until_it_ends()
+    {
+        var jobs = new LongJobs();
+        var page = new CleanupPageViewModel(() => _client, jobs);
+        await page.ScanAsync().WaitAsync(TestContext.Current.CancellationToken);
+        var scanned = (jobs.Running.Count, jobs.TaskbarState);
+
+        page.Begin(CleanupPhase.Cleaning);
+        page.Report(new CleanupProgress(CleanupPhase.Cleaning, CleanupCategoryIds.Thumbnails, "Thumbnail cache", 3, 4));
+        var cleaning = (jobs.Running[Sections.Cleanup], jobs.TaskbarState, jobs.TaskbarValue);
+        page.End(succeeded: false);
+
+        Assert.Equal((0, TaskbarState.None), scanned);
+        Assert.Equal(("Cleaning Thumbnail cache (3 of 4)…", TaskbarState.Normal, 0.5), cleaning);
+        Assert.Empty(jobs.Running);
+        Assert.Equal(TaskbarState.Error, jobs.TaskbarState);
     }
 
     [Fact(Timeout = 10_000)]

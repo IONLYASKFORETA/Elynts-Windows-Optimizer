@@ -296,6 +296,23 @@ public sealed class TestCardTests : IAsyncLifetime
         Assert.Contains(page.TestsNotRun, item => item.Title == "Driver latency test not run yet");
     }
 
+    [Fact(Timeout = 10_000)]
+    public async Task A_test_puts_a_dot_on_PC_checks_while_it_runs_and_one_that_did_not_finish_turns_the_taskbar_button_red()
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        using var playing = _live.Begin(SamplePc.User, new MeasuredGame(@"C:\Games\Valorant\VALORANT.exe", "VALORANT"));
+        var jobs = new LongJobs();
+        var page = new PcChecksPageViewModel(() => _client, SamplePc.Displays(), _ => Task.CompletedTask, _mice, _clock, jobs);
+        await page.RunAsync().WaitAsync(cancellation);
+        var dotted = false;
+        jobs.PropertyChanged += (_, _) => dotted |= jobs.Running.ContainsKey(PcChecksPageViewModel.Page);
+
+        await page.StartAsync(page.Tests.Single(test => test.Id == TestIds.DriverLatency)).WaitAsync(cancellation);
+
+        Assert.True(dotted);
+        Assert.Equal((0, TaskbarState.Error), (jobs.Running.Count, jobs.TaskbarState));
+    }
+
     [Fact]
     public void A_driver_latency_result_with_no_long_delays_is_plain()
     {

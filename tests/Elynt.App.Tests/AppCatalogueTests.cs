@@ -194,4 +194,49 @@ public class AppCatalogueTests
 
         Assert.Equal(("steam", "Valve.Steam"), (catalogue.Filter, catalogue.Selected?.View.Id));
     }
+
+    [Fact]
+    public void An_install_queue_fills_its_bar_app_by_app_and_puts_a_dot_on_Apps_until_it_ends()
+    {
+        var jobs = new LongJobs();
+        var job = new AppCatalogueViewModel(jobs).Job;
+        var bar = new List<double?>();
+
+        job.Start("Starting…");
+        // winget says each install is half done once along the way.
+        var report = NewEngine().InstallApps(["Mozilla.Firefox", "Discord.Discord"], allRuntimes: false, new Steps(p =>
+        {
+            AppQueue.Report(job, p);
+            bar.Add(job.Fraction);
+        }));
+        var during = (jobs.Running[Sections.Apps], jobs.TaskbarState, jobs.TaskbarValue);
+        job.End(report.Succeeded);
+
+        Assert.Equal<double?>([0, 0.25, 0.5, 0.5, 0.75, 1], bar);
+        Assert.Equal(("2 of 2: Discord is installed.", TaskbarState.Normal, 1.0), during);
+        Assert.Equal((0, TaskbarState.None), (jobs.Running.Count, jobs.TaskbarState));
+    }
+
+    [Fact]
+    public void Setting_up_winget_first_keeps_the_bar_moving()
+    {
+        _winget.Available = false;
+        var job = new AppCatalogueViewModel(new LongJobs()).Job;
+        var first = default((bool, string?)?);
+
+        job.Start("Starting…");
+        NewEngine().InstallApps(["Mozilla.Firefox"], allRuntimes: false, new Steps(p =>
+        {
+            AppQueue.Report(job, p);
+            first ??= (job.IsIndeterminate, job.Text);
+        }));
+
+        Assert.Equal((true, "winget (App Installer) is missing. Installing it from Microsoft first…"), first);
+    }
+
+    /// <summary>Hears the queue's progress as the engine reports it, in order.</summary>
+    private sealed class Steps(Action<InstallProgress> report) : IProgress<InstallProgress>
+    {
+        public void Report(InstallProgress value) => report(value);
+    }
 }

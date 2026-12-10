@@ -6,7 +6,13 @@ namespace Elynt.Core.Tests;
 /// <summary>An in-memory PC for repair tools: scripted program output and a set of files per folder.</summary>
 public sealed class FakeRepairSystem : IRepairSystem
 {
+    // Exit codes that stand for what a script does instead of exiting.
+    private const int Throws = int.MinValue;
+    private const int Hangs = int.MaxValue;
+    private const int Held = int.MaxValue - 1;
+
     private readonly List<(string Prefix, int ExitCode, string[] Lines)> _scripts = [];
+    private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly HashSet<string> _folders = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, bool> _files = new(StringComparer.OrdinalIgnoreCase);
 
@@ -22,10 +28,19 @@ public sealed class FakeRepairSystem : IRepairSystem
     public void Script(string commandPrefix, int exitCode, params string[] lines) => _scripts.Insert(0, (commandPrefix, exitCode, lines));
 
     /// <summary>Runs whose command line starts with this prefix throw, as if the program were missing.</summary>
-    public void Missing(string commandPrefix) => _scripts.Insert(0, (commandPrefix, int.MinValue, []));
+    public void Missing(string commandPrefix) => _scripts.Insert(0, (commandPrefix, Throws, []));
 
     /// <summary>The next run with this prefix blocks until cancelled.</summary>
-    public void Hang(string commandPrefix) => _scripts.Insert(0, (commandPrefix, int.MaxValue, []));
+    public void Hang(string commandPrefix) => _scripts.Insert(0, (commandPrefix, Hangs, []));
+
+    /// <summary>
+    /// Runs with this prefix print these lines, then wait for <see cref="Release"/> before they exit 0: a repair caught
+    /// part-way, as the screenshot tour shows one.
+    /// </summary>
+    public void Hold(string commandPrefix, params string[] lines) => _scripts.Insert(0, (commandPrefix, Held, lines));
+
+    /// <summary>Lets every held run, and every one still to come, finish.</summary>
+    public void Release() => _release.TrySetResult();
 
     public void AddFile(RepairFolder root, string path, bool inUse = false)
     {
@@ -56,14 +71,19 @@ public sealed class FakeRepairSystem : IRepairSystem
         var script = _scripts.FirstOrDefault(s => commandLine.StartsWith(s.Prefix, StringComparison.OrdinalIgnoreCase));
         if (script.Prefix is null)
             return 0;
-        if (script.ExitCode == int.MinValue)
+        if (script.ExitCode == Throws)
             throw new FileNotFoundException($"{program} wasn't found.");
-        if (script.ExitCode == int.MaxValue)
+        if (script.ExitCode == Hangs)
         {
             await Task.Delay(Timeout.Infinite, cancellation);
         }
         foreach (var line in script.Lines)
             output(line);
+        if (script.ExitCode == Held)
+        {
+            await _release.Task.WaitAsync(cancellation);
+            return 0;
+        }
         return script.ExitCode;
     }
 

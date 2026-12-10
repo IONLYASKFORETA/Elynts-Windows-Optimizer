@@ -49,6 +49,27 @@ public sealed class RepairRowTests
     }
 
     [Fact]
+    public void A_running_tool_puts_a_dot_on_Repair_and_its_progress_on_the_taskbar_until_it_ends()
+    {
+        var jobs = new LongJobs();
+        var row = new RepairToolItemViewModel(Tool, jobs);
+
+        row.Start();
+        row.Report(new RepairProgress(Id, 2, 4, "Reset Winsock", null, null));
+        var stepping = (jobs.Running[Sections.Repair], jobs.TaskbarState);
+        // A line with the step's percentage moves the taskbar button's bar, which covers the whole run: one step done,
+        // and half of the second, of four.
+        row.Report(new RepairProgress(Id, 2, 4, "Reset Winsock", 50, "50% done."));
+        var counting = (jobs.TaskbarState, jobs.TaskbarValue);
+        row.Finish(Result(succeeded: false));
+
+        Assert.Equal(("Repair the network connection: step 2 of 4", TaskbarState.Indeterminate), stepping);
+        Assert.Equal((TaskbarState.Normal, 0.375), counting);
+        Assert.Empty(jobs.Running);
+        Assert.Equal(TaskbarState.Error, jobs.TaskbarState);
+    }
+
+    [Fact]
     public void A_step_reported_after_the_run_ended_does_not_bring_running_back()
     {
         var row = new RepairToolItemViewModel(Tool);

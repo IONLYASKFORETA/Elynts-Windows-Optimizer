@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using Elynt.Core.Apps;
+using Elynt.Core.Tweaks;
 
 namespace Elynt.App.ViewModels;
 
@@ -8,11 +9,15 @@ namespace Elynt.App.ViewModels;
 /// The Apps page's Catalogue tab: every reviewed app, the filter over them, which of them winget lists as installed,
 /// and what the install button will do. The window's model runs the install itself.
 /// </summary>
-public sealed class AppCatalogueViewModel : ObservableObject
+/// <param name="jobs">The window's long jobs, which show the install queue as a dot on Apps and on the taskbar button.</param>
+public sealed class AppCatalogueViewModel(LongJobs? jobs = null) : ObservableObject
 {
     private string _filter = "";
     private bool _installAllRuntimes;
     private AppItemViewModel? _selected;
+
+    /// <summary>The tab's install queue while it runs: its bar under the install button.</summary>
+    public LongJob Job { get; } = (jobs ?? new LongJobs()).For(Sections.Apps);
 
     /// <summary>Every catalogue app, in group order.</summary>
     public ObservableCollection<AppItemViewModel> Apps { get; } = [];
@@ -145,5 +150,35 @@ public sealed class AppCatalogueViewModel : ObservableObject
             .ToDictionary(a => a.Id, StringComparer.OrdinalIgnoreCase);
         foreach (var app in Apps)
             app.ShowInstalled(byId.GetValueOrDefault(app.View.Id));
+    }
+}
+
+/// <summary>
+/// An app install, update or uninstall queue as its job shows it: how far the whole queue has got, and what it is
+/// doing now. Every tab of the Apps page shows its queue this way.
+/// </summary>
+public static class AppQueue
+{
+    /// <summary>The queue has moved on, as the service reports it.</summary>
+    public static void Report(LongJob job, InstallProgress progress) => job.Report(Fraction(progress), Text(progress));
+
+    /// <summary>What the queue is doing: "2 of 3: Installing Discord…", or setting up winget before any app.</summary>
+    public static string Text(InstallProgress progress) =>
+        progress.Position > 0 ? $"{progress.Position} of {progress.Total}: {progress.Message}" : progress.Message;
+
+    /// <summary>
+    /// The apps done, and how far the one under way has got when winget says. Null (a moving bar) while winget itself is
+    /// set up, and while a queue of one app is under way with no percentage, where the apps done would say nothing.
+    /// </summary>
+    private static double? Fraction(InstallProgress progress)
+    {
+        if (progress.Position <= 0 || progress.Total <= 0)
+            return null;
+        var done = progress.Position - 1;
+        if (progress.Stage is not (InstallStage.Installing or InstallStage.Updating or InstallStage.Uninstalling))
+            return (done + 1.0) / progress.Total;
+        if (progress.Percent is { } percent)
+            return (done + percent) / progress.Total;
+        return progress.Total > 1 ? (double)done / progress.Total : null;
     }
 }

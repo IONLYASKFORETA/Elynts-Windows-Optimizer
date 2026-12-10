@@ -19,6 +19,10 @@ only. Spec: issue #60. Read this before changing anything under `src/Elynt.App/`
 - While the window can't use its service (connecting, first run, setting up, unreachable, lost), a status page shows
   in place of every page but Settings: why, in plain words, and Retry or "Set up the service", laid out like the
   administrators-only page. Its words and button come from `ViewModels/ServiceConnection.cs`, tested in App.Tests.
+- A long job (a repair, a cleanup, a driver or app install, a test) reports to `MainViewModel.Jobs` through the
+  `LongJob` that `Jobs.For(page)` gives its view model: an orange dot on the page's sidebar item while it runs, and its
+  progress on the taskbar button, red after a failure until the page is looked at. Its page shows the job's words and
+  a `JobBar`; with no percentage, the words say the step ("Step 2 of 4: …").
 - `Theme/AccentWave.cs` moves the wave; `Theme/TitleBar.cs` paints the title bar.
 - `Assets/elynt.ico` is the app's red "E" icon (the window, taskbar, tray and Start menu). `build/gen_icon.py` draws it
   (usage in its header). Redraw it there; never edit the .ico by hand.
@@ -71,7 +75,9 @@ rather than to the page's resources (CI fails on a colour outside `Theme/`).
   makes it `Button.Primary` while true (Drivers' Check until a newer driver is found, then Download and install).
   `SearchBox` (a TextBox with a search glyph) for every search and filter: its `AutomationProperties.Name` is also the
   hint text shown while it's empty, so give it one, and put the result count just under it ("12 apps"). `Meter` (thin
-  ProgressBar, Maximum 1). `Slider.FromDefault` (a setting's slider whose fill runs from its default point, marked on
+  ProgressBar, Maximum 1). `JobBar` (a long job's bar, under the line that says what the job is doing: a
+  ContentControl whose Content is the page's `LongJob`; it moves while the job has no percentage and shows only while
+  the job runs). `Slider.FromDefault` (a setting's slider whose fill runs from its default point, marked on
   the track, to its value; give it `theme:SliderFill.Origin="{Binding Default}"`); Overclocking's rows
   (`Pages/TuningSliderRow`) pair it with a number box for an exact value. `NavItem` (sidebar). Plain TextBox,
   ComboBox, CheckBox, TabControl, ProgressBar, ScrollBar, ToolTip and ListView already match through FluentColors.xaml.
