@@ -297,7 +297,7 @@ public sealed class PipeContractTests : IAsyncLifetime
     public static TheoryData<string> LongJobs =>
     [
         "driver install", "CPU stress test", "PawnIO install", "PawnIO uninstall", "driver clean", "driver restore",
-        "Check my connection", "bufferbloat test", "driver latency test",
+        "Check my connection", "bufferbloat test", "driver latency test", "spot test run",
     ];
 
     private static Task StartLongJob(EnginePipeClient client, string job, CancellationToken cancellation) => job switch
@@ -311,6 +311,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         "Check my connection" => client.RunConnectionTestAsync(null, cancellation),
         "bufferbloat test" => client.RunBufferbloatTestAsync(null, cancellation),
         "driver latency test" => client.RunDriverLatencyTestAsync(null, cancellation),
+        "spot test run" => client.RunSpotTestAsync(null, cancellation),
         _ => throw new ArgumentOutOfRangeException(nameof(job), job, null),
     };
 
@@ -696,6 +697,54 @@ public sealed class PipeContractTests : IAsyncLifetime
 
         Assert.Equal(@"ClearSessions C:\Riot Games\VALORANT\live\VALORANT.exe", _engine.LastCall);
         AssertSameJson(_engine.ClearSessions("x"), result);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task ListSpotTestChanges_carries_the_game_and_arrives_unchanged()
+    {
+        var changes = await _client.ListSpotTestChangesAsync(@"C:\Riot Games\VALORANT\live\VALORANT.exe", TestContext.Current.CancellationToken);
+
+        Assert.Equal(@"ListSpotTestChanges C:\Riot Games\VALORANT\live\VALORANT.exe", _engine.LastCall);
+        AssertSameJson(_engine.ListSpotTestChanges("x"), changes);
+        Assert.Equal([false, true], changes.Select(c => c.NeedsRestart));
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task The_spot_test_commands_carry_the_game_change_and_run_and_arrive_unchanged()
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        var started = await _client.StartSpotTestAsync(@"C:\Riot Games\VALORANT\live\VALORANT.exe", "gaming.game-mode-on", ct);
+        Assert.Equal(@"StartSpotTest C:\Riot Games\VALORANT\live\VALORANT.exe gaming.game-mode-on", _engine.LastCall);
+        AssertSameJson(StubEngine.SpotTested, started);
+        Assert.Equal((Verdict.Better, true, 6), (started.Test!.Result!.Verdict, started.Test.Runs[5].Flagged, started.Test.Again));
+
+        await _client.RunSpotTestAgainAsync(@"C:\Riot Games\VALORANT\live\VALORANT.exe", 6, ct);
+        Assert.Equal(@"RunSpotTestAgain C:\Riot Games\VALORANT\live\VALORANT.exe 6", _engine.LastCall);
+
+        AssertSameJson(StubEngine.SpotTested, await _client.EndSpotTestAsync(ct));
+        Assert.Equal("EndSpotTest", _engine.LastCall);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task A_spot_test_run_tells_its_start_and_end_then_its_result_unchanged()
+    {
+        var told = new List<SpotRunProgress>();
+
+        var result = await _client.RunSpotTestAsync(new SyncCollect<SpotRunProgress>(told), TestContext.Current.CancellationToken);
+
+        Assert.Equal("RunSpotTest", _engine.LastCall);
+        Assert.Equal([new SpotRunProgress(3, 7, SpotSide.On, false, Ended: false), new SpotRunProgress(3, 7, SpotSide.On, false, Ended: true)], told);
+        AssertSameJson(StubEngine.SpotTested, result);
+    }
+
+    [Fact]
+    public void Only_a_spot_test_run_goes_in_the_long_running_lane()
+    {
+        Assert.True(EngineProtocol.IsLongRunning(new RunSpotTestRequest()));
+        Assert.False(EngineProtocol.IsLongRunning(new StartSpotTestRequest("x", "y")));
+        Assert.False(EngineProtocol.IsLongRunning(new RunSpotTestAgainRequest("x", 2)));
+        Assert.False(EngineProtocol.IsLongRunning(new EndSpotTestRequest()));
     }
 
     [Fact(Timeout = 10_000)]
@@ -1380,7 +1429,7 @@ public sealed class PipeContractTests : IAsyncLifetime
             [
                 new(@"C:\Riot Games\VALORANT\live\VALORANT.exe", "VALORANT", 2, Failed) { Newest = Compared },
                 new(@"C:\Steam\steamapps\common\Counter-Strike Global Offensive", "Counter-Strike 2", 1, Measured) { StartedAgain = Update },
-            ]);
+            ]) { SpotTest = SpotTested.Test };
         }
 
         public GameReport GetGameReport(string gameId)
@@ -1394,6 +1443,7 @@ public sealed class PipeContractTests : IAsyncLifetime
                 Comparisons = [Compared, Compared with { Verdict = Verdict.NotEnoughPlay, AverageFps = null, P1Fps = null }],
                 StartedAgain = Update,
                 WithoutBefore = [new("gaming.game-mode-on", "Keep Game Mode on")],
+                SpotTest = SpotTested.Test,
             };
         }
 
@@ -1577,16 +1627,66 @@ public sealed class PipeContractTests : IAsyncLifetime
 
         public MousePollingResult? LastMousePolling { get; private set; }
 
-        public IReadOnlyList<SpotTestChange> ListSpotTestChanges(string gameId) => throw new NotImplementedException();
+        /// <summary>A spot test with every part filled in, so each one is seen to cross the pipe.</summary>
+        public static readonly SpotTestResult SpotTested = new(true, "Run 6 goes again at the next press of the hotkey.",
+            new SpotTest(Guid.Parse("2d9e8c80-5b7f-4dab-9b22-3c4d5e6f7a81"), @"C:\Riot Games\VALORANT\live\VALORANT.exe", "VALORANT",
+                "gaming.game-mode-on", "Keep Game Mode on", NeedsRestart: false, new DateTimeOffset(2026, 12, 10, 19, 0, 0, TimeSpan.Zero),
+                [
+                    new SpotRun(1, SpotSide.Off) { WarmUp = true, RanAt = new DateTimeOffset(2026, 12, 10, 19, 2, 0, TimeSpan.Zero), AverageFps = 240.2, P1Fps = 151.4 },
+                    .. Enumerable.Range(2, 5).Select(n => new SpotRun(n, n % 2 == 0 ? SpotSide.Off : SpotSide.On)
+                    {
+                        RanAt = new DateTimeOffset(2026, 12, 10, 19, 2 * n, 0, TimeSpan.Zero), AverageFps = 238.5 + n, P1Fps = 150.1 + n, Flagged = n == 6,
+                    }),
+                    new SpotRun(7, SpotSide.On),
+                ])
+            {
+                Again = 6,
+                Next = "Next: run 6 again, with the change off. Press the hotkey in the game to start it.",
+                MakeTheChange = true,
+                EndedAt = new DateTimeOffset(2026, 12, 10, 19, 20, 0, TimeSpan.Zero),
+                Result = new SpotComparison(Verdict.Better, "Average FPS up, 1% lows about the same",
+                    new(240.5, 240.5, 242.5, 243.5, 241.5, 243.5, -1.0, 3.0, 7.2, Verdict.NotEnoughPlay),
+                    new(152.1, 152.1, 154.1, 155.1, 153.1, 155.1, -1.0, 3.0, 7.6, Verdict.NoClearDifference), 2, 2),
+            });
 
-        public SpotTestResult StartSpotTest(string gameId, string tweakId) => throw new NotImplementedException();
+        public IReadOnlyList<SpotTestChange> ListSpotTestChanges(string gameId)
+        {
+            LastCall = $"ListSpotTestChanges {gameId}";
+            return
+            [
+                new("gaming.game-mode-on", "Keep Game Mode on", "Gaming", NeedsRestart: false),
+                new("gaming.hags-on", "Turn on hardware-accelerated GPU scheduling (HAGS)", "Gaming · Graphics", NeedsRestart: true),
+            ];
+        }
 
-        public Task<SpotTestResult> RunSpotTestAsync(IProgress<SpotRunProgress>? progress = null, CancellationToken cancellation = default) =>
-            throw new NotImplementedException();
+        public SpotTestResult StartSpotTest(string gameId, string tweakId)
+        {
+            LastCall = $"StartSpotTest {gameId} {tweakId}";
+            return SpotTested;
+        }
 
-        public SpotTestResult RunSpotTestAgain(string gameId, int run) => throw new NotImplementedException();
+        public async Task<SpotTestResult> RunSpotTestAsync(IProgress<SpotRunProgress>? progress = null, CancellationToken cancellation = default)
+        {
+            LastCall = "RunSpotTest";
+            LongJobStarted.TrySetResult();
+            progress?.Report(new(3, 7, SpotSide.On, WarmUp: false, Ended: false));
+            if (HoldLongJob is not null)
+                await HoldLongJob.Task.WaitAsync(cancellation);
+            progress?.Report(new(3, 7, SpotSide.On, WarmUp: false, Ended: true));
+            return SpotTested;
+        }
 
-        public SpotTestResult EndSpotTest() => throw new NotImplementedException();
+        public SpotTestResult RunSpotTestAgain(string gameId, int run)
+        {
+            LastCall = $"RunSpotTestAgain {gameId} {run}";
+            return SpotTested;
+        }
+
+        public SpotTestResult EndSpotTest()
+        {
+            LastCall = "EndSpotTest";
+            return SpotTested;
+        }
 
         public MousePollingResult SaveMousePolling(MousePollingResult result)
         {

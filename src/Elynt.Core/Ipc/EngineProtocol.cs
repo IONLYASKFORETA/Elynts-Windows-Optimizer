@@ -104,6 +104,11 @@ namespace Elynt.Core.Ipc;
 [JsonDerivedType(typeof(SetMeasuringRequest), "setMeasuring")]
 [JsonDerivedType(typeof(ClearSessionsRequest), "clearSessions")]
 [JsonDerivedType(typeof(WatchLiveRequest), "watchLive")]
+[JsonDerivedType(typeof(ListSpotTestChangesRequest), "listSpotTestChanges")]
+[JsonDerivedType(typeof(StartSpotTestRequest), "startSpotTest")]
+[JsonDerivedType(typeof(RunSpotTestRequest), "runSpotTest")]
+[JsonDerivedType(typeof(RunSpotTestAgainRequest), "runSpotTestAgain")]
+[JsonDerivedType(typeof(EndSpotTestRequest), "endSpotTest")]
 [JsonDerivedType(typeof(ListChecksRequest), "listChecks")]
 [JsonDerivedType(typeof(DismissCheckRequest), "dismissCheck")]
 [JsonDerivedType(typeof(ShowCheckAgainRequest), "showCheckAgain")]
@@ -241,6 +246,7 @@ public sealed record SetCpuAutoApplyRequest(bool On) : EngineRequest;
 [JsonDerivedType(typeof(DriverInstallProgressEvent), "driverInstallProgress")]
 [JsonDerivedType(typeof(LiveReadoutEvent), "liveReadout")]
 [JsonDerivedType(typeof(TestProgressEvent), "testProgress")]
+[JsonDerivedType(typeof(SpotRunEvent), "spotRun")]
 public abstract record EngineEvent;
 
 public sealed record InstallProgressEvent(InstallProgress Progress) : EngineEvent;
@@ -255,6 +261,9 @@ public sealed record LiveReadoutEvent(LiveReadout Readout) : EngineEvent;
 
 /// <summary>How far a test the user started from PC checks has got. Every such test streams this one event.</summary>
 public sealed record TestProgressEvent(TestProgress Progress) : EngineEvent;
+
+/// <summary>A spot test run starting or ending, for the window's sounds (<see cref="RunSpotTestRequest"/>).</summary>
+public sealed record SpotRunEvent(SpotRunProgress Progress) : EngineEvent;
 
 /// <summary>
 /// One line from the service. <see cref="Error"/> is set only when the service itself failed. A line carrying
@@ -319,7 +328,9 @@ public sealed record EngineResponse(
     BufferbloatResult? BufferbloatTest = null,
     DriverLatencyResult? DriverLatencyTest = null,
     MousePollingResult? MousePolling = null,
-    Profiles.CoreChoice? CoreChoice = null)
+    Profiles.CoreChoice? CoreChoice = null,
+    SpotTestResult? SpotTest = null,
+    IReadOnlyList<SpotTestChange>? SpotTestChanges = null)
 {
     [JsonIgnore]
     public bool IsEvent => Event is not null;
@@ -434,6 +445,12 @@ public static class EngineProtocol
         ClearSessionsRequest clear => new(Measuring: engine.ClearSessions(clear.GameId)),
         WatchLiveRequest watch => new(Measuring: await engine.WatchLiveAsync(
             watch.GameId, Relay<LiveReadout>(r => new LiveReadoutEvent(r), sendEvent), cancellation)),
+        ListSpotTestChangesRequest list => new(SpotTestChanges: engine.ListSpotTestChanges(list.GameId)),
+        StartSpotTestRequest start => new(SpotTest: engine.StartSpotTest(start.GameId, start.TweakId)),
+        RunSpotTestRequest => new(SpotTest: await engine.RunSpotTestAsync(
+            Relay<SpotRunProgress>(p => new SpotRunEvent(p), sendEvent), cancellation)),
+        RunSpotTestAgainRequest again => new(SpotTest: engine.RunSpotTestAgain(again.GameId, again.Run)),
+        EndSpotTestRequest => new(SpotTest: engine.EndSpotTest()),
         ListChecksRequest list => new(Checks: engine.ListChecks(list.Desktop)),
         DismissCheckRequest dismiss => new(CheckResult: engine.DismissCheck(dismiss.Key)),
         ShowCheckAgainRequest show => new(CheckResult: engine.ShowCheckAgain(show.Key)),
@@ -456,7 +473,8 @@ public static class EngineProtocol
     public static bool IsLongRunning(EngineRequest request) =>
         request is RunRepairRequest or InstallDriverRequest or ScanCleanupRequest or CleanRequest
             or InstallPawnIoRequest or UninstallPawnIoRequest or CleanDriversRequest or RestoreDriversRequest
-            or RunCpuStressTestRequest or RunConnectionTestRequest or RunBufferbloatTestRequest or RunDriverLatencyTestRequest;
+            or RunCpuStressTestRequest or RunConnectionTestRequest or RunBufferbloatTestRequest or RunDriverLatencyTestRequest
+            or RunSpotTestRequest;
 
     /// <summary>
     /// Whether the command is a stream: it sends events for as long as something lasts (a game's live readout, until the
