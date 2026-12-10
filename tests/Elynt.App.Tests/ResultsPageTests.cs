@@ -58,7 +58,8 @@ public sealed class ResultsPageTests : IAsyncLifetime
         var valorant = page.Games[0];
         Assert.True(valorant.LastFailed);
         Assert.Equal(("Not enough play yet", "About 4 more play sessions after the changes"), (valorant.Pill!.Text, valorant.Detail));
-        Assert.StartsWith("Today, ", valorant.When);
+        // Played within the last hour, so just after midnight it started yesterday.
+        Assert.Matches("^(Today|Yesterday), ", valorant.When);
 
         var fortnite = page.Games[1];
         Assert.Equal("1% lows up, average FPS about the same", fortnite.Detail);
