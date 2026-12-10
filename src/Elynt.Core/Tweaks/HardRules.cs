@@ -62,7 +62,7 @@ public static partial class HardRules
 
     private static readonly HashSet<string> PacketCaptureServices = new(StringComparer.OrdinalIgnoreCase)
     {
-        "npcap", "npcap_wifi", "npf", "WinDivert",
+        "npcap", "npcap_wifi", "npf",
     };
 
     private static bool IsPacketCaptureDriver(string file)
@@ -72,7 +72,7 @@ public static partial class HardRules
                name.StartsWith("WinDivert", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".sys", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>Why the app never changes this service or driver, or null when it may.</summary>
+    /// <summary>Why the app never changes this service or driver, or null when it may. WinDivert's services carry its version.</summary>
     private static string? ServiceViolation(string name) =>
         OnlinePlayServices.TryGetValue(name, out var why) ? why
         : PacketCaptureServices.Contains(name) || name.StartsWith("WinDivert", StringComparison.OrdinalIgnoreCase)
@@ -230,12 +230,12 @@ public static partial class HardRules
     }
 
     private const string ExploitProtectionReason =
-        "exploit protection and Control Flow Guard are never turned off or changed: games gain nothing measured from it, " +
+        "exploit protection and Control Flow Guard are never turned off or changed: no test shows games gaining from it, " +
         "it lowers the PC's security, and Riot Vanguard won't start without them (VAN 9002)";
 
     private const string SpectreReason =
-        "Spectre and Meltdown protections are never turned off or changed: it reopens attacks on the PC, and no " +
-        "reputable test shows games gaining from it";
+        "Spectre and Meltdown protections are never turned off or changed: no reputable test shows games gaining from " +
+        "it, and it reopens attacks on the PC";
 
     private const string FirewallBlockReason =
         "firewall rules that block game servers or relays are never added: they can break matchmaking, and no game " +

@@ -907,9 +907,13 @@ public static class SamplePc
         return pc;
     }
 
-    /// <summary>Reviewed services, one locked for anti-cheat, one Windows Update core, and a driver.</summary>
+    /// <summary>
+    /// Reviewed services, one locked for anti-cheat, one Windows Update core, one locked for online play (Wi-Fi
+    /// AutoConfig), and a driver.
+    /// </summary>
     private static FakeServiceManager Services() => new FakeServiceManager()
         .Add("SysMain", ServiceStart.Automatic, displayName: "SysMain")
+        .Add("WlanSvc", ServiceStart.Automatic, displayName: "WLAN AutoConfig")
         .Add("Spooler", ServiceStart.Automatic, displayName: "Print Spooler")
         .Add("WerSvc", ServiceStart.Manual, displayName: "Windows Error Reporting Service")
         .Add("wuauserv", ServiceStart.Manual, displayName: "Windows Update")
