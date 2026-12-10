@@ -30,7 +30,8 @@ internal static partial class Tour
     ];
 
     /// <param name="administrators">The sample service's answer about whoever connects, switched for the refused shots.</param>
-    public static async Task RunAsync(Application app, string output, FakeAdministratorCheck administrators)
+    /// <param name="repair">The sample PC's repair tools, one of which the tour holds part-way for the mid-job shots.</param>
+    public static async Task RunAsync(Application app, string output, FakeAdministratorCheck administrators, FakeRepairSystem repair)
     {
         await WaitUntilAsync(() => app.MainWindow is MainWindow { IsLoaded: true }, TimeSpan.FromSeconds(30), () => "the window to open");
         var window = (MainWindow)app.MainWindow;
@@ -64,9 +65,42 @@ internal static partial class Tour
         await ShootDriversCheckedAsync(window, model, output);
         await ShootConfirmationAsync(window, model, output);
         await CheckWaveHoldsStillAsync(window, model);
+        await ShootMidJobAsync(window, model, repair, output);
         // Last: the window has nothing else to show once refused.
         await ShootRefusedAsync(window, model, administrators, output);
         window.Close();
+    }
+
+    /// <summary>
+    /// A long job part-way, at every size: system file repair held half way through SFC, really running over the
+    /// long-job connection, so Repair draws its step and bar and the sidebar its orange dot; then Home, with the dot on
+    /// Repair. Released and finished straight after, since a held job keeps every later long job waiting.
+    /// </summary>
+    private static async Task ShootMidJobAsync(MainWindow window, MainViewModel model, FakeRepairSystem repair, string output)
+    {
+        repair.Hold("sfc.exe", "Verification 45% complete.");
+        model.SelectedPage = Sections.Repair;
+        var tool = model.RepairTools.Single(t => t.View.Id == RepairToolIds.SystemFiles);
+        model.SelectedRepairTool = tool;
+        var running = model.RunRepairAsync(tool, tool.View.Id, confirmed: false);
+        await WaitUntilAsync(() => model.Jobs.TaskbarState == TaskbarState.Normal, TimeSpan.FromSeconds(30),
+            () => $"system file repair to get part-way ({tool.StepText})");
+        foreach (var size in Sizes)
+        {
+            (window.Width, window.Height) = (size.Width, size.Height);
+            foreach (var page in new[] { Sections.Repair, MainViewModel.Home })
+            {
+                model.SelectedPage = page;
+                await SettleAsync();
+                Shoot(window, Path.Combine(output, size.Name), $"mid-job-{Slug(page)}", screen: size.Name == "default");
+            }
+        }
+        repair.Release();
+        await running;
+        if (model.Jobs.Running.Count > 0 || tool.Result is not { Succeeded: true })
+            throw new InvalidOperationException($"System file repair didn't finish, or its dot stayed ({tool.Result?.Summary}).");
+        tool.Result = null;
+        tool.Output.Clear();
     }
 
     /// <summary>
