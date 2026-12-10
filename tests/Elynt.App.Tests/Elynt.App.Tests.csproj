@@ -27,6 +27,7 @@
     <Compile Include="..\..\src\Elynt.App\TrayNoteSettings.cs" Link="App\TrayNoteSettings.cs" />
     <Compile Include="..\..\src\Elynt.App\MousePolling.cs" Link="App\MousePolling.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\ObservableObject.cs" Link="App\ViewModels\ObservableObject.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\LongJobs.cs" Link="App\ViewModels\LongJobs.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\TweakItemViewModel.cs" Link="App\ViewModels\TweakItemViewModel.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\ChoiceOptionViewModel.cs" Link="App\ViewModels\ChoiceOptionViewModel.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\CleanupPageViewModel.cs" Link="App\ViewModels\CleanupPageViewModel.cs" />
