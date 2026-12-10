@@ -101,16 +101,13 @@ internal sealed class ConnectionTests(NetworkAdapters network, TimeProvider cloc
     /// </summary>
     private static readonly IPAddress Toward = IPAddress.Parse("8.8.8.8");
 
-    /// <summary>Windows' own hops for an echo.</summary>
-    private const int Ttl = 128;
-
     /// <summary>The ISP's first router is within this many hops, double NAT included.</summary>
     private const int MaxHops = 6;
 
     /// <summary>The traceroute stops after this many hops in a row with no answer.</summary>
     private const int SilentHops = 3;
 
-    private bool _pingFailed;
+    private readonly Echoes _echoes = new(network.Pinger, log);
 
     public async Task<ConnectionTestResult> CheckAsync(IProgress<TestProgress>? progress, CancellationToken cancellation)
     {
@@ -133,15 +130,13 @@ internal sealed class ConnectionTests(NetworkAdapters network, TimeProvider cloc
         return new(ranAt, routerView, ispView, problem, Diagnosis(problem, routerView, isp));
     }
 
+    /// <summary>The diagnosis, or which router didn't answer when it can't tell.</summary>
     private static string Diagnosis(ConnectionProblem problem, PingTarget router, IPAddress? isp) => problem switch
     {
-        ConnectionProblem.None => "Steady to your router and past it to your ISP: your home network and your line are fine.",
-        ConnectionProblem.Home => "The spikes start at your router, so the problem is at home: Wi-Fi, a cable or the router. A cable instead of Wi-Fi helps most.",
-        ConnectionProblem.BusyLine => "Your router is steady but the line past it spikes, so the line is busy: something on your network may be " +
-                                      "downloading or uploading. The bufferbloat test shows how much lag a busy line adds.",
-        _ when router.Numbers is null => "Your router doesn't answer ping, so the test can't tell where a problem is.",
-        _ when isp is null => "Your router is steady. Your ISP's first router couldn't be found, so the line past your router can't be tested from here.",
-        _ => "Your router is steady. Your ISP's first router doesn't answer ping, so the line past your router can't be tested from here.",
+        ConnectionProblem.CantTell when router.Numbers is null => "Your router doesn't answer ping, so the test can't tell where a problem is.",
+        ConnectionProblem.CantTell when isp is null => "Your router is steady. Your ISP's first router couldn't be found, so the line past your router can't be tested from here.",
+        ConnectionProblem.CantTell => "Your router is steady. Your ISP's first router doesn't answer ping, so the line past your router can't be tested from here.",
+        _ => ConnectionWords.Of(problem, Reach.Isp),
     };
 
     public async Task<BufferbloatResult> BufferbloatAsync(IProgress<TestProgress>? progress, CancellationToken cancellation)
@@ -164,17 +159,17 @@ internal sealed class ConnectionTests(NetworkAdapters network, TimeProvider cloc
             // Stops early when the ISP doesn't answer ping, rather than asking for a speed test it can't measure.
             stopWhen: series => series[0][1].Silent);
         var (idleIsp, busyIsp) = (pinged[0][1].Answered(), pinged[1][1].Answered());
-        if (idleIsp.Count == 0 || busyIsp.Count == 0)
+        if (idleIsp.Length == 0 || busyIsp.Length == 0)
             return new(ranAt, BufferbloatGrade.CantTell,
                 "Your ISP's first router doesn't answer ping, so the test can't see your line.") { Isp = isp.ToString() };
 
-        var idle = PingSeries.Median(idleIsp);
-        var busy = PingSeries.Percentile(busyIsp, 0.9);
+        var idle = Statistics.MedianOfSorted(idleIsp);
+        var busy = Statistics.PercentileOfSorted(busyIsp, 0.9);
         var increase = Math.Max(0, busy - idle);
         var grade = increase < FineUnderMs ? BufferbloatGrade.Fine : increase <= BloatOverMs ? BufferbloatGrade.Some : BufferbloatGrade.Bufferbloat;
         var (idleRouter, busyRouter) = (pinged[0][0].Answered(), pinged[1][0].Answered());
-        double? routerIdle = idleRouter.Count > 0 ? PingSeries.Median(idleRouter) : null;
-        double? routerBusy = busyRouter.Count > 0 ? PingSeries.Percentile(busyRouter, 0.9) : null;
+        double? routerIdle = idleRouter.Length > 0 ? Statistics.MedianOfSorted(idleRouter) : null;
+        double? routerBusy = busyRouter.Length > 0 ? Statistics.PercentileOfSorted(busyRouter, 0.9) : null;
         var routerRose = routerBusy - routerIdle >= FineUnderMs;
         log.LogInformation("Bufferbloat test: idle {Idle} ms, busy {Busy} ms, {Grade}", idle, busy, grade);
         return new(ranAt, grade, Verdict(grade, increase, routerRose))
@@ -218,21 +213,10 @@ internal sealed class ConnectionTests(NetworkAdapters network, TimeProvider cloc
     /// </summary>
     private async Task<IPAddress?> FindIspAsync(IPAddress router, CancellationToken cancellation)
     {
-        var silent = 0;
-        for (var ttl = 1; ttl <= MaxHops && silent < SilentHops; ttl++)
+        await foreach (var hop in _echoes.HopsAsync(Toward, MaxHops, SilentHops, cancellation))
         {
-            var answer = await PingOnceAsync(Toward, ttl, cancellation);
-            if (answer.Outcome == PingOutcome.Reply)
-                break;
-            if (answer is { Outcome: PingOutcome.TtlExpired, From: { } from })
-            {
-                var hop = PingSeries.Plain(from);
-                if (PingSeries.IsIspHop(hop, router))
-                    return hop;
-                silent = 0;
-            }
-            else
-                silent++;
+            if (PingSeries.IsIspHop(hop, router))
+                return hop;
         }
         log.LogInformation("No router past the home network answered on the way to {Toward}", Toward);
         return null;
@@ -272,7 +256,7 @@ internal sealed class ConnectionTests(NetworkAdapters network, TimeProvider cloc
                 while (tick >= start + phases[phase].Seconds)
                     start += phases[phase++].Seconds;
                 foreach (var target in series[phase].Where(target => !target.Silent))
-                    probes.Add(ProbeAsync(target, gate, cancellation));
+                    probes.Add(_echoes.ProbeAsync(target, gate, cancellation));
                 progress?.Report(new(testId, phases[phase].Step, start + phases[phase].Seconds - tick, (double)tick / total)
                 {
                     UserActs = phases[phase].UserActs,
@@ -290,32 +274,5 @@ internal sealed class ConnectionTests(NetworkAdapters network, TimeProvider cloc
             sent = [.. probes];
         await Task.WhenAll(sent);
         return series;
-    }
-
-    private async Task ProbeAsync(PingSeries target, Lock gate, CancellationToken cancellation)
-    {
-        var answer = await PingOnceAsync(target.Address, Ttl, cancellation);
-        lock (gate)
-            target.Add(answer.Outcome == PingOutcome.Reply ? answer.RoundTripMs : null);
-    }
-
-    /// <summary>One echo; one that fails outright (no network) counts as unanswered.</summary>
-    private async Task<PingAnswer> PingOnceAsync(IPAddress target, int ttl, CancellationToken cancellation)
-    {
-        try
-        {
-            return await network.Pinger.PingAsync(target, ttl, ConnectionWatch.ProbeTimeout, cancellation);
-        }
-        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            if (!_pingFailed)
-                log.LogWarning(ex, "A ping to {Target} failed", target);
-            _pingFailed = true;
-            return PingAnswer.None;
-        }
     }
 }

@@ -50,14 +50,14 @@ internal sealed class PingSeries(IPAddress address)
     public PingNumbers? Numbers()
     {
         var answered = Answered();
-        if (answered.Count == 0)
+        if (answered.Length == 0)
             return null;
-        var loss = (_probes.Count - answered.Count) * 100.0 / _probes.Count;
-        return new PingNumbers(Median(answered), Percentile(answered, 0.95) - answered[0], loss, _probes.Count);
+        var loss = (_probes.Count - answered.Length) * 100.0 / _probes.Count;
+        return new PingNumbers(Statistics.MedianOfSorted(answered), Statistics.PercentileOfSorted(answered, 0.95) - answered[0], loss, _probes.Count);
     }
 
     /// <summary>The answered round trips, lowest first.</summary>
-    public List<double> Answered() => [.. _probes.OfType<double>().Order()];
+    public double[] Answered() => [.. _probes.OfType<double>().Order()];
 
     /// <summary>As the connection check shows it: its address, numbers, and whether it doesn't answer ping.</summary>
     public PingTarget View() => new(Address.ToString(), Numbers()) { Silent = Silent };
@@ -65,17 +65,6 @@ internal sealed class PingSeries(IPAddress address)
     /// <summary>Spikes: jitter or loss enough to feel in a fast game.</summary>
     public static bool Spikes(PingNumbers? numbers) =>
         numbers is not null && (numbers.JitterMs >= SpikeMs || numbers.LossPercent >= SpikeLossPercent);
-
-    /// <summary>The middle of round trips sorted lowest first.</summary>
-    public static double Median(IReadOnlyList<double> sorted)
-    {
-        var middle = sorted.Count / 2;
-        return sorted.Count % 2 == 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-    }
-
-    /// <summary>The round trip a <paramref name="share"/> of them (0.95 for 95%) are at or under, of round trips sorted lowest first.</summary>
-    public static double Percentile(IReadOnlyList<double> sorted, double share) =>
-        sorted[Math.Max(0, (int)Math.Ceiling(sorted.Count * share) - 1)];
 
     /// <summary>An IPv4 address carried in IPv6 is read as IPv4.</summary>
     public static IPAddress Plain(IPAddress address) => address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;

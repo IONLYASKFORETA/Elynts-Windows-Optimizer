@@ -77,3 +77,46 @@ public enum ConnectionProblem
     /// <summary>Spikes at the server only: the route to it or the server, which nothing on the PC can fix.</summary>
     RouteOrServer,
 }
+
+/// <summary>How far a connection's pings reach, which its diagnosis names.</summary>
+internal enum Reach
+{
+    /// <summary>The game's server (or the last router before it, or its own packets): the connection check during play.</summary>
+    Server,
+
+    /// <summary>Valve's relay, which a Steam game's packets go through instead of its server.</summary>
+    Relay,
+
+    /// <summary>No further than the ISP's first router: Check my connection, which needs no game.</summary>
+    Isp,
+}
+
+/// <summary>
+/// Where a connection problem is, in plain words: the one wording for the connection check during play and Check my
+/// connection, so the two never tell the same split differently.
+/// </summary>
+internal static class ConnectionWords
+{
+    private const string BusyLine =
+        "Your router is steady but the line past it spikes, so the line is busy: something on your network may be downloading or uploading.";
+
+    /// <summary>
+    /// The diagnosis of <paramref name="problem"/> for pings that reach <paramref name="far"/>. Check my connection
+    /// words its own "can't tell", since it says which router didn't answer.
+    /// </summary>
+    public static string Of(ConnectionProblem problem, Reach far) => problem switch
+    {
+        ConnectionProblem.None => far switch
+        {
+            Reach.Isp => "Steady to your router and past it to your ISP: your home network and your line are fine.",
+            Reach.Relay => "Steady all the way to Valve's relay: nothing on this PC needs fixing.",
+            _ => "Steady all the way to the server: nothing on this PC needs fixing.",
+        },
+        ConnectionProblem.Home => "The spikes start at your router, so the problem is at home: Wi-Fi, a cable or the router. A cable instead of Wi-Fi helps most.",
+        ConnectionProblem.BusyLine => far == Reach.Isp ? $"{BusyLine} The bufferbloat test shows how much lag a busy line adds." : BusyLine,
+        ConnectionProblem.RouteOrServer => far == Reach.Relay
+            ? "Only Valve's relay spikes, so the problem is the route to it or Valve's network, which nothing on this PC can fix."
+            : "Only the server spikes, so the problem is the route to it or the server itself, which nothing on this PC can fix.",
+        _ => "Still measuring: the diagnosis needs 10 seconds of pings to the server.",
+    };
+}

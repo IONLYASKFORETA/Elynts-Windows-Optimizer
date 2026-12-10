@@ -21,13 +21,7 @@
                 <!-- A card per game: its name, where it was found and its anti-cheat, then whether it has a profile. Remove only
                      on games added by their .exe. -->
                 <ListBox Style="{StaticResource CardList}" ItemsSource="{Binding Shown}" SelectedItem="{Binding SelectedGame}"
-                         Margin="0,12,0,0" AutomationProperties.Name="Games">
-                    <!-- No scroller of its own: the page scrolls, so the mouse wheel works over the list too. -->
-                    <ListBox.Template>
-                        <ControlTemplate TargetType="ListBox">
-                            <ItemsPresenter />
-                        </ControlTemplate>
-                    </ListBox.Template>
+                         Margin="0,12,0,0" Template="{StaticResource NoScroller}" AutomationProperties.Name="Games">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <Grid>

@@ -158,7 +158,7 @@ public static partial class PlayChecks
     {
         if (reading is not { HottestC: { } top, TemperatureC: { } temperature, ClockMHz: { } clock } || temperature < top - NearTopC)
             return reading.Slowdowns;
-        var usual = Percentile(busy.Select(r => r.ClockMHz).OfType<int>().Select(v => (double)v), 0.9);
+        var usual = Statistics.Percentile(busy.Select(r => r.ClockMHz).OfType<int>().Select(v => (double)v), 0.9);
         return clock < usual * FallenClock ? reading.Slowdowns | GpuSlowdowns.Heat : reading.Slowdowns;
     }
 
@@ -194,7 +194,7 @@ public static partial class PlayChecks
             .Where(s => s is { Clock: > 0, Load: >= CpuBusyPercent })
             .Select(s => s.Clock!.Value)
             .ToList();
-        var usual = busy.Count == 0 ? 0 : Percentile(busy, 0.9);
+        var usual = busy.Count == 0 ? 0 : Statistics.Percentile(busy, 0.9);
         var dropped = busy.Where(clock => clock < usual * DroppedClock).ToList();
         var events = play.FirmwareLimits is { } count
             ? count switch
@@ -218,7 +218,7 @@ public static partial class PlayChecks
         if (Meaningful(dropped.Count, busy.Count, play.Every))
         {
             yield return new("", CheckState.Found, $"The processor slowed down in {play.Game}",
-                $"While busy it ran at about {Mhz(Percentile(dropped, 0.5))} instead of its usual {Mhz(usual)} for " +
+                $"While busy it ran at about {Mhz(Statistics.Percentile(dropped, 0.5))} instead of its usual {Mhz(usual)} for " +
                 $"{Percent(dropped.Count, busy.Count)} of the time.", read, "clock");
             yield break;
         }
@@ -375,12 +375,6 @@ public static partial class PlayChecks
         count > 0 && (double)count / of >= MeaningfulShare && every * count >= MeaningfulTime;
 
     private static double? Value(PlaySample sample, string id) => sample.Sensors.FirstOrDefault(s => s.Id == id)?.Value;
-
-    private static double Percentile(IEnumerable<double> values, double share)
-    {
-        var sorted = values.Order().ToArray();
-        return sorted.Length == 0 ? 0 : sorted[Math.Clamp((int)Math.Ceiling(share * sorted.Length) - 1, 0, sorted.Length - 1)];
-    }
 
     private static string Percent(int count, int of) => $"{Math.Round(100.0 * count / of).ToString(CultureInfo.InvariantCulture)}%";
 

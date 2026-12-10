@@ -18,7 +18,7 @@
                      Visibility reads the window's model: this panel's own DataContext is the selected tool. -->
                 <StackPanel Visibility="{Binding DataContext.HasRepairSelection, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Visible}}"
                             DataContext="{Binding SelectedRepairTool}">
-                    <TextBlock Style="{StaticResource Text.H2}" FontSize="19" Text="{Binding Name}" />
+                    <TextBlock Style="{StaticResource Text.PaneTitle}" Text="{Binding Name}" />
 
                     <!-- Labels, as on the tool's row: the restart need, the run time, then the opt-in mark. -->
                     <WrapPanel Margin="0,12,0,0">
@@ -154,7 +154,7 @@
                      exact change and undo. As above, Visibility reads the window's model, not the selected tweak. -->
                 <StackPanel Visibility="{Binding DataContext.HasSelection, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Visible}}"
                             DataContext="{Binding SelectedTweak}">
-                    <TextBlock Style="{StaticResource Text.H2}" FontSize="19" Text="{Binding Name}" />
+                    <TextBlock Style="{StaticResource Text.PaneTitle}" Text="{Binding Name}" />
 
                     <!-- Labels: the evidence tier, reversibility, each risk flag, then why the switch is locked, as on the row. -->
                     <WrapPanel Margin="0,12,0,0">
@@ -209,7 +209,7 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <!-- The same switch as the tweak's row, so the user can act while reading, and its state. -->
+                    <!-- The same switch as the tweak's row, so the user can act while reading, and what the row says beside it. -->
                     <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                         <CheckBox Style="{StaticResource Switch}" Margin="0,0,10,0"
                                   IsChecked="{Binding IsOn, Mode=TwoWay}" IsEnabled="{Binding IsEnabled}" theme:Switch.IsLocked="{Binding IsLocked}"
@@ -217,7 +217,8 @@
                                   Visibility="{Binding HasSwitch, Converter={StaticResource Visible}}" />
                         <Button Content="Choose a game…" Click="ApplyForGame" Padding="12,4" Margin="0,0,10,0"
                                 IsEnabled="{Binding IsEnabled}" Visibility="{Binding IsPerGame, Converter={StaticResource Visible}}" />
-                        <TextBlock Text="{Binding StateText}" FontSize="13" Foreground="{StaticResource Theme.Text}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding StateText}" FontSize="13" Foreground="{StaticResource Theme.Text}" VerticalAlignment="Center"
+                                   Visibility="{Binding HasStateText, Converter={StaticResource Visible}}" />
                     </StackPanel>
                     <TextBlock Text="{Binding NotApplicableReason}" Style="{StaticResource Text.Dim}" Margin="0,8,0,0"
                                Visibility="{Binding IsNotApplicable, Converter={StaticResource Visible}}" />
@@ -349,30 +350,8 @@
 
                     <TextBlock Style="{StaticResource Text.Label}" Text="EVIDENCE" />
                     <TextBlock Style="{StaticResource Text.Body}" Text="{Binding View.Evidence}" />
-                    <ItemsControl ItemsSource="{Binding View.Sources}" Margin="0,6,0,0" Focusable="False">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <TextBlock TextWrapping="Wrap" Margin="0,2" FontSize="12.5">
-                                    <Hyperlink NavigateUri="{Binding Url}" RequestNavigate="OpenLink">
-                                        <Hyperlink.Style>
-                                            <Style TargetType="Hyperlink">
-                                                <Setter Property="Foreground" Value="{StaticResource Theme.Orange}" />
-                                                <Setter Property="Cursor" Value="Hand" />
-                                                <Setter Property="TextDecorations" Value="{x:Null}" />
-                                                <Style.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter Property="TextDecorations" Value="Underline" />
-                                                    </Trigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Hyperlink.Style>
-                                        <Run Text="&#xE8A7;" FontFamily="{StaticResource Theme.IconFont}" FontSize="11" />
-                                        <Run Text="{Binding Title, Mode=OneWay}" />
-                                    </Hyperlink>
-                                </TextBlock>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    <ItemsControl ItemsSource="{Binding View.Sources}" ItemTemplate="{StaticResource SourceLink}"
+                                  Hyperlink.RequestNavigate="OpenLink" Margin="0,6,0,0" Focusable="False" />
 
                     <TextBlock Style="{StaticResource Text.Label}" Text="EXACT CHANGE" />
                     <Border Style="{StaticResource CodeBox}">

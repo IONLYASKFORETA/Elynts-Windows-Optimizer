@@ -208,6 +208,7 @@ public sealed class WindowsProcesses : IProcesses
         public const uint CreateUnicodeEnvironment = 0x00000400;
         public const uint SnapProcess = 0x00000002;
 
+        /// <summary>PROCESSENTRY32W: one process in a Toolhelp snapshot, with its id, its parent's and its .exe's name.</summary>
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         public struct ProcessEntry
         {
@@ -246,6 +247,10 @@ public sealed class WindowsProcesses : IProcesses
         public const uint PowerThrottlingCurrentVersion = 1;
         public const uint PowerThrottlingExecutionSpeed = 0x1;
 
+        /// <summary>
+        /// PROCESS_POWER_THROTTLING_STATE: which kinds of power throttling the process decides for itself (ControlMask),
+        /// and which of those are on (StateMask).
+        /// </summary>
         [StructLayout(LayoutKind.Sequential)]
         public struct PowerThrottlingState
         {

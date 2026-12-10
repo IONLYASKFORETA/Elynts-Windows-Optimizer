@@ -104,9 +104,9 @@ public sealed partial class Engine
         samples.RemoveAt(0);
         var reading = new SignInReading(
             signedInAt,
-            BeforeAndAfter.Median([.. samples.Select(s => (double)s.Programs)]),
-            BeforeAndAfter.Median([.. samples.Select(s => s.MemoryInUseGb)]),
-            BeforeAndAfter.Median([.. samples.Select(s => s.CpuPercent)]),
+            Statistics.Median(samples.Select(s => (double)s.Programs)),
+            Statistics.Median(samples.Select(s => s.MemoryInUseGb)),
+            Statistics.Median(samples.Select(s => s.CpuPercent)),
             Versioned(() => system.System.OsBuild),
             Versioned(GpuDriver));
         _thisPc.Update(book => book.SignIns.Any(s => s.SignedInAt == signedInAt) ? book : book with { SignIns = [.. book.SignIns, reading] });

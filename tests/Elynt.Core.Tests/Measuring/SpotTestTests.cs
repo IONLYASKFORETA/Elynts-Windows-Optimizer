@@ -257,6 +257,22 @@ public sealed class SpotTestTests : IDisposable
         Assert.False((await NewEngine().RunSpotTestAsync(null, ct)).Succeeded);
     }
 
+    [Fact(Timeout = 10_000)]
+    public async Task A_change_that_cant_be_switched_back_off_as_the_test_ends_says_so()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        NewEngine().StartSpotTest(Valorant, GameMode);
+        _events.Start(1, Valorant, User);
+        await PlayRunAsync(NewEngine().RunSpotTestAsync(null, ct), 140, ct);
+        await PlayRunAsync(NewEngine().RunSpotTestAsync(null, ct), 100, ct);
+        _registry.FailOnceAfter(0);
+
+        var ended = NewEngine().EndSpotTest();
+
+        Assert.StartsWith("Ended the spot test of 'Keep Game Mode on' in VALORANT. Keep Game Mode on couldn't be switched back off: ", ended.Message);
+        Assert.True(IsOn(GameMode));
+    }
+
     [Fact]
     public void The_changes_offered_are_the_instant_ones_first_on_now_too_then_those_that_need_a_restart_and_are_off()
     {

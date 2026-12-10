@@ -294,7 +294,7 @@
                                                    Margin="0,0,12,0" Text="&#xE7BA;" />
                                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
                                             <TextBlock Style="{StaticResource Text.Dim}" VerticalAlignment="Center" Text="{Binding Page}" />
-                                            <TextBlock Style="{StaticResource Text.Icon}" FontSize="11" Margin="6,1,0,0" Foreground="{StaticResource Theme.TextDim}"
+                                            <TextBlock Style="{StaticResource Text.Icon}" FontSize="12" Margin="6,1,0,0" Foreground="{StaticResource Theme.TextDim}"
                                                        Text="&#xE76C;" />
                                         </StackPanel>
                                         <TextBlock FontSize="13.5" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding Text}" />

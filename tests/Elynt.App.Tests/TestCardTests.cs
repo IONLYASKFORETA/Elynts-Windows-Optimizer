@@ -341,18 +341,36 @@ public sealed class TestCardTests : IAsyncLifetime
         var card = CheckTestCards.Bufferbloat();
 
         card.Begin();
-        Assert.Equal(("Starting…", false, 0.0), (card.Line, card.ShowsLinks, card.Fraction));
+        Assert.Equal(("Starting…", false, 0.0), (card.Line, card.ShowsLinks, card.Job.Value));
 
         card.Report(new TestProgress(TestIds.Bufferbloat, "Measuring your line while it's quiet", 7, 0.05));
         Assert.Equal(("Measuring your line while it's quiet · 7 s left", false), (card.Line, card.ShowsLinks));
 
         card.Report(new TestProgress(TestIds.Bufferbloat, "Run a speed test now", 47, 0.3) { UserActs = true });
-        Assert.Equal(("Run a speed test now · 47 s left", true, 0.3), (card.Line, card.ShowsLinks, card.Fraction));
+        Assert.Equal(("Run a speed test now · 47 s left", true, 0.3), (card.Line, card.ShowsLinks, card.Job.Value));
         Assert.Equal(["Waveform Bufferbloat Test", "Cloudflare Speed Test"], card.Links.Select(link => link.Title));
 
         card.Fail("The test didn't finish.");
         card.Report(new TestProgress(TestIds.Bufferbloat, "Run a speed test now", 46, 0.31) { UserActs = true });
         Assert.Equal(("The test didn't finish.", false, true), (card.Line, card.ShowsLinks, card.CanStart));
+    }
+
+    [Fact]
+    public void A_running_card_draws_its_steps_as_a_job_bar_with_a_dot_on_PC_checks_until_it_finishes()
+    {
+        var jobs = new LongJobs();
+        var card = CheckTestCards.Bufferbloat(jobs);
+
+        card.Begin();
+        var starting = (card.Job.IsRunning, card.Job.IsIndeterminate, jobs.Running[PcChecksPageViewModel.Page]);
+        card.Report(new TestProgress(TestIds.Bufferbloat, "Run a speed test now", 47, 0.3) { UserActs = true });
+        var reported = (card.Job.Value, card.Job.IsIndeterminate, jobs.Running[PcChecksPageViewModel.Page]);
+        card.Finish(new TestOutcome("Last: 12 ms more when busy", "Some bufferbloat", true, [], "A busy line adds lag.", null, _clock.GetUtcNow()));
+
+        Assert.Equal((true, true, "Bufferbloat test: Starting…"), starting);
+        Assert.Equal((0.3, false, "Bufferbloat test: Run a speed test now · 47 s left"), reported);
+        Assert.Equal((false, TaskbarState.None), (card.Job.IsRunning, jobs.TaskbarState));
+        Assert.Empty(jobs.Running);
     }
 
     [Fact]

@@ -5,7 +5,6 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:Elynt.App.ViewModels"
-             xmlns:core="clr-namespace:Elynt.Core.Tweaks;assembly=Elynt.Core"
              xmlns:local="clr-namespace:Elynt.App.Pages"
              xmlns:app="clr-namespace:Elynt.App">
     <UserControl.Resources>
@@ -35,13 +34,7 @@
                     <TextBlock Style="{StaticResource Text.Label}" Margin="0,0,0,6" Text="TESTS YOU START" />
                     <ListBox Style="{StaticResource CardList}" ItemContainerStyle="{StaticResource TestCard}" ItemsSource="{Binding PcChecks.Tests}"
                              SelectedItem="{Binding PcChecks.SelectedTest}" ScrollViewer.CanContentScroll="False"
-                             AutomationProperties.Name="Tests you start">
-                        <!-- No scroller of its own: the page scrolls. -->
-                        <ListBox.Template>
-                            <ControlTemplate TargetType="ListBox">
-                                <ItemsPresenter />
-                            </ControlTemplate>
-                        </ListBox.Template>
+                             Template="{StaticResource NoScroller}" AutomationProperties.Name="Tests you start">
                         <ListBox.ItemsPanel>
                             <ItemsPanelTemplate>
                                 <UniformGrid Columns="{Binding TestColumns, RelativeSource={RelativeSource AncestorType=local:PcChecksPage}}" Margin="0,0,-6,0" />
@@ -53,21 +46,10 @@
                                     <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"
                                                Foreground="{StaticResource Theme.Text}" />
                                     <TextBlock Style="{StaticResource Text.Dim}" Margin="0,3,0,0" Text="{Binding Line}" />
-                                    <ProgressBar Style="{StaticResource Meter}" Margin="0,8,0,0" Value="{Binding Fraction, Mode=OneWay}"
-                                                 Visibility="{Binding IsRunning, Converter={StaticResource Visible}}" />
-                                    <ItemsControl ItemsSource="{Binding Links}" Margin="0,6,0,0" Focusable="False"
-                                                  Visibility="{Binding ShowsLinks, Converter={StaticResource Visible}}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate DataType="{x:Type core:Source}">
-                                                <TextBlock TextWrapping="Wrap" Margin="0,2" FontSize="12.5">
-                                                    <Hyperlink Style="{StaticResource Link}" NavigateUri="{Binding Url}" RequestNavigate="OpenLink">
-                                                        <Run Text="&#xE8A7;" FontFamily="{StaticResource Theme.IconFont}" FontSize="11" />
-                                                        <Run Text="{Binding Title, Mode=OneWay}" />
-                                                    </Hyperlink>
-                                                </TextBlock>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
+                                    <ContentControl Content="{Binding Job}" ContentTemplate="{StaticResource JobBar}" Focusable="False" />
+                                    <ItemsControl ItemsSource="{Binding Links}" ItemTemplate="{StaticResource SourceLink}"
+                                                  Hyperlink.RequestNavigate="OpenLink" Margin="0,6,0,0" Focusable="False"
+                                                  Visibility="{Binding ShowsLinks, Converter={StaticResource Visible}}" />
                                     <Button Content="{Binding Button}" Click="StartTest" IsEnabled="{Binding CanStart}" Padding="12,4"
                                             Margin="0,10,0,0" HorizontalAlignment="Left" AutomationProperties.Name="{Binding Button}" />
                                 </StackPanel>
@@ -88,13 +70,7 @@
 
                 <ListBox Style="{StaticResource CardList}" ItemsSource="{Binding Source={StaticResource ChecksBySection}}"
                          SelectedItem="{Binding PcChecks.SelectedCheck}" ScrollViewer.CanContentScroll="False"
-                         AutomationProperties.Name="PC checks">
-                    <!-- No scroller of its own: the page scrolls, so the mouse wheel works over the list too. -->
-                    <ListBox.Template>
-                        <ControlTemplate TargetType="ListBox">
-                            <ItemsPresenter />
-                        </ControlTemplate>
-                    </ListBox.Template>
+                         Template="{StaticResource NoScroller}" AutomationProperties.Name="PC checks">
                     <!-- Each section under its small-caps header with its count; OK is folded away, its line saying how many
                          checks found nothing. -->
                     <ListBox.GroupStyle>

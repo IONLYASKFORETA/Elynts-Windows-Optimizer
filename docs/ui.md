@@ -41,12 +41,16 @@ rather than to the page's resources (CI fails on a colour outside `Theme/`).
   run time; a StaticResource keeps the still one). Only on accents: switches that are on, meters, the selected row's
   edge, the top strip, Home's big numbers. Button faces use its twin `Theme.ButtonWave` (through `Button.Primary`),
   which turns a darker orange so white labels stay readable; it moves in step. Text, backgrounds and cards stay plain.
-- **Text:** `Text.H1` (page title, set by the window), `Text.H2`, `Text.Body` and `Text.Dim` (both wrap at the reading
+- **Text:** `Text.H1` (page title, set by the window), `Text.H2`, `Text.PaneTitle` (the detail pane's title: the
+  selected tweak, check, test, game or change), `Text.Body` and `Text.Dim` (both wrap at the reading
   width, held to the left), `Text.Label` (small-caps heading: write the text in CAPITALS), `Text.Icon` (Segoe Fluent
   Icons glyphs), `Text.Lock` (the lock glyph a locked switch and a protected service show), `Text.Message` (the answer
   to the last action; takes no room while empty), `RowStatus` (a row's own status on its right: an app's install, a
-  repair tool's run), `Link` (a Hyperlink), `BigNumber` (Home's tile counts and the live readout's FPS, in the accent
-  wave; set `Theme.Text` for a plain one). Nothing smaller than 12 px, Windows' smallest text.
+  repair tool's run), `Link` (a Hyperlink; `LinkGlyph` styles the "opens in the browser" glyph Run at its start),
+  `SourceLink` (a source's Title and Url as a `Link` with that glyph, as the ItemTemplate of a list of sources: give the
+  list `Hyperlink.RequestNavigate="OpenLink"`, which the link's click bubbles up to), `BigNumber` (Home's tile counts and
+  the live readout's FPS, in the accent wave; set `Theme.Text` for a plain one). Nothing smaller than 12 px, Windows'
+  smallest text, glyphs included.
 - **Page:** `PageColumn` (a ContentControl around a page's content: full width up to the rows width, then held to
   the left; see "Sizes").
 - **Boxes:** `Card`, `Pill` (sets its text to 12 px: leave the TextBlock's size unset), `Pill.Warning` (orange: a risk),
@@ -69,7 +73,7 @@ rather than to the page's resources (CI fails on a colour outside `Theme/`).
     Give the Expander an `AutomationProperties.Name`, which its header takes.
 - **Controls:** `Switch` (a CheckBox as an on/off switch; give a locked one `theme:Switch.IsLocked="{Binding IsLocked}"`
   so it shows a lock rather than fading like a busy one), `Segmented` + `Segment` (a pick-one row's choice: an
-  ItemsControl of Buttons, the chosen one in the button wave), `Button.Primary` (button wave), `Button.Destructive`
+  ItemsControl of Buttons, the chosen one in the button wave; side by side, or one under another where they don't fit), `Button.Primary` (button wave), `Button.Destructive`
   (red), `Button.Icon` (a quiet glyph button on a row, such as the "×" that takes an app off a profile; give it an
   `AutomationProperties.Name`, which is also its tooltip), and a plain Button as the secondary form. One strong button (primary or red) per screen at most, for the next
   step: a rare action, or one guarded by its own confirmation (Scan, Delete, Restore everything), stays plain. When

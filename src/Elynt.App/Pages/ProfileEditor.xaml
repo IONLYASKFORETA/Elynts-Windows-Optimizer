@@ -19,7 +19,7 @@
     </UserControl.Resources>
 
     <StackPanel>
-        <TextBlock Style="{StaticResource Text.H2}" FontSize="19" Text="{Binding SelectedGame.Name}" />
+        <TextBlock Style="{StaticResource Text.PaneTitle}" Text="{Binding SelectedGame.Name}" />
         <TextBlock Style="{StaticResource Text.Dim}" Margin="0,4,0,0" Text="{Binding SelectedGame.Detail}" />
         <TextBlock Style="{StaticResource Faint}" Margin="0,4,0,0" Text="{Binding ExePath}"
                    Visibility="{Binding CanEdit, Converter={StaticResource Visible}}" />

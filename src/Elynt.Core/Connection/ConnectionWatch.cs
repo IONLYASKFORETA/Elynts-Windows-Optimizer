@@ -32,9 +32,6 @@ public sealed class ConnectionWatch : IDisposable
     /// </summary>
     private const int ServerPackets = 50;
 
-    /// <summary>Windows' own hops for an echo.</summary>
-    private const int Ttl = 128;
-
     /// <summary>A traceroute goes no further than this many hops, as Windows' tracert.</summary>
     private const int MaxHops = 30;
 
@@ -60,6 +57,7 @@ public sealed class ConnectionWatch : IDisposable
     private readonly bool _relay;
     private readonly NetworkAdapters _network;
     private readonly ILogger _log;
+    private readonly Echoes _echoes;
     private readonly Action<ConnectionCheck>? _live;
     private readonly Action<IReadOnlyList<ProgramRate>>? _liveUse;
     private readonly ConnectionUse _use;
@@ -78,7 +76,6 @@ public sealed class ConnectionWatch : IDisposable
     private IPAddress? _lastHop;
     private PingSeries? _lastRouter;
     private bool _stopped;
-    private bool _pingFailed;
     private IReadOnlyList<ProgramRate> _rates = [];
 
     private ConnectionWatch(
@@ -88,6 +85,7 @@ public sealed class ConnectionWatch : IDisposable
         _relay = relay;
         _network = network;
         _log = log;
+        _echoes = new Echoes(network.Pinger, log);
         _live = live;
         _liveUse = liveUse;
         _use = new ConnectionUse(processId, network.Events, log);
@@ -148,8 +146,8 @@ public sealed class ConnectionWatch : IDisposable
         _use.Add(packet);
         if (packet.ProcessId != _processId)
             return;
-        var remote = Plain(packet.Remote);
-        if (!IsInternet(remote))
+        var remote = PingSeries.Plain(packet.Remote);
+        if (!PingSeries.IsInternet(remote))
             return;
         lock (_gate)
         {
@@ -186,7 +184,7 @@ public sealed class ConnectionWatch : IDisposable
             ForgetOldArrivals();
         }
         foreach (var target in targets)
-            _ = ProbeAsync(target);
+            _ = _echoes.ProbeAsync(target, _gate, _stopping.Token);
 
         ConnectionCheck? check;
         lock (_gate)
@@ -261,19 +259,14 @@ public sealed class ConnectionWatch : IDisposable
     private async Task TraceAsync(IPAddress server)
     {
         var hops = new List<IPAddress>();
-        var silent = 0;
-        for (var ttl = 1; ttl <= MaxHops && silent < SilentHops; ttl++)
+        try
         {
-            var answer = await PingAsync(server, ttl);
-            if (answer.Outcome == PingOutcome.Reply || _stopping.IsCancellationRequested)
-                break;
-            if (answer is { Outcome: PingOutcome.TtlExpired, From: { } hop })
-            {
-                hops.Add(Plain(hop));
-                silent = 0;
-            }
-            else
-                silent++;
+            await foreach (var hop in _echoes.HopsAsync(server, MaxHops, SilentHops, _stopping.Token))
+                hops.Add(hop);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
         }
 
         lock (_gate)
@@ -286,35 +279,6 @@ public sealed class ConnectionWatch : IDisposable
             var pastIsp = isp is null ? -1 : hops.IndexOf(isp);
             _lastHop = hops.Skip(pastIsp + 1).LastOrDefault(h => !h.Equals(server) && !h.Equals(_router?.Address));
             _traced = true;
-        }
-    }
-
-    private async Task ProbeAsync(PingSeries target)
-    {
-        var answer = await PingAsync(target.Address, Ttl);
-        if (_stopping.IsCancellationRequested)
-            return;
-        lock (_gate)
-            target.Add(answer.Outcome == PingOutcome.Reply ? answer.RoundTripMs : null);
-    }
-
-    /// <summary>One echo; one that fails outright (no network) counts as unanswered.</summary>
-    private async Task<PingAnswer> PingAsync(IPAddress target, int ttl)
-    {
-        try
-        {
-            return await _network.Pinger.PingAsync(target, ttl, ProbeTimeout, _stopping.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            return PingAnswer.None;
-        }
-        catch (Exception ex)
-        {
-            if (!_pingFailed)
-                _log.LogWarning(ex, "A ping to {Target} failed", target);
-            _pingFailed = true;
-            return PingAnswer.None;
         }
     }
 
@@ -332,14 +296,14 @@ public sealed class ConnectionWatch : IDisposable
 
         // The far end: the server's pings, the last router's in their place, or the game's own packets.
         var (far, ready) = downstream is not null ? (downstream.JitterMs >= SpikeMs || downstream.Stalls > 0, downstream.Packets > 0 && Span() >= DiagnoseAfter)
-            : lastRouter is not null ? (Spikes(lastRouter.Numbers), _lastRouter!.Count >= DiagnoseAfter && lastRouter.Numbers is not null)
-            : (Spikes(server.Numbers), _server.Count >= DiagnoseAfter && server.Numbers is not null);
+            : lastRouter is not null ? (PingSeries.Spikes(lastRouter.Numbers), _lastRouter!.Count >= DiagnoseAfter && lastRouter.Numbers is not null)
+            : (PingSeries.Spikes(server.Numbers), _server.Count >= DiagnoseAfter && server.Numbers is not null);
         var problem = !ready ? ConnectionProblem.CantTell
-            : Spikes(router.Numbers) ? ConnectionProblem.Home
-            : Spikes(isp.Numbers) ? ConnectionProblem.BusyLine
+            : PingSeries.Spikes(router.Numbers) ? ConnectionProblem.Home
+            : PingSeries.Spikes(isp.Numbers) ? ConnectionProblem.BusyLine
             : far ? ConnectionProblem.RouteOrServer
             : ConnectionProblem.None;
-        return new ConnectionCheck(router, isp, server, problem, Words(problem, _relay))
+        return new ConnectionCheck(router, isp, server, problem, ConnectionWords.Of(problem, _relay ? Reach.Relay : Reach.Server))
         {
             Relay = _relay,
             LastRouter = lastRouter,
@@ -357,34 +321,15 @@ public sealed class ConnectionWatch : IDisposable
     {
         ForgetOldArrivals();
         var times = _arrivals.Order().ToList();
-        var gaps = times.Zip(times.Skip(1), (a, b) => (b - a).TotalMilliseconds).Where(g => g < QuietMs).Order().ToList();
-        if (gaps.Count == 0)
+        double[] gaps = [.. times.Zip(times.Skip(1), (a, b) => (b - a).TotalMilliseconds).Where(g => g < QuietMs).Order()];
+        if (gaps.Length == 0)
             return null;
-        var median = PingSeries.Median(gaps);
-        return new DownstreamTiming(PingSeries.Percentile(gaps, 0.95) - median, gaps.Count(g => g >= StallMs), times.Count);
+        var median = Statistics.MedianOfSorted(gaps);
+        return new DownstreamTiming(Statistics.PercentileOfSorted(gaps, 0.95) - median, gaps.Count(g => g >= StallMs), times.Count);
     }
 
     /// <summary>The seconds the server's kept packets cover. Under the lock.</summary>
     private double Span() => _arrivals.Count < 2 ? 0 : (_arrivals.Max() - _arrivals.Min()).TotalSeconds;
-
-    private static bool Spikes(PingNumbers? numbers) => PingSeries.Spikes(numbers);
-
-    private static string Words(ConnectionProblem problem, bool relay) => problem switch
-    {
-        ConnectionProblem.None => relay
-            ? "Steady all the way to Valve's relay: nothing on this PC needs fixing."
-            : "Steady all the way to the server: nothing on this PC needs fixing.",
-        ConnectionProblem.Home => "The spikes start at your router, so the problem is at home: Wi-Fi, a cable or the router. A cable instead of Wi-Fi helps most.",
-        ConnectionProblem.BusyLine => "Your router is steady but the line past it spikes, so the line is busy: something on your network may be downloading or uploading.",
-        ConnectionProblem.RouteOrServer => relay
-            ? "Only Valve's relay spikes, so the problem is the route to it or Valve's network, which nothing on this PC can fix."
-            : "Only the server spikes, so the problem is the route to it or the server itself, which nothing on this PC can fix.",
-        _ => "Still measuring: the diagnosis needs 10 seconds of pings to the server.",
-    };
-
-    private static IPAddress Plain(IPAddress address) => PingSeries.Plain(address);
-
-    private static bool IsInternet(IPAddress address) => PingSeries.IsInternet(address);
 
     /// <summary>One internet address the game swapped packets with since the last look for its server.</summary>
     private sealed class Window

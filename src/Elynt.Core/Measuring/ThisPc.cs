@@ -82,6 +82,10 @@ public interface IThisPcStore
     ThisPcBook Update(Func<ThisPcBook, ThisPcBook> change);
 }
 
+/// <summary>
+/// This PC's readings held in memory, forgotten when the Engine goes: the tests' store, and the Engine's when it is
+/// given none.
+/// </summary>
 public sealed class InMemoryThisPcStore : IThisPcStore
 {
     private readonly Lock _gate = new();

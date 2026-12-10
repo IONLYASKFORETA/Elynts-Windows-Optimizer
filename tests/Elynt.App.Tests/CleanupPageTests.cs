@@ -71,17 +71,17 @@ public sealed class CleanupPageTests : IAsyncLifetime
         var scanned = page.IsBusy;
 
         page.Begin(CleanupPhase.Cleaning);
-        var started = (page.IsBusy, page.Progress, page.CanClean, page.Status);
+        var started = (page.IsBusy, page.Job.IsRunning, page.Job.Value, page.CanClean, page.Status);
         page.Report(new CleanupProgress(CleanupPhase.Cleaning, CleanupCategoryIds.Thumbnails, "Thumbnail cache", 3, 4));
-        var reported = (page.Progress, page.Status);
+        var reported = (page.Job.Value, page.Status);
         page.End();
         // A report the service sent just before the end can arrive after it, and mustn't bring the bar back.
         page.Report(new CleanupProgress(CleanupPhase.Cleaning, CleanupCategoryIds.Thumbnails, "Thumbnail cache", 4, 4));
 
         Assert.False(scanned);
-        Assert.Equal((true, 0.0, false, "Cleaning…"), started);
+        Assert.Equal((true, true, 0.0, false, "Cleaning…"), started);
         Assert.Equal((0.5, "Cleaning Thumbnail cache (3 of 4)…"), reported);
-        Assert.Equal((false, true, "Cleaning Thumbnail cache (3 of 4)…"), (page.IsBusy, page.CanScan, page.Status));
+        Assert.Equal((false, false, true, "Cleaning Thumbnail cache (3 of 4)…"), (page.IsBusy, page.Job.IsRunning, page.CanScan, page.Status));
     }
 
     [Fact(Timeout = 10_000)]

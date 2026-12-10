@@ -112,13 +112,7 @@ public sealed partial class Engine
             var made = ApplyTweak(tweak, ApplyOptions.Default);
             return made.Succeeded ? [] : [$"{tweak.Name} couldn't be switched back on: {made.Message} Switch it on from its page."];
         }
-        if (test.Draw is { On: true, EndedAt: null } && History.Newest(tweak.Id) is { Temporary: true } change)
-        {
-            var undone = History.Undo(change);
-            if (!undone.Succeeded)
-                return [$"{tweak.Name} couldn't be switched off: {undone.Message}"];
-        }
-        return [];
+        return test.Draw is { On: true, EndedAt: null } && UndoTemporaryChange(tweak) is { } problem ? [problem] : [];
     }
 
     /// <summary>
@@ -208,11 +202,11 @@ public sealed partial class Engine
     private static string OnOffVerdictWords(Comparison result)
     {
         var reason = char.ToLowerInvariant(result.Reason[0]) + result.Reason[1..];
+        var verdict = VerdictWords.Of(result.Verdict).ToLowerInvariant();
         return result.Verdict switch
         {
-            Verdict.Better => $"better with it on ({reason}).",
-            Verdict.Worse => $"worse with it on ({reason}).",
-            Verdict.NoClearDifference => "no clear difference between on and off.",
+            Verdict.Better or Verdict.Worse => $"{verdict} with it on ({reason}).",
+            Verdict.NoClearDifference => $"{verdict} between on and off.",
             _ => $"{reason}.",
         };
     }
@@ -237,11 +231,11 @@ public sealed partial class Engine
     private IReadOnlyList<OnOffTestView> OnOffTestsOf(SessionBook book, string gameId)
     {
         var running = _profiles.Load(user)
-            .Where(p => p.OnOffTest is not null && SameGame(GameIdOf(p.ExePath), gameId))
+            .Where(p => p.OnOffTest is not null && Games.GameIds.Same(GameIdOf(p.ExePath), gameId))
             .Select(p => RunningView(p.ExePath, p.OnOffTest!, book))
             .ToList();
         var ended = book.Sessions
-            .Where(s => SameGame(s.GameId, gameId) && s.Tags?.OnOff is { } tag && !running.Any(r => r.Id == tag.TestId))
+            .Where(s => Games.GameIds.Same(s.GameId, gameId) && s.Tags?.OnOff is { } tag && !running.Any(r => r.Id == tag.TestId))
             .GroupBy(s => s.Tags!.OnOff!.TestId)
             .Select(g =>
             {

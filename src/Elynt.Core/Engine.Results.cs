@@ -81,7 +81,7 @@ public sealed partial class Engine
             session = session with { Marks = [.. session.Marks, .. marks.Select(f => f.Outcome.Title)] };
         var book = _sessions.Load(user);
         // The app switched a change during a spot test, so the session's tags don't say what it ran with.
-        if (book.SpotTests.FirstOrDefault(t => SameGame(t.GameId, session.GameId) && t.StartedAt < session.EndedAt && (t.EndedAt ?? DateTimeOffset.MaxValue) > session.StartedAt) is { } spot)
+        if (book.SpotTests.FirstOrDefault(t => GameIds.Same(t.GameId, session.GameId) && t.StartedAt < session.EndedAt && (t.EndedAt ?? DateTimeOffset.MaxValue) > session.StartedAt) is { } spot)
             session = session with { Marks = [.. session.Marks, $"A spot test of '{spot.Change}' was running"] };
         var keepFrames = frameTimesMs.Count > 0;
         if (keepFrames)
@@ -90,7 +90,7 @@ public sealed partial class Engine
         var sessions = book.Sessions.Append(session with { FrameDetail = keepFrames }).ToList();
         // Only the game's newest sessions keep their frame detail.
         var dropFrames = sessions
-            .Where(s => SameGame(s.GameId, session.GameId))
+            .Where(s => GameIds.Same(s.GameId, session.GameId))
             .OrderByDescending(s => s.StartedAt)
             .Skip(SessionsWithFrameDetail)
             .Where(s => s.FrameDetail)
@@ -145,32 +145,24 @@ public sealed partial class Engine
         var book = _sessions.Load(user);
         if (Compare(book, gameId, newestOnly: true).Newest is not { Verdict: not Verdict.NotEnoughPlay } newest)
             return;
-        var told = book.Told.FirstOrDefault(t => SameGame(t.GameId, gameId));
+        var told = book.Told.FirstOrDefault(t => GameIds.Same(t.GameId, gameId));
         var was = told is not null && told.ChangedBy == newest.ChangedBy ? told.Verdict : (Verdict?)null;
         if (was == newest.Verdict)
             return;
 
         _sessions.Save(user, book with
         {
-            Told = [.. book.Told.Where(t => !SameGame(t.GameId, gameId)), new ToldVerdict(gameId, newest.ChangedBy, newest.Verdict)],
+            Told = [.. book.Told.Where(t => !GameIds.Same(t.GameId, gameId)), new ToldVerdict(gameId, newest.ChangedBy, newest.Verdict)],
         });
         var name = NameOf(book, gameId);
-        var verdict = $"{VerdictWords(newest.Verdict)} after {ChangesWords(newest.Changes)}";
+        var verdict = $"{VerdictWords.Of(newest.Verdict)} after {ChangesWords(newest.Changes)}";
         var message = was is { } before
-            ? $"Now {char.ToLowerInvariant(verdict[0])}{verdict[1..]} (it was {VerdictWords(before).ToLowerInvariant()}): {newest.Reason}."
+            ? $"Now {char.ToLowerInvariant(verdict[0])}{verdict[1..]} (it was {VerdictWords.Of(before).ToLowerInvariant()}): {newest.Reason}."
             : $"{verdict}: {newest.Reason}.";
         profileNotes.Post(new ProfileNote(user, ProfileNoteKind.Verdict,
             was is null ? $"New result in {name}" : $"{name}'s result changed",
             $"{message} Click here to see it on Results.") { GameId = gameId });
     }
-
-    private static string VerdictWords(Verdict verdict) => verdict switch
-    {
-        Verdict.Better => "Better",
-        Verdict.Worse => "Worse",
-        Verdict.NoClearDifference => "No clear difference",
-        _ => "Not enough play yet",
-    };
 
     /// <summary>"Game Mode", "Game Mode and 2 other changes", or "undoing Game Mode".</summary>
     private static string ChangesWords(IReadOnlyList<ComparedChange> changes)
@@ -189,7 +181,7 @@ public sealed partial class Engine
         var book = _sessions.Load(user);
         var playing = _live.Playing(user);
         var games = book.Sessions
-            .GroupBy(s => s.GameId, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(s => s.GameId, GameIds.Comparer)
             .Select(sessions => (Latest: sessions.MaxBy(s => s.StartedAt)!, Count: sessions.Count()))
             .OrderByDescending(game => game.Latest.StartedAt)
             .Select(game =>
@@ -199,7 +191,7 @@ public sealed partial class Engine
                 {
                     Newest = compared.Newest,
                     StartedAgain = compared.StartedAgain,
-                    Playing = playing is not null && SameGame(game.Latest.GameId, playing.GameId),
+                    Playing = playing is not null && GameIds.Same(game.Latest.GameId, playing.GameId),
                 };
             })
             .ToList();
@@ -215,7 +207,7 @@ public sealed partial class Engine
     public GameReport GetGameReport(string gameId)
     {
         var book = _sessions.Load(user);
-        var sessions = book.Sessions.Where(s => SameGame(s.GameId, gameId)).OrderByDescending(s => s.StartedAt).ToList();
+        var sessions = book.Sessions.Where(s => GameIds.Same(s.GameId, gameId)).OrderByDescending(s => s.StartedAt).ToList();
         var measured = sessions.FirstOrDefault(s => s.Totals is not null);
         var compared = Compare(book, gameId, newestOnly: false);
         return new GameReport(gameId, NameOf(book, gameId), book.Settings.IsGameOn(gameId), book.Settings.EveryGame, [.. sessions.Select(View)])
@@ -241,13 +233,13 @@ public sealed partial class Engine
         var entries = journal.EntriesFor(user).Select((entry, order) => (entry, order)).ToDictionary(e => e.entry.Id);
         var games = new Dictionary<Guid, (SessionChange Change, List<ChangeInGame> Games)>();
         // Each game's own before-and-afters, worked out once: a change lists the verdict of the group it was made in.
-        foreach (var gameId in book.Sessions.GroupBy(s => s.GameId, StringComparer.OrdinalIgnoreCase)
+        foreach (var gameId in book.Sessions.GroupBy(s => s.GameId, GameIds.Comparer)
                      .OrderByDescending(g => g.Max(s => s.StartedAt))
                      .Select(g => g.Key))
         {
             var compared = Compare(book, gameId, newestOnly: false);
             var name = NameOf(book, gameId);
-            var exe = book.Sessions.Where(s => SameGame(s.GameId, gameId)).MaxBy(s => s.StartedAt)?.ExePath;
+            var exe = book.Sessions.Where(s => GameIds.Same(s.GameId, gameId)).MaxBy(s => s.StartedAt)?.ExePath;
             for (var i = compared.Comparisons.Count - 1; i >= 0; i--)
             {
                 var comparison = compared.Comparisons[i];
@@ -257,7 +249,7 @@ public sealed partial class Engine
                     if (!games.TryGetValue(change.Id, out var row))
                         games[change.Id] = row = (change, []);
                     // Made once, so compared once in each game; the newest stands if the history says otherwise.
-                    row.Games.RemoveAll(g => SameGame(g.GameId, gameId));
+                    row.Games.RemoveAll(g => GameIds.Same(g.GameId, gameId));
                     row.Games.Add(new ChangeInGame(gameId, name, comparison, since) { ExePath = exe });
                 }
             }
@@ -305,7 +297,7 @@ public sealed partial class Engine
             entries.TryGetValue(change.Id, out var entry) ? History.NameOf(entry)
             : catalogue.TryGet(change.TweakId, out var tweak) ? tweak.Name
             : change.TweakId;
-        return BeforeAndAfter.Of(book.Sessions.Where(s => SameGame(s.GameId, gameId)), Name, NameOf(book, gameId), _resampleSeed, newestOnly);
+        return BeforeAndAfter.Of(book.Sessions.Where(s => GameIds.Same(s.GameId, gameId)), Name, NameOf(book, gameId), _resampleSeed, newestOnly);
     }
 
     /// <summary>
@@ -371,7 +363,7 @@ public sealed partial class Engine
                 : "Measuring is off: no game is measured until you switch it back on. The play sessions kept so far stay.");
         }
 
-        var off = book.Settings.GamesOff.Where(g => !SameGame(g, gameId));
+        var off = book.Settings.GamesOff.Where(g => !GameIds.Same(g, gameId));
         _sessions.Save(user, book with { Settings = book.Settings with { GamesOff = on ? [.. off] : [.. off, gameId] } });
         var name = NameOf(book, gameId);
         return new(true, on
@@ -384,20 +376,20 @@ public sealed partial class Engine
     /// else the name of its .exe or folder.
     /// </summary>
     private string NameOf(SessionBook book, string gameId) =>
-        book.Sessions.Where(s => SameGame(s.GameId, gameId)).MaxBy(s => s.StartedAt)?.Game
-        ?? (_live.Playing(user) is { } playing && SameGame(playing.GameId, gameId) ? playing.Name : null)
+        book.Sessions.Where(s => GameIds.Same(s.GameId, gameId)).MaxBy(s => s.StartedAt)?.Game
+        ?? (_live.Playing(user) is { } playing && GameIds.Same(playing.GameId, gameId) ? playing.Name : null)
         ?? Path.GetFileNameWithoutExtension(WinPath.FileName(gameId));
 
     public MeasuringResult ClearSessions(string gameId)
     {
         var book = _sessions.Load(user);
-        var cleared = book.Sessions.Where(s => SameGame(s.GameId, gameId)).ToList();
+        var cleared = book.Sessions.Where(s => GameIds.Same(s.GameId, gameId)).ToList();
         if (cleared.Count == 0)
             return new(false, "That game has no play sessions to clear.");
         _sessions.Save(user, book with
         {
             Sessions = [.. book.Sessions.Except(cleared)],
-            Told = [.. book.Told.Where(t => !SameGame(t.GameId, gameId))],
+            Told = [.. book.Told.Where(t => !GameIds.Same(t.GameId, gameId))],
         });
         foreach (var session in cleared.Where(s => s.FrameDetail))
             _sessions.DeleteFrames(user, session.Id);
@@ -440,11 +432,6 @@ public sealed partial class Engine
                 slow = Math.Max(slow, frames[i]);
             slowest.Add(slow);
         }
-        var sorted = frames.Order().ToList();
-        var middle = sorted.Count / 2;
-        var median = sorted.Count % 2 == 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-        return new FrameTimeChart(slowest, median);
+        return new FrameTimeChart(slowest, Statistics.Median(frames.Select(ms => (double)ms)));
     }
-
-    private static bool SameGame(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 }

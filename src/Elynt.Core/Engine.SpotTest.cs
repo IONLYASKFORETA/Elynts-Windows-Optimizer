@@ -179,9 +179,9 @@ public sealed partial class Engine
     public SpotTestResult RunSpotTestAgain(string gameId, int run)
     {
         var book = _sessions.Load(user);
-        if (RunningSpotTest(book) is { } running && !SameGame(running.GameId, gameId))
+        if (RunningSpotTest(book) is { } running && !GameIds.Same(running.GameId, gameId))
             return new(false, $"A spot test is running in {running.Game}. End it before running a run again here. Nothing was changed.", View(running));
-        if (book.SpotTests.FirstOrDefault(t => SameGame(t.GameId, gameId)) is not { } test || !(test.Running || test.Result is not null))
+        if (book.SpotTests.FirstOrDefault(t => GameIds.Same(t.GameId, gameId)) is not { } test || !(test.Running || test.Result is not null))
             return new(false, "This game has no spot test to run again.", null);
         if (test.Runs.FirstOrDefault(r => r.Number == run) is not { Flagged: true } flagged)
             return new(false, $"Run {run} isn't flagged, so there is nothing to run again.", View(test));
@@ -324,13 +324,7 @@ public sealed partial class Engine
     private bool WaitsForRestart(TweakDefinition tweak) => History.LastChangedAt(tweak.Id) > system.System.BootTime;
 
     /// <summary>Undoes the spot test's temporary change, so the user's own setting is back. Returns why it couldn't.</summary>
-    private string? PutBackSpotChange(TweakDefinition tweak)
-    {
-        if (History.Newest(tweak.Id) is not { Temporary: true } change)
-            return null;
-        var undone = History.Undo(change);
-        return undone.Succeeded ? null : $"Couldn't switch '{tweak.Name}' back off: {undone.Message}";
-    }
+    private string? PutBackSpotChange(TweakDefinition tweak) => UndoTemporaryChange(tweak);
 
     /// <summary>
     /// A running spot test's change, switched on for its runs since Windows last started: it stays between runs, when the
@@ -346,11 +340,11 @@ public sealed partial class Engine
 
     /// <summary>A game's spot test for its report: the running one, else the last one whose runs were all done.</summary>
     private SpotTest? SpotTestOf(SessionBook book, string gameId) =>
-        book.SpotTests.FirstOrDefault(t => SameGame(t.GameId, gameId) && (t.Running || t.Result is not null)) is { } test ? View(test) : null;
+        book.SpotTests.FirstOrDefault(t => GameIds.Same(t.GameId, gameId) && (t.Running || t.Result is not null)) is { } test ? View(test) : null;
 
     /// <summary>Keeps the test as the game's newest, in place of any earlier one.</summary>
     private void SaveSpotTest(SessionBook book, SpotTest test) =>
-        _sessions.Save(user, book with { SpotTests = [.. book.SpotTests.Where(t => t.Id != test.Id && !SameGame(t.GameId, test.GameId)), test] });
+        _sessions.Save(user, book with { SpotTests = [.. book.SpotTests.Where(t => t.Id != test.Id && !GameIds.Same(t.GameId, test.GameId)), test] });
 
     /// <summary>The test with what happens next, read now.</summary>
     private SpotTest View(SpotTest test)

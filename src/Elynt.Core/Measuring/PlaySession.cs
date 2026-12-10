@@ -1,3 +1,4 @@
+using Elynt.Core.Games;
 using Elynt.Core.Sensors;
 using System.Text.Json.Serialization;
 
@@ -114,7 +115,7 @@ public sealed record MeasuringSettings(bool EveryGame, IReadOnlyList<string> Gam
     public static MeasuringSettings Default { get; } = new(true, []);
 
     /// <summary>The game's own switch.</summary>
-    public bool IsGameOn(string gameId) => !GamesOff.Contains(gameId, StringComparer.OrdinalIgnoreCase);
+    public bool IsGameOn(string gameId) => !GamesOff.Contains(gameId, GameIds.Comparer);
 
     /// <summary>The game is measured: both its own switch and the one for every game are on.</summary>
     public bool Measures(string gameId) => EveryGame && IsGameOn(gameId);

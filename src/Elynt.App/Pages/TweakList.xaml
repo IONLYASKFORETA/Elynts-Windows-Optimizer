@@ -159,8 +159,8 @@
                             <Border Style="{StaticResource LockPill}" Visibility="{Binding IsLocked, Converter={StaticResource Visible}}">
                                 <TextBlock Text="{Binding LockText}" TextWrapping="Wrap" />
                             </Border>
-                            <TextBlock Text="{Binding RowStateText}" Style="{StaticResource Text.Dim}" VerticalAlignment="Center" Margin="4,0,0,6"
-                                       Visibility="{Binding HasRowStateText, Converter={StaticResource Visible}}" />
+                            <TextBlock Text="{Binding StateText}" Style="{StaticResource Text.Dim}" VerticalAlignment="Center" Margin="4,0,0,6"
+                                       Visibility="{Binding HasStateText, Converter={StaticResource Visible}}" />
                         </WrapPanel>
                         <!-- Under the labels rather than on the right, where it would squeeze the name at the narrowest window. -->
                         <Button Content="Choose a game…" Click="ApplyForGame" Padding="12,4" Margin="0,10,0,0" HorizontalAlignment="Left"

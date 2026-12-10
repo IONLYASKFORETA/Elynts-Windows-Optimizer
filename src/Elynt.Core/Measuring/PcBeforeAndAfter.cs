@@ -36,8 +36,6 @@ internal static class PcBeforeAndAfter
         (PcMeasure.IdleCpu, "idle CPU", 0.25),
     ]);
 
-    private const int Resamples = 1000;
-
     /// <param name="points">The readings, in any order.</param>
     /// <param name="nameOf">What a change that was on is called.</param>
     /// <param name="seed">Mixed with the compared readings' times to seed each bootstrap.</param>
@@ -95,9 +93,10 @@ internal static class PcBeforeAndAfter
         }
 
         var random = new Random(seed ^ BeforeAndAfter.Seed(before.Concat(after).Select(p => p.At)));
-        var ranges = Ranges(before, after, kind.Measures.Count, random);
+        var ranges = Bootstrap.Ranges(Values(before, kind), Values(after, kind), random);
         var spreads = Spreads(before, kind);
-        var judged = kind.Measures.Select((m, i) => (m.Measure, m.Name, Range: Judged(ranges[i], spreads?[i] ?? m.Spread))).ToList();
+        // Every reading has every number, so every measure has a range.
+        var judged = kind.Measures.Select((m, i) => (m.Measure, m.Name, Range: Judged(ranges[i]!, spreads?[i] ?? m.Spread))).ToList();
         var verdict = BeforeAndAfter.Combine([.. judged.Select(j => j.Range.Verdict!.Value)]);
         int? moreReadings = null;
         var reason = verdict switch
@@ -129,71 +128,12 @@ internal static class PcBeforeAndAfter
     }
 
     /// <summary>"Programs running down, memory in use down, idle CPU about the same": what moved first.</summary>
-    private static string Moved(IEnumerable<(PcMeasure Measure, string Name, MeasureRange Range)> judged)
-    {
-        var reason = string.Join(", ", judged
-            .OrderBy(j => j.Range.Verdict is Verdict.Better or Verdict.Worse ? 0 : 1)
-            .Select(j => j.Range.Verdict switch
-            {
-                Verdict.Better => $"{j.Name} down",
-                Verdict.Worse => $"{j.Name} up",
-                Verdict.NoClearDifference => $"{j.Name} about the same",
-                _ => $"{j.Name} not clear yet",
-            }));
-        return char.ToUpperInvariant(reason[0]) + reason[1..];
-    }
+    private static string Moved(IEnumerable<(PcMeasure Measure, string Name, MeasureRange Range)> judged) =>
+        VerdictWords.Moved(judged.Select(j => (j.Name, j.Range.Verdict)), lowerIsBetter: true);
 
-    /// <summary>
-    /// Each number's range, by a bootstrap over whole readings: each round draws as many readings as each side has,
-    /// with replacement, and takes the median of the drawn readings.
-    /// </summary>
-    private static MeasureRange[] Ranges(List<PcPoint> before, List<PcPoint> after, int measures, Random random)
-    {
-        var beforeRounds = Enumerable.Range(0, measures).Select(_ => new double[Resamples]).ToArray();
-        var afterRounds = Enumerable.Range(0, measures).Select(_ => new double[Resamples]).ToArray();
-        var beforeDraw = new int[before.Count];
-        var afterDraw = new int[after.Count];
-        var pool = new double[Math.Max(before.Count, after.Count)];
-        for (var round = 0; round < Resamples; round++)
-        {
-            Draw(beforeDraw, random);
-            Draw(afterDraw, random);
-            for (var m = 0; m < measures; m++)
-            {
-                beforeRounds[m][round] = DrawnMedian(before, beforeDraw, m, pool);
-                afterRounds[m][round] = DrawnMedian(after, afterDraw, m, pool);
-            }
-        }
-
-        var ranges = new MeasureRange[measures];
-        for (var m = 0; m < measures; m++)
-        {
-            var b = beforeRounds[m].Order().ToArray();
-            var a = afterRounds[m].Order().ToArray();
-            var difference = Enumerable.Range(0, Resamples).Select(r => afterRounds[m][r] - beforeRounds[m][r]).Order().ToArray();
-            ranges[m] = new MeasureRange(
-                BeforeAndAfter.Median([.. before.Select(p => p.Values[m])]), BeforeAndAfter.Percentile(b, 0.025), BeforeAndAfter.Percentile(b, 0.975),
-                BeforeAndAfter.Median([.. after.Select(p => p.Values[m])]), BeforeAndAfter.Percentile(a, 0.025), BeforeAndAfter.Percentile(a, 0.975),
-                BeforeAndAfter.Percentile(difference, 0.025), BeforeAndAfter.Percentile(difference, 0.975));
-        }
-        return ranges;
-    }
-
-    private static void Draw(int[] draw, Random random)
-    {
-        for (var i = 0; i < draw.Length; i++)
-            draw[i] = random.Next(draw.Length);
-    }
-
-    private static double DrawnMedian(List<PcPoint> points, int[] draw, int measure, double[] pool)
-    {
-        for (var i = 0; i < draw.Length; i++)
-            pool[i] = points[draw[i]].Values[measure];
-        var drawn = pool.AsSpan(0, draw.Length);
-        drawn.Sort();
-        var count = draw.Length;
-        return count % 2 == 1 ? drawn[count / 2] : (drawn[count / 2 - 1] + drawn[count / 2]) / 2;
-    }
+    /// <summary>Per number, each reading's value as a session of one, for the bootstrap over whole readings.</summary>
+    private static double[][][] Values(List<PcPoint> points, PcKind kind) =>
+        [.. kind.Measures.Select((_, m) => points.Select(p => new[] { p.Values[m] }).ToArray())];
 
     /// <summary>
     /// Each number's normal spread, as a share: the difference between the first and second half of the readings before
@@ -201,15 +141,9 @@ internal static class PcBeforeAndAfter
     /// </summary>
     private static double[]? Spreads(List<PcPoint> before, PcKind kind)
     {
-        var first = before.Take(before.Count / 2).ToList();
-        var second = before.Skip(before.Count / 2).ToList();
+        var (first, second) = Bootstrap.Halves(before);
         if (first.Count < kind.Minimum || second.Count < kind.Minimum)
             return null;
-        return [.. kind.Measures.Select((_, m) =>
-        {
-            var a = BeforeAndAfter.Median([.. first.Select(p => p.Values[m])]);
-            var b = BeforeAndAfter.Median([.. second.Select(p => p.Values[m])]);
-            return a == 0 ? 0 : Math.Abs(b - a) / a;
-        })];
+        return [.. kind.Measures.Select((_, m) => Bootstrap.Spread(first.Select(p => p.Values[m]), second.Select(p => p.Values[m])))];
     }
 }
