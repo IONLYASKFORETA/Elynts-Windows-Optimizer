@@ -10,8 +10,11 @@ using System.Windows.Threading;
 using Elynt.App.Theme;
 using Elynt.App.ViewModels;
 using Elynt.Core.Checks;
+using Elynt.Core.Cleanup;
+using Elynt.Core.Repair;
 using Elynt.Core.Search;
 using Elynt.Core.Tests;
+using Elynt.Core.Tuning;
 using Elynt.Core.Tweaks;
 
 namespace Elynt.App.Screenshots;
@@ -58,6 +61,7 @@ internal static partial class Tour
         await CheckWorthALookOpensItsRowAsync(window, model, Path.Combine(output, Sizes[0].Name));
         await CheckBiosGuideFixOpensItsGuideAsync(window, model, Path.Combine(output, Sizes[0].Name));
         await CheckCloseInProfileFixOpensTheProfileAsync(window, model, Path.Combine(output, Sizes[0].Name));
+        await ShootDriversCheckedAsync(window, model, output);
         await ShootConfirmationAsync(window, model, output);
         await CheckWaveHoldsStillAsync(window, model);
         // Last: the window has nothing else to show once refused.
@@ -265,11 +269,72 @@ internal static partial class Tour
                 bufferbloat.Finish(last);
                 model.PcChecks.SelectedCheck = model.PcChecks.Checks[0];
             }
+            // Sliders moved off their defaults (never applied), so each draws its fill from its default point: the GPU's
+            // core clock offset up from 0, a third of the way along; its clock cap down from its maximum; and a CPU limit
+            // down from its stock value. Then back, so the next size takes the same shots.
+            if (page == Sections.Overclocking)
+            {
+                var card = model.Gpu?.Gpus.FirstOrDefault() ?? throw new InvalidOperationException("The sample PC's GPU tuning didn't load.");
+                var offset = card.Controls.Single(s => s.Id == GpuControls.CoreClockOffset);
+                var cap = card.Controls.Single(s => s.Id == GpuControls.MaxClock);
+                var moved = new List<(TuningSliderViewModel Slider, int Was)> { (offset, offset.Value), (cap, cap.Value) };
+                offset.Value = offset.Default + 150;
+                cap.Value = cap.Max - (cap.Max - cap.Min) / 4;
+                if (model.Cpu?.Controls.FirstOrDefault(s => s.Default == s.Max && s.Max > s.Min) is { } limit)
+                {
+                    moved.Add((limit, limit.Value));
+                    limit.Value = limit.Max - (limit.Max - limit.Min) / 3;
+                }
+                await SettleAsync();
+                Shoot(window, folder, $"{name}-sliders-moved", screen);
+                foreach (var (slider, was) in moved)
+                    slider.Value = was;
+            }
+            // A clean part-way through, so the page draws its bar, from its steps alone: the tour never cleans (it would
+            // empty the sample PC's list). Then scanned again, so the next size takes the same shots.
+            if (model.IsCleanupPage)
+            {
+                if (!model.Cleanup.CanClean || model.Cleanup.CleanText == "Clean")
+                    throw new InvalidOperationException($"Cleanup's scan ticked nothing to clean ({model.Cleanup.Status}).");
+                var ticked = model.Cleanup.Categories.Where(c => c.IsTicked).ToList();
+                var under = ticked[ticked.Count / 2];
+                model.Cleanup.Begin(CleanupPhase.Cleaning);
+                model.Cleanup.Report(new CleanupProgress(CleanupPhase.Cleaning, under.View.Id, under.Name, ticked.Count / 2 + 1, ticked.Count));
+                await SettleAsync();
+                Shoot(window, folder, $"{name}-cleaning", screen);
+                model.Cleanup.End();
+                await model.Cleanup.ScanAsync();
+            }
             if (model.HasRepairSelection && model.RepairTools.Count > 1)
             {
                 model.SelectedRepairTool = model.RepairTools.MaxBy(t => t.View.WhatItDoes.Length + t.View.ExactCommands.Sum(c => c.Length));
                 await SettleAsync();
                 Shoot(window, folder, $"{name}-fullest-repair-tool", screen);
+
+                // System file repair part-way through SFC, so its row and the pane draw the step and the bar, beside a
+                // tool that finished and one that failed, so the rows draw "Done" and "Failed". From their steps alone:
+                // the tour never runs a tool. Then none has run again, so the next size takes the same shots.
+                var running = model.RepairTools.Single(t => t.View.Id == RepairToolIds.SystemFiles);
+                var others = model.RepairTools.Where(t => t != running && t.View.Available).Take(2).ToList();
+                if (others.Count < 2)
+                    throw new InvalidOperationException("The sample PC has too few repair tools to show one done and one failed.");
+                foreach (var (tool, succeeded) in new[] { (others[0], true), (others[1], false) })
+                {
+                    tool.Start();
+                    tool.Finish(new RepairResult(tool.View.Id, succeeded, succeeded ? "Done." : "Didn't finish.", false, null, null, ""));
+                }
+                model.SelectedRepairTool = running;
+                running.Start();
+                running.Report(new RepairProgress(running.View.Id, 2, 2, "SFC system file check", null, null));
+                running.Report(new RepairProgress(running.View.Id, 2, 2, "SFC system file check", 45, "Verification 45% complete."));
+                await SettleAsync();
+                Shoot(window, folder, $"{name}-repair-running", screen);
+                running.Finish(new RepairResult(running.View.Id, true, "Done.", false, null, null, ""));
+                foreach (var tool in others.Append(running))
+                {
+                    tool.Result = null;
+                    tool.Output.Clear();
+                }
             }
         }
     }
@@ -413,6 +478,27 @@ internal static partial class Tour
             !model.Profiles.AppsToClose.Any(a => a.Path == finding.View.Fix.App))
             throw new InvalidOperationException($"\"{finding.FixButton}\" for {finding.Title} showed {model.SelectedPage} without the program on the game's list.");
         Shoot(window, folder, "pc-checks-close-in-profile-opened", screen: false);
+    }
+
+    /// <summary>
+    /// Drivers once checked, at every size: the graphics card has a newer driver, so "Download and install" leads, and
+    /// the chipset driver is the newest, so neither button does. After the page shots, which show both unchecked with
+    /// Check leading; never installed.
+    /// </summary>
+    private static async Task ShootDriversCheckedAsync(MainWindow window, MainViewModel model, string output)
+    {
+        model.SelectedPage = Sections.Drivers;
+        var drivers = model.Drivers ?? throw new InvalidOperationException("The Drivers page didn't load.");
+        await drivers.CheckAllAsync();
+        if (drivers.Gpus is not [{ InstallLeads: true }, { CheckLeads: false, InstallLeads: false }])
+            throw new InvalidOperationException(
+                $"Checking the sample PC's drivers didn't find a newer graphics driver and the newest chipset driver: {string.Join("; ", drivers.Gpus.Select(g => g.Message))}");
+        foreach (var size in Sizes)
+        {
+            (window.Width, window.Height) = (size.Width, size.Height);
+            await SettleAsync();
+            Shoot(window, Path.Combine(output, size.Name), "drivers-checked", screen: size.Name == "default");
+        }
     }
 
     private static async Task SearchForAsync(MainViewModel model, string query)

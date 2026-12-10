@@ -19,6 +19,7 @@ public sealed class CleanupPageViewModel(Func<EnginePipeClient?> client) : Obser
     private bool _weeklyEnabled;
     private bool _scheduleLoaded;
     private long? _bytesFreed;
+    private double _progress;
 
     /// <summary>The separate confirmation destructive categories need, given the warnings. "No" must be the default.</summary>
     public Func<string, bool> ConfirmDestructive { get; set; } = _ => false;
@@ -89,12 +90,10 @@ public sealed class CleanupPageViewModel(Func<EnginePipeClient?> client) : Obser
             Status = NotConnected;
             return;
         }
-        IsBusy = true;
-        Status = "Scanning…";
+        Begin(CleanupPhase.Scanning);
         try
         {
-            var scan = await connection.ScanCleanupAsync(new Progress<CleanupProgress>(p =>
-                Status = $"Scanning {p.CategoryName} ({p.Index} of {p.Count})…"));
+            var scan = await connection.ScanCleanupAsync(new Progress<CleanupProgress>(Report));
             Categories.Clear();
             foreach (var category in scan.Categories)
             {
@@ -102,7 +101,10 @@ public sealed class CleanupPageViewModel(Func<EnginePipeClient?> client) : Obser
                 item.PropertyChanged += (_, e) =>
                 {
                     if (e.PropertyName == nameof(CleanupCategoryItemViewModel.IsTicked))
+                    {
                         OnPropertyChanged(nameof(TickedSummary));
+                        OnPropertyChanged(nameof(CleanText));
+                    }
                 };
                 Categories.Add(item);
             }
@@ -111,6 +113,7 @@ public sealed class CleanupPageViewModel(Func<EnginePipeClient?> client) : Obser
             _bytesFreed = null;
             Status = "Scan done. Safe caches are ticked; shader caches and the extras that can't be undone are up to you.";
             OnPropertyChanged(nameof(TickedSummary));
+            OnPropertyChanged(nameof(CleanText));
             OnPropertyChanged(nameof(ScanText));
         }
         catch (Exception ex)
@@ -122,9 +125,40 @@ public sealed class CleanupPageViewModel(Func<EnginePipeClient?> client) : Obser
         }
         finally
         {
-            IsBusy = false;
+            End();
         }
     }
+
+    /// <summary>How far the scan or clean under way is, from 0 to 1, for its bar: the categories it has finished.</summary>
+    public double Progress
+    {
+        get => _progress;
+        private set => Set(ref _progress, value);
+    }
+
+    /// <summary>
+    /// A scan or clean starts: the buttons wait, the bar shows empty and the status says what is under way. Its
+    /// category reports then move the bar until <see cref="End"/>.
+    /// </summary>
+    public void Begin(CleanupPhase phase)
+    {
+        Progress = 0;
+        Status = phase == CleanupPhase.Scanning ? "Scanning…" : "Cleaning…";
+        IsBusy = true;
+    }
+
+    /// <summary>The scan or clean has reached a category. Ignored once the job has ended.</summary>
+    public void Report(CleanupProgress progress)
+    {
+        if (!IsBusy || progress.Count <= 0)
+            return;
+        Progress = Math.Clamp((progress.Index - 1) / (double)progress.Count, 0, 1);
+        var verb = progress.Phase == CleanupPhase.Scanning ? "Scanning" : "Cleaning";
+        Status = $"{verb} {progress.CategoryName} ({progress.Index} of {progress.Count})…";
+    }
+
+    /// <summary>The scan or clean has ended: the bar goes and the buttons come back.</summary>
+    public void End() => IsBusy = false;
 
     /// <summary>What the ticked categories of the last scan take, for Home, until they are cleaned; null before a scan.</summary>
     public long? BytesToClean => _hasScanned ? Categories.Where(c => c.IsTicked).Sum(c => c.View.SizeBytes ?? 0) : null;
@@ -144,6 +178,12 @@ public sealed class CleanupPageViewModel(Func<EnginePipeClient?> client) : Obser
             return $"{ticked.Count} ticked: about {CleanupCategoryItemViewModel.Bytes(bytes)}{unknown}.";
         }
     }
+
+    /// <summary>The Clean button's words, with the size of what is ticked: "Clean 1.7 GB", or "Clean" while it's nothing.</summary>
+    public string CleanText =>
+        Categories.Where(c => c.IsTicked).Sum(c => c.View.SizeBytes ?? 0) is > 0 and var bytes
+            ? $"Clean {CleanupCategoryItemViewModel.Bytes(bytes)}"
+            : "Clean";
 
     public async Task CleanAsync()
     {
@@ -175,12 +215,10 @@ public sealed class CleanupPageViewModel(Func<EnginePipeClient?> client) : Obser
             Status = NotConnected;
             return;
         }
-        IsBusy = true;
-        Status = "Cleaning…";
+        Begin(CleanupPhase.Cleaning);
         try
         {
-            var report = await connection.CleanAsync(ticked.Select(c => c.View.Id).ToList(), confirmed,
-                new Progress<CleanupProgress>(p => Status = $"Cleaning {p.CategoryName} ({p.Index} of {p.Count})…"));
+            var report = await connection.CleanAsync(ticked.Select(c => c.View.Id).ToList(), confirmed, new Progress<CleanupProgress>(Report));
             Log.Information("Cleanup: {Succeeded} {Message}", report.Succeeded, report.Message);
             foreach (var outcome in report.Categories)
                 Categories.FirstOrDefault(c => c.View.Id == outcome.CategoryId)?.ShowOutcome(outcome);
@@ -196,7 +234,7 @@ public sealed class CleanupPageViewModel(Func<EnginePipeClient?> client) : Obser
         }
         finally
         {
-            IsBusy = false;
+            End();
         }
     }
 

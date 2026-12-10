@@ -1,0 +1,33 @@
+<!-- One Overclocking slider's row, for GPU and CPU tuning alike: its name and range, the slider filling from the default
+     point, and a box for an exact value with its unit. The name and value columns line up across the rows of a list that
+     sets Grid.IsSharedSizeScope. -->
+<UserControl x:Class="Elynt.App.Pages.TuningSliderRow"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:theme="clr-namespace:Elynt.App.Theme">
+    <Grid Margin="0,6">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" SharedSizeGroup="TuningName" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" SharedSizeGroup="TuningValue" />
+        </Grid.ColumnDefinitions>
+        <!-- The range stays on one line: the column grows to the widest range rather than wrapping it. -->
+        <StackPanel VerticalAlignment="Center" MaxWidth="260">
+            <TextBlock FontSize="13.5" Foreground="{StaticResource Theme.Text}" TextWrapping="Wrap" Text="{Binding Name}" />
+            <TextBlock Style="{StaticResource Text.Dim}" TextWrapping="NoWrap" Margin="0,2,0,0" Text="{Binding RangeText}" />
+        </StackPanel>
+        <Slider Grid.Column="1" Style="{StaticResource Slider.FromDefault}" VerticalAlignment="Center" Margin="16,0"
+                theme:SliderFill.Origin="{Binding Default}"
+                Minimum="{Binding Min}" Maximum="{Binding Max}"
+                SmallChange="{Binding Step}" LargeChange="{Binding Step}"
+                TickFrequency="{Binding Step}" IsSnapToTickEnabled="True"
+                Value="{Binding Value, Mode=TwoWay}"
+                AutomationProperties.Name="{Binding Name}" />
+        <!-- Typed values take effect on Enter or leaving the box; the view model holds them to the range and step. -->
+        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBox Width="76" TextAlignment="Right" Text="{Binding ValueEntry}" KeyDown="CommitOnEnter"
+                     AutomationProperties.Name="{Binding Name, StringFormat={}{0}: exact value}" />
+            <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource Theme.TextBody}" Text="{Binding Unit}" />
+        </StackPanel>
+    </Grid>
+</UserControl>

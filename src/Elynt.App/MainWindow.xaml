@@ -273,13 +273,27 @@
                 <pages:AppsPage Visibility="{Binding IsAppsPage, Converter={StaticResource Visible}}" />
                 <pages:RepairPage Visibility="{Binding IsRepairPage, Converter={StaticResource Visible}}" />
                 <pages:StartupAndServicesPage Visibility="{Binding IsStartupPage, Converter={StaticResource Visible}}" />
-                <DockPanel Visibility="{Binding IsTweakPage, Converter={StaticResource Visible}}">
-                    <pages:CleanupPanel DockPanel.Dock="Top" Margin="0,0,0,12"
-                                        Visibility="{Binding IsCleanupPage, Converter={StaticResource Visible}}" />
-                    <pages:PageNotes DockPanel.Dock="Top" Margin="0,0,0,6"
-                                     Visibility="{Binding Notes.HasAny, Converter={StaticResource Visible}}" />
-                    <pages:TweakList />
-                </DockPanel>
+                <!-- A tweak page's list scrolls by itself under its notes, except on Cleanup, which scrolls as one page: the
+                     scan's categories, then the section's tweaks (neither list scrolls by itself there). -->
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled" Visibility="{Binding IsTweakPage, Converter={StaticResource Visible}}">
+                    <ScrollViewer.Style>
+                        <Style TargetType="ScrollViewer" BasedOn="{StaticResource {x:Type ScrollViewer}}">
+                            <Setter Property="VerticalScrollBarVisibility" Value="Disabled" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsCleanupPage}" Value="True">
+                                    <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ScrollViewer.Style>
+                    <DockPanel>
+                        <pages:CleanupPanel DockPanel.Dock="Top" Margin="0,0,0,12"
+                                            Visibility="{Binding IsCleanupPage, Converter={StaticResource Visible}}" />
+                        <pages:PageNotes DockPanel.Dock="Top" Margin="0,0,0,6"
+                                         Visibility="{Binding Notes.HasAny, Converter={StaticResource Visible}}" />
+                        <pages:TweakList />
+                    </DockPanel>
+                </ScrollViewer>
                 <TextBlock Text="Nothing here yet. This section arrives in a later build." Style="{StaticResource Text.Dim}"
                            Visibility="{Binding IsEmpty, Converter={StaticResource Visible}}" />
                 <pages:DriversPage Visibility="{Binding IsDriversPage, Converter={StaticResource Visible}}" />

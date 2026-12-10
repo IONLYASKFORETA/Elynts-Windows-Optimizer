@@ -182,6 +182,9 @@ internal sealed partial class RepairBench(
             tool.Confirmation,
             tool.IsFollowUp,
             missing is null,
-            missing);
+            missing)
+        {
+            RunTime = tool.RunTime,
+        };
     }
 }

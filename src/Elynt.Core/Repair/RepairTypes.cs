@@ -24,7 +24,11 @@ public sealed record RepairToolView(
     string? Confirmation,
     bool IsFollowUp,
     bool Available,
-    string? NotAvailableReason);
+    string? NotAvailableReason)
+{
+    /// <summary>How long the tool usually takes, as its row shows it ("10–30 min"); null from a service that doesn't say.</summary>
+    public string? RunTime { get; init; }
+}
 
 /// <summary>Live progress from a running repair tool: a new step starting, or one line of output.</summary>
 /// <param name="Step">1-based.</param>

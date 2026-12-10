@@ -8,13 +8,6 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:Elynt.App.ViewModels"
              xmlns:app="clr-namespace:Elynt.App">
-    <UserControl.Resources>
-        <!-- A list or table that doesn't scroll by itself: the tab scrolls, so the mouse wheel works over it too. -->
-        <ControlTemplate x:Key="NoScroller" TargetType="ListBox">
-            <ItemsPresenter />
-        </ControlTemplate>
-    </UserControl.Resources>
-
     <!-- Transparent so the rows sit on the page, as on every other page. The tab showing decides what the detail pane
          shows, so it is the view model's. -->
     <TabControl Background="Transparent" DataContext="{Binding Results}" SelectedIndex="{Binding SelectedTab, Mode=TwoWay}">

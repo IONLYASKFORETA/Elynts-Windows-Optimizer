@@ -41,6 +41,22 @@ public class RepairTests
     }
 
     [Fact]
+    public void Every_repair_tool_says_how_long_it_takes_once_beside_what_it_does()
+    {
+        var tools = NewEngine().ListRepairTools();
+
+        Assert.Equal("10–30 min", tools.Single(t => t.Id == RepairToolIds.SystemFiles).RunTime);
+        Assert.Equal("5–15 min", tools.Single(t => t.Id == RepairToolIds.Runtimes).RunTime);
+        Assert.Equal("Under a minute", tools.Single(t => t.Id == RepairToolIds.NetworkRepair).RunTime);
+        Assert.All(tools, tool =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(tool.RunTime), tool.Name);
+            // The row and the pane show the time, so the description doesn't say it again.
+            Assert.DoesNotContain("minutes.", tool.WhatItDoes);
+        });
+    }
+
+    [Fact]
     public async Task System_file_repair_runs_DISM_then_SFC_streams_progress_and_ends_with_a_plain_summary()
     {
         _pc.Script("dism.exe", 0,

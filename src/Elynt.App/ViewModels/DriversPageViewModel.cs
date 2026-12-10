@@ -133,7 +133,28 @@ public sealed class GpuItemViewModel(InstalledGpu gpu, Func<EnginePipeClient?> c
     public Uri? VendorLink => Uri.TryCreate(VendorPage, UriKind.Absolute, out var link) ? link : null;
 
     /// <summary>Whether the last check found a newer driver, or null before a check that found the latest driver.</summary>
-    public bool? UpdateFound { get; private set; }
+    public bool? UpdateFound
+    {
+        get => _updateFound;
+        private set
+        {
+            if (!Set(ref _updateFound, value))
+                return;
+            OnPropertyChanged(nameof(CheckLeads));
+            OnPropertyChanged(nameof(InstallLeads));
+        }
+    }
+
+    private bool? _updateFound;
+
+    /// <summary>"Check for a newer driver" is the card's main button until a check has found the newest driver.</summary>
+    public bool CheckLeads => UpdateFound is null;
+
+    /// <summary>
+    /// "Download and install" takes over once a check found a newer driver. When the installed driver is the newest,
+    /// neither leads: reinstalling it is a rare choice.
+    /// </summary>
+    public bool InstallLeads => UpdateFound == true;
 
     /// <summary>Back up and remove this vendor's old driver packages before installing (pnputil; restorable).</summary>
     public bool RemoveOldDrivers
@@ -162,6 +183,9 @@ public sealed class GpuItemViewModel(InstalledGpu gpu, Func<EnginePipeClient?> c
         Log.Information("Driver install for {Gpu}: {Succeeded} reboot={Reboot} {Message}", gpu.Name, result.Succeeded, result.RebootNeeded, result.Message);
         Message = result.Message;
         VendorPage = result.Succeeded ? null : result.VendorPage;
+        // What was the newest driver is now the installed one.
+        if (result.Succeeded)
+            UpdateFound = false;
         if (result.Succeeded && afterInstall is not null)
             await afterInstall();
         if (result.RebootNeeded)

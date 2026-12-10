@@ -34,11 +34,11 @@
 
     <DockPanel DataContext="{Binding Cleanup}">
         <!-- Scan, clean, and the weekly schedule; they wrap onto a second line when the detail pane leaves little room.
-             Clean is the page's one primary button, so Scan is plain. -->
+             Clean is the page's one primary button, so Scan is plain. Clean says how much it frees ("Clean 1.7 GB"). -->
         <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4">
             <Button Content="{Binding ScanText}" Click="ScanCleanup" IsEnabled="{Binding CanScan}"
                     Padding="16,7" Margin="0,0,8,8" />
-            <Button Content="Clean ticked" Click="CleanTicked" IsEnabled="{Binding CanClean}" Style="{StaticResource Button.Primary}"
+            <Button Content="{Binding CleanText}" Click="CleanTicked" IsEnabled="{Binding CanClean}" Style="{StaticResource Button.Primary}"
                     Padding="16,7" Margin="0,0,16,8" />
             <DockPanel VerticalAlignment="Center" Margin="0,0,0,8">
                 <CheckBox DockPanel.Dock="Left" Style="{StaticResource Switch}" VerticalAlignment="Top"
@@ -48,12 +48,16 @@
             </DockPanel>
         </WrapPanel>
         <TextBlock DockPanel.Dock="Top" Text="{Binding Status}" Style="{StaticResource Text.Body}" Margin="0,0,0,2" />
+        <!-- The scan or clean under way, category by category (Fluent's bar, in the accent wave, as Repair's). -->
+        <ProgressBar DockPanel.Dock="Top" Height="4" Margin="0,6,0,6" Maximum="1" Value="{Binding Progress, Mode=OneWay}"
+                     AutomationProperties.Name="Cleanup progress" Visibility="{Binding IsBusy, Converter={StaticResource Visible}}" />
         <TextBlock DockPanel.Dock="Top" Text="{Binding TickedSummary}" Style="{StaticResource Text.Dim}" Margin="0,0,0,10" />
 
         <!-- A row per category: its tick box, its size and kind, what it does, any warning in orange, and the result.
-             Everything stacks under the name so the row still reads at the narrowest page. The list's height is held to
-             half of the page (see the code-behind), so the section's tweaks underneath keep room at the smallest window. -->
-        <ListBox x:Name="CategoryList" Style="{StaticResource CardList}" ItemsSource="{Binding Categories}">
+             Everything stacks under the name so the row still reads at the narrowest page. No scroller of its own: the
+             page scrolls as one, the categories then the section's tweaks. -->
+        <ListBox Style="{StaticResource CardList}" Template="{StaticResource NoScroller}" ScrollViewer.CanContentScroll="False"
+                 ItemsSource="{Binding Categories}" AutomationProperties.Name="Cleanup categories">
             <ListBox.ItemTemplate>
                 <DataTemplate DataType="{x:Type vm:CleanupCategoryItemViewModel}">
                     <Grid ToolTip="{Binding LocationsText}">
