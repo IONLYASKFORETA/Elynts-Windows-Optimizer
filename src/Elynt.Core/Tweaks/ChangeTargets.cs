@@ -68,8 +68,24 @@ public sealed record OptionalFeatureTarget(string Feature, bool Enabled) : Chang
 /// </summary>
 public sealed record UpdatePauseTarget(string ValueName, int Days) : ChangeTarget;
 
+/// <summary>Turns Windows' memory compression on or off for the whole PC (MMAgent), from the next restart.</summary>
+public sealed record MemoryCompressionTarget(bool Enabled) : ChangeTarget;
+
 /// <summary>Stops Microsoft Defender scanning one folder.</summary>
 public sealed record ScanExclusionTarget(string Folder) : ChangeTarget;
+
+public enum FirewallAction
+{
+    Allow,
+    Block,
+}
+
+/// <summary>
+/// Adds one Windows Defender Firewall rule, for one program (<paramref name="Program"/>, a full .exe path) and/or the
+/// remote addresses it names (<paramref name="RemoteAddresses"/>, as the firewall writes them: addresses, ranges or
+/// subnets, comma-separated). Null means any.
+/// </summary>
+public sealed record FirewallRuleTarget(string Name, FirewallAction Action, string? Program, string? RemoteAddresses) : ChangeTarget;
 
 /// <summary>Puts one Windows QoS policy (a priority mark or a send-rate limit for one program) in a policy store.</summary>
 public sealed record QosPolicyTarget(Qos.QosPolicy Policy, Qos.QosStore Store) : ChangeTarget;

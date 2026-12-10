@@ -38,7 +38,8 @@ public static class CatalogueRoundTrip
 }
 
 /// <summary>
-/// Everything a tweak touches: registry values, boot settings, power plans, power modes, driver settings and QoS policies.
+/// Everything a tweak touches: registry values, boot settings, power plans, power modes, driver settings, QoS policies
+/// and memory compression.
 /// </summary>
 public static class SystemSnapshot
 {
@@ -74,6 +75,9 @@ public static class SystemSnapshot
                     break;
                 case QosPolicyTarget qos:
                     lines.Add($"QoS policy {qos.Policy.Name} in {qos.Store}: {system.Qos!.Find(qos.Policy.Name, qos.Store)?.ToString() ?? "absent"}");
+                    break;
+                case MemoryCompressionTarget:
+                    lines.Add($"memory compression: {system.MemoryCompression.IsEnabled()?.ToString() ?? "unknown"}");
                     break;
                 case ScanExclusionTarget exclusion:
                     lines.Add($"scan exclusion {exclusion.Folder}: {(system.ScanExclusions!.Contains(exclusion.Folder) ? "present" : "absent")}");

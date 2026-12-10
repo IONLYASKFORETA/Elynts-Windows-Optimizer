@@ -205,6 +205,7 @@ internal sealed class EngineHost(
                     new WindowsStartupSources(sid), _tasks, _signatures, new WindowsStartupImpactLog(sid), _knownStartupItems),
                 Apps = new WindowsRemovableApps(identity!, loggers.CreateLogger<WindowsRemovableApps>()),
                 Features = new WindowsOptionalFeatures(),
+                MemoryCompression = new WindowsMemoryCompression(),
                 Processes = processes,
                 Timer = timer,
                 CpuSets = _cpuSets,

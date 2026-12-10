@@ -21,6 +21,7 @@ public class EngineTests
     private readonly FakeIntel3dFeatures _intel = new();
     private readonly FakeAdlx3dSettings _amd = new();
     private readonly FakeQosPolicies _qos = new();
+    private readonly FakeMemoryCompression _memory = new();
     private FakeSystemInfo _system = new();
 
     private Engine NewEngine() => NewEngineWith(_store);
@@ -263,6 +264,7 @@ public class EngineTests
         DefenderState = new FakeDefenderState { TamperProtectionOn = false },
         DriverSettings = [new NvidiaDriverSettings(_drs), new IntelDriverSettings(_intel), new AmdDriverSettings(_amd)],
         Qos = _qos,
+        MemoryCompression = _memory,
     };
 
     private Engine NewEngineWith(IJournalStore store) => new(Catalogue.Default, Adapters(), new ChangeJournal(store), "S-1-5-21-test");
@@ -354,6 +356,8 @@ public class EngineTests
         {
             if (target is BootSettingTarget boot)
                 _boot.Set(boot.Element, boot.Value is null ? "Yes" : "Other");
+            if (target is MemoryCompressionTarget memory)
+                _memory.Enabled = !memory.Enabled;
             if (target is DeviceTarget device)
                 _devices.Add($@"{device.HardwareId}\0", device.HardwareId, enabled: !device.Enabled);
             // A setting the tweak sets to 0, which the fake reads for one never set, starts away from it every time.

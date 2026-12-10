@@ -24,6 +24,7 @@ namespace Elynt.Core.Journal;
 [JsonDerivedType(typeof(RegistryFlagRecord), "registryFlag")]
 [JsonDerivedType(typeof(Drivers.DriverSettingRecord), "driverSetting")]
 [JsonDerivedType(typeof(Qos.QosPolicyRecord), "qosPolicy")]
+[JsonDerivedType(typeof(Memory.MemoryCompressionRecord), "memoryCompression")]
 public abstract record StepRecord
 {
     /// <summary>

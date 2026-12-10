@@ -199,6 +199,8 @@ public static class SamplePc
                 DefenderState = new FakeDefenderState(),
                 Apps = apps,
                 Features = new FakeOptionalFeatures(),
+                // Memory compression on, as Windows ships it, so its placebo tweak shows as off.
+                MemoryCompression = new FakeMemoryCompression(),
                 DriverCleaning = DriverCleaning(scratch),
                 DriverSettings = [new NvidiaDriverSettings(nvidia)],
                 // No PawnIO, so the CPU's own temperature is missing and Home says how to get it.
@@ -986,9 +988,13 @@ public static class SamplePc
         return pc;
     }
 
-    /// <summary>Reviewed services, one locked for anti-cheat, one Windows Update core, and a driver.</summary>
+    /// <summary>
+    /// Reviewed services, one locked for anti-cheat, one Windows Update core, one locked for online play (Wi-Fi
+    /// AutoConfig), and a driver.
+    /// </summary>
     private static FakeServiceManager Services() => new FakeServiceManager()
         .Add("SysMain", ServiceStart.Automatic, displayName: "SysMain")
+        .Add("WlanSvc", ServiceStart.Automatic, displayName: "WLAN AutoConfig")
         .Add("Spooler", ServiceStart.Automatic, displayName: "Print Spooler")
         .Add("WerSvc", ServiceStart.Manual, displayName: "Windows Error Reporting Service")
         .Add("wuauserv", ServiceStart.Manual, displayName: "Windows Update")

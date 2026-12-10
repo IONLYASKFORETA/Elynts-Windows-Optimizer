@@ -44,7 +44,7 @@ _Avoid_: user setting, per-user change
 
 **Reviewed service**: a service on the app's list of ones that are safe to change. It can be set to Automatic or Manual; Disabled, and any service off the list, need Advanced.
 
-**Protected service**: a service the app never changes, even in Advanced (anti-cheat, Windows Update core, boot drivers).
+**Protected service**: a service the app never changes, even in Advanced (anti-cheat, Windows Update core, boot drivers, and online play's Wi-Fi AutoConfig and IP Helper, which runs Teredo).
 
 **Advanced**: a switch on one page that unlocks that page's riskier choices (on Startup & Services, Disabled and services off the reviewed list; in CPU tuning, Curve Optimizer down to -30). Each page has its own, it starts off every time the app opens, and it never unlocks a never-touch rule.
 _Avoid_: Advanced mode, expert mode
@@ -65,7 +65,7 @@ _Avoid_: Advanced mode, expert mode
 
 **Not applicable**: a tweak that doesn't fit this PC's hardware, edition or build. It is shown greyed out or hidden, and the Engine refuses to apply it.
 
-**Never-touch rule**: a hard rule the Engine enforces in every mode, Advanced included: no test signing, driver-signature or kernel-debugging changes, no Driver Verifier, no known-vulnerable drivers, no protected services, no user folders, no blocked quality updates, no Edge removal.
+**Never-touch rule**: a hard rule the Engine enforces in every mode, Advanced included: no test signing, driver-signature or kernel-debugging changes, no Driver Verifier, no known-vulnerable drivers, no protected services, no user folders, no blocked quality updates, no Edge removal, no Spectre or Meltdown mitigations off, no exploit protection or Control Flow Guard off, no IPv6 or Teredo off, no Wi-Fi AutoConfig off, no firewall rules that block game servers or relays, and no packet capture drivers (Npcap, WinDivert).
 
 **BIOS guide**: step-by-step instructions, matched to the detected board vendor and CPU, for a change only the BIOS can make (XMP/EXPO, PBO, Curve Optimizer, Intel undervolting). The app reads these settings (a **readout**) but never changes them.
 
