@@ -95,6 +95,58 @@ public sealed partial class InGameCheckTests
         Assert.Empty(Rows(PlayChecks.IntegratedGpu));
     }
 
+    /// <summary>The RTX 3080 and its slot reach PCIe 4.0 x16 together, as NVML reports it.</summary>
+    private void Gen4x16() => _card.PcieLinks = new(GpuMaxGeneration: 4, MaxGeneration: 4, MaxWidth: 16);
+
+    [Fact]
+    public void A_link_that_stays_below_its_best_while_the_card_works_is_found()
+    {
+        Gen4x16();
+        Start(Minutes(10));
+        Playing(Minutes(10), () => _card.CurrentPcieLink = (4, 8));
+        Close();
+
+        var row = Assert.Single(Rows(PlayChecks.PcieUnderLoad));
+
+        Assert.Equal((CheckState.Found, $"{Rtx} ran on a slower PCIe link"), (row.State, row.Title));
+        Assert.Equal("While it worked it ran at PCIe 4.0 x8 for 100% of the time, below the PCIe 4.0 x16 it and its slot reach.", row.Line);
+        Assert.Equal(CheckFixKind.BiosGuide, row.Fix.Kind);
+    }
+
+    [Fact]
+    public void A_link_that_slows_down_only_while_the_card_idles_is_normal()
+    {
+        Gen4x16();
+        Start(Minutes(10));
+        Playing(Minutes(3), () =>
+        {
+            // In a menu: barely working, its link slowed down to save power.
+            _card.Readings = new(TemperatureC: 45, GraphicsClockMHz: 600, UtilizationPercent: 8);
+            _card.CurrentPcieLink = (1, 16);
+        });
+        Playing(Minutes(7), () =>
+        {
+            Busy(70, 1900);
+            _card.CurrentPcieLink = (4, 16);
+        });
+        Close();
+
+        var row = Assert.Single(Rows(PlayChecks.PcieUnderLoad));
+
+        Assert.Equal((CheckState.Ok, $"{Rtx} kept its full PCIe link while it worked"), (row.State, row.Title));
+    }
+
+    [Fact]
+    public void A_card_whose_driver_doesnt_report_its_live_link_cant_tell()
+    {
+        Gen4x16();
+        Start(Minutes(10));
+        Playing(Minutes(10));
+        Close();
+
+        Assert.Equal(CheckState.CantTell, Assert.Single(Rows(PlayChecks.PcieUnderLoad)).State);
+    }
+
     private void OnBattery(bool batterySaver = false, Guid? mode = null) =>
         _power.Now = new PowerReading(OnBattery: true, batterySaver, mode ?? PowerModes.Balanced);
 

@@ -61,6 +61,12 @@ public sealed record GpuSpeedReading(
 
     /// <summary>The card was working: not idle by its driver's reasons, nor below <see cref="BusyPercent"/>.</summary>
     public bool Busy => !Slowdowns.HasFlag(GpuSlowdowns.Idle) && (LoadPercent is not { } load || load >= BusyPercent);
+
+    /// <summary>Its live PCIe link, or null when the driver doesn't report it. It drops while the card idles.</summary>
+    public PcieLink? Link { get; init; }
+
+    /// <summary>The most it and its slot reach together, or null when the driver doesn't report it.</summary>
+    public PcieLink? BestLink { get; init; }
 }
 
 /// <summary>

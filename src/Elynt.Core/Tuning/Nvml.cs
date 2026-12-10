@@ -87,6 +87,12 @@ public interface INvml
     /// <summary>The card's PCIe links at their best: never the live link, which drops while the card idles.</summary>
     NvmlPcieLinks PcieLinks(int card);
 
+    /// <summary>
+    /// The card's live PCIe link now (<c>nvmlDeviceGetCurrPcieLinkGeneration</c> and <c>…Width</c>), or null when the
+    /// card doesn't report it. It drops while the card idles, so it says something only while the card works.
+    /// </summary>
+    (int Generation, int Width)? CurrentPcieLink(int card);
+
     /// <summary>The BAR1 window and the card's memory, or null when the card doesn't report them.</summary>
     NvmlBar1? Bar1(int card);
 

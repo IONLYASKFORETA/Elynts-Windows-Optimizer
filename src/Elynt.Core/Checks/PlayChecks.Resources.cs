@@ -1,4 +1,5 @@
 using System.Globalization;
+using Elynt.Core.Bios;
 using Elynt.Core.Connection;
 using Elynt.Core.Games;
 using Elynt.Core.Tweaks;
@@ -12,6 +13,10 @@ namespace Elynt.Core.Checks;
 /// </summary>
 public static partial class PlayChecks
 {
+    // Declared first: static members start in the order they are written, and the checks below cite it.
+    private static readonly Source NvmlDeviceQueries =
+        new("NVIDIA: NVML device queries (PCIe link)", "https://docs.nvidia.com/deploy/nvml-api/group__nvmlDeviceQueries.html");
+
     /// <summary>A sample counts toward which chip the game ran on once it kept some chip at least this busy: not loading.</summary>
     private const double DrawingPercent = 5;
 
@@ -96,6 +101,97 @@ public static partial class PlayChecks
             $"It drew its frames on {mainChip} for {Percent(integrated.Count, drawn.Count)} of the game, not on {card}. Integrated " +
             "graphics are many times slower than a graphics card.", reading, mainChip);
     }
+
+    /// <summary>
+    /// A card at or above this load counts as working hard enough for its full link: cards slow their link down in their
+    /// lower power states, which they use at lighter loads.
+    /// </summary>
+    private const int LinkLoadPercent = 50;
+
+    public static CheckDefinition PcieUnderLoad { get; } = DuringPlay(new(
+        Id: "gpu.pcie-under-load",
+        Name: "PCIe link under load",
+        Area: CheckCatalogue.Areas.GraphicsCard,
+        Reads: "Every 5 seconds while a game runs: the graphics card's live PCIe link and its load, beside the best link the " +
+               "card and its slot reach together.",
+        RunsIn: CheckRunsIn.DuringAGame,
+        Cost: new(
+            "Frames in games that send a lot to the graphics card: a link running at an older generation or with fewer lanes " +
+            "than the card and slot can do gives the card less bandwidth. How much depends on the card, so no number is shown."),
+        Evidence:
+            "The card's driver reports its live link (NVML on NVIDIA). Cards slow their link down while idle to save power, " +
+            "so only moments the card was at least half busy count. A link below the best the card and its slot reach, for " +
+            "at least a tenth of that time and a minute in all, is a finding: something between the card and the slot, such " +
+            "as a riser cable, dust in the slot or the slot's BIOS setting, keeps it from training to full speed.",
+        Sources:
+        [
+            NvmlDeviceQueries,
+            new("Dell: nvidia-smi output (a lower link speed at idle is by design)",
+                "https://www.dell.com/support/kbdoc/en-uk/000235789/nvidia-smi-output"),
+        ],
+        Fix: new(CheckFixKind.BiosGuide,
+            "Shut the PC down, switch the power supply off, and reseat the card firmly in its slot. If a riser cable connects " +
+            "it, check the riser, or try the card in the slot without it. If it still runs slow, the guide shows how to set " +
+            "the slot's PCIe speed back to Auto in the BIOS.",
+            Button: "Open the BIOS guide",
+            GuideId: BiosGuideIds.PcieSlot),
+        Judge: _ => [])
+    {
+        // A laptop's graphics are soldered to the board, with no slot to reseat.
+        Fits = new(DesktopsOnly: true),
+    }, JudgePcieUnderLoad);
+
+    private static IEnumerable<CheckOutcome> JudgePcieUnderLoad(PlayReadings play)
+    {
+        var cards = play.Samples.SelectMany(sample => sample.Gpus).GroupBy(card => card.Id).ToList();
+        if (cards.Count == 0)
+        {
+            yield return new("", CheckState.CantTell, "Can't tell the graphics card's PCIe link in your last game",
+                $"Its driver reported nothing while {play.Game} ran.",
+                $"No graphics card driver answered while {play.Game} ran, so there was nothing to read.", "");
+            yield break;
+        }
+
+        foreach (var card in cards)
+        {
+            var name = card.First().Name;
+            var working = card
+                .Where(reading => reading.Busy && (reading.LoadPercent is not { } load || load >= LinkLoadPercent))
+                .Where(reading => reading is { Link: not null, BestLink: not null })
+                .ToList();
+            if (working.Count == 0)
+            {
+                var why = card.All(reading => reading.Link is null || reading.BestLink is null)
+                    ? $"{name}'s driver didn't report its live PCIe link while {play.Game} ran."
+                    : $"{name} was never at least half busy while {play.Game} ran, and its link slows down below that.";
+                yield return new(card.Key, CheckState.CantTell, $"Can't tell {name}'s PCIe link under load", why, why, "");
+                continue;
+            }
+
+            var best = working.Select(reading => reading.BestLink!).MaxBy(link => (link.Generation, link.Lanes ?? 0))!;
+            var slow = working.Where(reading => Below(reading.Link!, reading.BestLink!)).ToList();
+            var read = $"Read every {Seconds(play.Every)} seconds while {play.Game} ran for {Length(play.EndedAt - play.StartedAt)}: " +
+                       $"{name} was at least half busy in {working.Count} samples. It and its slot reach {best.Label}; " +
+                       (slow.Count == 0
+                           ? "it ran at that in all of them."
+                           : $"it ran below that in {slow.Count} of them, at {string.Join(" or ", slow.Select(r => r.Link!.Label).Distinct())}.");
+            if (!Meaningful(slow.Count, working.Count, play.Every))
+            {
+                yield return new(card.Key, CheckState.Ok, $"{name} kept its full PCIe link while it worked",
+                    $"It ran at {best.Label} while {play.Game} kept it busy.", read, "ok");
+                continue;
+            }
+
+            var usual = slow.GroupBy(r => r.Link!.Label).MaxBy(links => links.Count())!.Key;
+            yield return new(card.Key, CheckState.Found, $"{name} ran on a slower PCIe link",
+                $"While it worked it ran at {usual} for {Percent(slow.Count, working.Count)} of the time, below the {best.Label} it " +
+                "and its slot reach.", read, usual);
+        }
+    }
+
+    /// <summary>An older generation, or fewer lanes where both are known.</summary>
+    private static bool Below(PcieLink live, PcieLink best) =>
+        live.Generation < best.Generation || (live.Lanes is { } lanes && best.Lanes is { } most && lanes < most);
 
     public static CheckDefinition PowerSaving { get; } = DuringPlay(new(
         Id: "power.battery-or-saving",
@@ -196,8 +292,7 @@ public static partial class PlayChecks
         Sources:
         [
             new("Microsoft: MEMORYSTATUSEX", "https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/ns-sysinfoapi-memorystatusex"),
-            new("Microsoft: Memory performance counters (Page Reads/sec)",
-                "https://learn.microsoft.com/en-us/troubleshoot/windows-server/performance/troubleshoot-page-file-and-memory-issues"),
+            new("Microsoft: Memory performance information", "https://learn.microsoft.com/en-us/windows/win32/memory/memory-performance-information"),
         ],
         Fix: new(CheckFixKind.Advice,
             "Close the programs you don't need while you play: a game's profile can close them for you each time it starts. " +

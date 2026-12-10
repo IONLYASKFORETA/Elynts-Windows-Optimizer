@@ -26,6 +26,7 @@ public sealed class NvmlSensorsTests
         public void LockGraphicsClocks(int card, int minMHz, int maxMHz) => throw new NotSupportedException();
         public void ResetGraphicsClocks(int card) => throw new NotSupportedException();
         public NvmlPcieLinks PcieLinks(int card) => throw new NotSupportedException();
+        public (int Generation, int Width)? CurrentPcieLink(int card) => throw new NotSupportedException();
         public NvmlBar1? Bar1(int card) => throw new NotSupportedException();
         public ulong? ClocksEventReasons(int card) => throw new NotSupportedException();
     }
