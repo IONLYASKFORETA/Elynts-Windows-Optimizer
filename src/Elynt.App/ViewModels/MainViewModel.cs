@@ -144,8 +144,16 @@ public sealed class MainViewModel(
     /// <summary>The Undo history page: every change the app made for this user, newest first, by day, with its filter.</summary>
     public HistoryListViewModel History { get; } = new();
 
+    /// <summary>
+    /// Every long job running (repairs, cleanups, driver and app installs…): the sidebar's dots and the taskbar button,
+    /// so a job keeps showing after the user leaves its page.
+    /// </summary>
+    public LongJobs Jobs { get; } = new();
+
+    private AppCatalogueViewModel? _catalogue;
+
     /// <summary>The Apps page's Catalogue tab: the app catalogue, its filter, what is installed and the install count.</summary>
-    public AppCatalogueViewModel Catalogue { get; } = new();
+    public AppCatalogueViewModel Catalogue => _catalogue ??= new(Jobs);
 
     public bool IsAppsPage => SelectedPage == Sections.Apps;
 
@@ -209,7 +217,7 @@ public sealed class MainViewModel(
     private CleanupPageViewModel? _cleanup;
 
     /// <summary>The Cleanup page's scan and clean, shown above its tweaks (the hibernation file).</summary>
-    public CleanupPageViewModel Cleanup => _cleanup ??= new CleanupPageViewModel(() => IsConnected ? _client : null);
+    public CleanupPageViewModel Cleanup => _cleanup ??= new CleanupPageViewModel(() => IsConnected ? _client : null, Jobs);
 
     public bool IsCleanupPage => SelectedPage == Sections.Cleanup && IsConnected;
 
@@ -423,7 +431,7 @@ public sealed class MainViewModel(
 
     private PcChecksPageViewModel NewPcChecks()
     {
-        var checks = new PcChecksPageViewModel(() => IsConnected ? _client : null, displays ?? new WindowsDisplays(), FixAsync, mice);
+        var checks = new PcChecksPageViewModel(() => IsConnected ? _client : null, displays ?? new WindowsDisplays(), FixAsync, mice, jobs: Jobs);
         checks.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(PcChecksPageViewModel.HasCheck))
@@ -709,7 +717,7 @@ public sealed class MainViewModel(
             _allTweaks = TweakItemViewModel.Rows(views, FlipAsync, ChooseAsync);
             ShowResultsOnTweaks();
             Catalogue.Show(await _client.ListAppsAsync());
-            _allRepairTools = (await _client.ListRepairToolsAsync()).Select(v => new RepairToolItemViewModel(v)).ToList();
+            _allRepairTools = (await _client.ListRepairToolsAsync()).Select(v => new RepairToolItemViewModel(v, Jobs)).ToList();
             await Notes.LoadAsync(_client);
             Bios = await LoadBiosAsync(_client);
             if (ServicesPage is not null)
@@ -799,7 +807,7 @@ public sealed class MainViewModel(
                         await drift.CheckAsync();
                     // A new driver can change what the display checks read.
                     await RecheckAsync();
-                });
+                }, Jobs);
         }
         catch (EngineServiceException ex)
         {
@@ -832,11 +840,11 @@ public sealed class MainViewModel(
         }
     }
 
-    private static async Task<CpuTuningPageViewModel?> LoadCpuAsync(EnginePipeClient client)
+    private async Task<CpuTuningPageViewModel?> LoadCpuAsync(EnginePipeClient client)
     {
         try
         {
-            return new CpuTuningPageViewModel(client, await client.GetCpuTuningAsync(advanced: false));
+            return new CpuTuningPageViewModel(client, await client.GetCpuTuningAsync(advanced: false), Jobs);
         }
         catch (EngineServiceException ex)
         {
@@ -853,7 +861,7 @@ public sealed class MainViewModel(
             {
                 if (_client is { } connected)
                     Bios = await LoadBiosAsync(connected);
-            });
+            }, Jobs);
         }
         catch (EngineServiceException ex)
         {
@@ -1180,17 +1188,22 @@ public sealed class MainViewModel(
 
         IsInstalling = true;
         InstallStatus = "Starting…";
+        var job = Catalogue.Job;
+        job.Start(InstallStatus);
         // Progress<T> brings each event back to the UI thread.
         var progress = new Progress<InstallProgress>(p =>
         {
-            InstallStatus = p.Position > 0 ? $"{p.Position} of {p.Total}: {p.Message}" : p.Message;
+            InstallStatus = AppQueue.Text(p);
+            AppQueue.Report(job, p);
             if (p.AppId is not null && byId.TryGetValue(p.AppId, out var item))
                 item.Status = StatusText(p.Stage, p.Percent);
         });
+        var succeeded = false;
         try
         {
             var report = await _client.InstallAppsAsync(ticked.Select(a => a.View.Id).ToList(), allRuntimes, progress);
             Log.Information("Install queue: {Succeeded} {Message}", report.Succeeded, report.Message);
+            succeeded = report.Succeeded;
             foreach (var outcome in report.Apps)
                 if (byId.TryGetValue(outcome.AppId, out var item))
                     item.Status = outcome.Stage == InstallStage.Failed ? outcome.Message : StatusText(outcome.Stage, null);
@@ -1218,6 +1231,7 @@ public sealed class MainViewModel(
         }
         finally
         {
+            job.End(succeeded);
             IsInstalling = false;
         }
         // The rows' Installed pills, and the Installed tab, follow what winget lists now.

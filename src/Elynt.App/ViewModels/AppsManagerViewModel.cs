@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using Elynt.Core.Apps;
 using Elynt.Core.Ipc;
+using Elynt.Core.Tweaks;
 using Serilog;
 
 namespace Elynt.App.ViewModels;
@@ -69,6 +70,12 @@ public sealed class AppsManagerViewModel(
     private EnginePipeClient? _installedFrom;
 
     public ObservableCollection<SearchResultViewModel> SearchResults { get; } = [];
+
+    /// <summary>The Search tab's install queue while it runs: its bar under the install button.</summary>
+    public LongJob ResultsJob { get; } = main.Jobs.For(Sections.Apps);
+
+    /// <summary>The Installed tab's update or uninstall queue while it runs: its bar under the tab's status.</summary>
+    public LongJob InstalledJob { get; } = main.Jobs.For(Sections.Apps);
 
     public ObservableCollection<InstalledAppViewModel> InstalledApps { get; } = [];
 
@@ -173,7 +180,8 @@ public sealed class AppsManagerViewModel(
             "install",
             (client, progress) => client.InstallAppsAsync(ticked.Select(r => r.Id).ToList(), allRuntimes: false, progress, allowNotReviewed: notReviewed.Count > 0),
             p => { if (p.AppId is { } id && byId.TryGetValue(id, out var item)) item.Status = p.Message; },
-            message => ResultsQueueStatus = message);
+            message => ResultsQueueStatus = message,
+            ResultsJob);
         if (report is null)
             return;
         foreach (var outcome in report.Apps)
@@ -237,34 +245,40 @@ public sealed class AppsManagerViewModel(
         var report = await RunQueueAsync(
             what, run,
             p => { if (p.AppId is { } id && byId.TryGetValue(id, out var item)) item.Status = p.Message; },
-            message => InstalledStatus = message);
+            message => InstalledStatus = message,
+            InstalledJob);
         if (report is null)
             return;
         await RefreshInstalledAsync();
         InstalledStatus = report.Message;
     }
 
-    /// <summary>Runs one queue on the service, showing progress, while the rest of the Apps page waits.</summary>
+    /// <summary>Runs one queue on the service, showing progress and its bar, while the rest of the Apps page waits.</summary>
     private async Task<InstallReport?> RunQueueAsync(
         string what,
         Func<EnginePipeClient, IProgress<InstallProgress>, Task<InstallReport>> run,
         Action<InstallProgress> onProgress,
-        Action<string> showStatus)
+        Action<string> showStatus,
+        LongJob job)
     {
         if (main.Client is not { } client || main.IsInstalling)
             return null;
         main.IsInstalling = true;
         showStatus("Starting…");
+        job.Start("Starting…");
         var progress = new Progress<InstallProgress>(p =>
         {
             onProgress(p);
-            showStatus(p.Position > 0 ? $"{p.Position} of {p.Total}: {p.Message}" : p.Message);
+            showStatus(AppQueue.Text(p));
+            AppQueue.Report(job, p);
         });
+        var succeeded = false;
         try
         {
             var report = await run(client, progress);
             Log.Information("App {What} queue: {Succeeded} {Message}", what, report.Succeeded, report.Message);
             showStatus(report.Message);
+            succeeded = report.Succeeded;
             return report;
         }
         catch (Exception ex)
@@ -275,6 +289,7 @@ public sealed class AppsManagerViewModel(
         }
         finally
         {
+            job.End(succeeded);
             main.IsInstalling = false;
         }
     }
