@@ -1,4 +1,3 @@
-using Elynt.Core.Games;
 using Elynt.Core.Registry;
 
 namespace Elynt.Core.Tweaks;
@@ -9,8 +8,6 @@ namespace Elynt.Core.Tweaks;
 /// </summary>
 public static class LaunchPriorityTweaks
 {
-    private const string ImageFileExecutionOptions = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options";
-
     /// <summary>CpuPriorityClass 3 is High.</summary>
     private const uint High = 3;
 
@@ -50,9 +47,7 @@ public static class LaunchPriorityTweaks
         },
         exePath =>
         [
-            new RegistryValueStep(
-                new(RegistryRoot.LocalMachine, $@"{ImageFileExecutionOptions}\{WinPath.FileName(exePath)}\PerfOptions", "CpuPriorityClass"),
-                RegistryValue.DWord(High)),
+            new RegistryValueStep(ImageFileExecutionOptions.PerfOption(exePath, "CpuPriorityClass"), RegistryValue.DWord(High)),
         ]);
 
     /// <summary>Tweaks applied one game at a time.</summary>

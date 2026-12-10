@@ -181,6 +181,9 @@ public class ServicesTests
     [InlineData("vgc", ServiceStart.Manual, ServiceKind.Service)]
     [InlineData("wuauserv", ServiceStart.Manual, ServiceKind.Service)]
     [InlineData("SomeRaidDriver", ServiceStart.Boot, ServiceKind.Driver)]
+    [InlineData("WlanSvc", ServiceStart.Automatic, ServiceKind.Service)]
+    [InlineData("iphlpsvc", ServiceStart.Automatic, ServiceKind.Service)]
+    [InlineData("npcap", ServiceStart.System, ServiceKind.Driver)]
     public void Protected_services_and_boot_drivers_never_change_even_in_advanced(string name, ServiceStart start, ServiceKind kind)
     {
         _services.Add(name, start, kind);
@@ -252,6 +255,26 @@ public class ServicesTests
         Assert.Equal(ServiceAccess.Protected, View(engine, "SomeRaidDriver").Access);
         Assert.Contains("boot", View(engine, "SomeRaidDriver").LockReason, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(ServiceAccess.AdvancedOnly, View(engine, "SomeUsbDriver").Access);
+    }
+
+    /// <summary>
+    /// Online play's services are locked whatever start type they have now, so one another tool turned off shows as
+    /// protected with the reason, rather than as a service the app may switch.
+    /// </summary>
+    [Theory]
+    [InlineData("WlanSvc", ServiceStart.Automatic, "Wi-Fi")]
+    [InlineData("WlanSvc", ServiceStart.Disabled, "Wi-Fi")]
+    [InlineData("iphlpsvc", ServiceStart.Manual, "Teredo")]
+    [InlineData("npcap", ServiceStart.System, "packet capture")]
+    public void Online_plays_services_show_as_protected_with_the_reason(string name, ServiceStart start, string reason)
+    {
+        _services.Add(name, start);
+
+        var view = View(NewEngine(), name);
+
+        Assert.Equal(ServiceAccess.Protected, view.Access);
+        Assert.Contains(reason, view.LockReason);
+        Assert.Empty(view.AdvancedChoices);
     }
 
     [Fact]
