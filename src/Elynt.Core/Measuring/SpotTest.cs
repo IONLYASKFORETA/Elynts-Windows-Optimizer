@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Elynt.Core.Measuring;
 
-/// <summary>Which way a spot test run has the change: off, as the user has it, or on.</summary>
+/// <summary>Which way a spot test run has the change: off or on.</summary>
 public enum SpotSide
 {
     Off,
@@ -33,6 +33,12 @@ public sealed record SpotTest(
 {
     /// <summary>A flagged run the next press runs again, or null when the next press runs the first run not done yet.</summary>
     public int? Again { get; init; }
+
+    /// <summary>
+    /// An instant change the user had on as the test started: their own change is undone for the runs with it off, and
+    /// made again once the test ends, so it is on after, as they had it.
+    /// </summary>
+    public bool WasOn { get; init; }
 
     /// <summary>When it ended: its last run was done, or the user ended it. Null while it runs.</summary>
     public DateTimeOffset? EndedAt { get; init; }
@@ -104,7 +110,11 @@ public sealed record SpotTestResult(bool Succeeded, string Message, SpotTest? Te
 
 /// <summary>A change a spot test can try in a game: an instant one the app switches between runs, or one that needs a restart.</summary>
 /// <param name="Where">Where it lives: its page, and its group there.</param>
-public sealed record SpotTestChange(string TweakId, string Name, string Where, bool NeedsRestart);
+public sealed record SpotTestChange(string TweakId, string Name, string Where, bool NeedsRestart)
+{
+    /// <summary>An instant change the app made that is on now: the test switches it off for the runs with it off, and back on after.</summary>
+    public bool OnNow { get; init; }
+}
 
 /// <summary>A spot test run starting or ending, as the window plays its sound. Nothing is drawn over the game.</summary>
 /// <param name="Run">The run's place among the runs, from 1.</param>

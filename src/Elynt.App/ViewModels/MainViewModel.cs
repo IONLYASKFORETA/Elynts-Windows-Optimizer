@@ -125,7 +125,7 @@ public sealed class MainViewModel(
         else if (IsAppsPage)
             Catalogue.Select(id);
         else if (IsPcChecksPage)
-            PcChecks.Select(id);
+            _ = PcChecks.SelectAsync(id);
         else if (IsResultsPage)
             Results.Select(id);
         else if (IsBiosPage && Bios!.Unfold(id) is { } guide)
@@ -496,8 +496,9 @@ public sealed class MainViewModel(
     public bool HasTestSelection => IsPcChecksPage && PcChecks.HasTest;
 
     /// <summary>
-    /// Runs the PC checks again: when the monitors change, and after a driver install. Nothing while disconnected; the
-    /// checks run when the window connects.
+    /// Runs the PC checks again: when the monitors change (a graphics driver installed outside the app resets them too),
+    /// after a driver install and after a measured game closes. Nothing while disconnected; the checks run when the
+    /// window connects.
     /// </summary>
     internal Task RecheckAsync() => IsConnected ? PcChecks.RunAsync() : Task.CompletedTask;
 
@@ -1391,12 +1392,12 @@ public sealed class MainViewModel(
         catch (EngineServiceException ex)
         {
             Log.Error(ex, "The service couldn't set the choice {Choice}", choice.Id);
-            row.Message = $"The service couldn't do this: {ex.Message}";
+            row.Message = Failed(ex);
         }
         catch (Exception ex)
         {
             Log.Error(ex, "Setting the choice {Choice} failed", choice.Id);
-            row.Message = $"Couldn't reach the service: {ex.Message}";
+            row.Message = Failed(ex);
             await LostAsync();
         }
         finally
@@ -1404,5 +1405,8 @@ public sealed class MainViewModel(
             row.IsBusy = false;
             OnPropertyChanged(nameof(PageSummary));
         }
+
+        string Failed(Exception ex) => ServiceFailure.Words(ex, $"Couldn't switch to {choice.LabelOf(tweakId)}",
+            "The app can't tell whether anything was changed: the Undo history shows it.");
     }
 }

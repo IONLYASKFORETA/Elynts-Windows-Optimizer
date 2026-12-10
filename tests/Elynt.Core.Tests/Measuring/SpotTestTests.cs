@@ -1,6 +1,7 @@
 using Elynt.Core.Games;
 using Elynt.Core.Journal;
 using Elynt.Core.Measuring;
+using Elynt.Core.Registry;
 using Elynt.Core.Tests.Profiles;
 using Elynt.Core.Tweaks;
 using Microsoft.Extensions.Time.Testing;
@@ -257,14 +258,16 @@ public sealed class SpotTestTests : IDisposable
     }
 
     [Fact]
-    public void The_changes_offered_are_off_now_the_instant_ones_first_then_those_that_need_a_restart()
+    public void The_changes_offered_are_the_instant_ones_first_on_now_too_then_those_that_need_a_restart_and_are_off()
     {
         Assert.True(NewEngine().Apply(GamingTweaks.MultiplaneOverlayOff.Id).Succeeded);
+        // The app's own change, on now: the test switches it off for the runs with it off.
+        Assert.True(NewEngine().Apply(GameMode).Succeeded);
 
         var changes = NewEngine().ListSpotTestChanges(Valorant);
 
         var gameMode = Assert.Single(changes, c => c.TweakId == GameMode);
-        Assert.Equal(("Keep Game Mode on", "Gaming", false), (gameMode.Name, gameMode.Where[..6], gameMode.NeedsRestart));
+        Assert.Equal(("Keep Game Mode on", "Gaming", false, true), (gameMode.Name, gameMode.Where[..6], gameMode.NeedsRestart, gameMode.OnNow));
         Assert.True(Assert.Single(changes, c => c.TweakId == GamingTweaks.HardwareGpuSchedulingOn.Id).NeedsRestart);
         Assert.Equal(changes.OrderBy(c => c.NeedsRestart).Select(c => c.TweakId), changes.Select(c => c.TweakId));
         // On already, can't be undone, set for one game at a time, or a Security change the test would switch by itself.
@@ -273,15 +276,79 @@ public sealed class SpotTestTests : IDisposable
             || (!c.NeedsRestart && Catalogue.Default.Get(c.TweakId).Section == Sections.Security));
     }
 
-    [Fact]
-    public void A_change_that_is_on_already_isnt_spot_tested_since_the_test_starts_with_it_off()
+    [Fact(Timeout = 10_000)]
+    public async Task An_instant_change_on_now_is_switched_off_for_the_runs_with_it_off_and_back_on_as_the_users_own_after_the_last()
     {
+        var ct = TestContext.Current.CancellationToken;
+        // Made before measuring began, so only a spot test or an on-off test can check it.
         Assert.True(NewEngine().Apply(GameMode).Succeeded);
 
         var started = NewEngine().StartSpotTest(Valorant, GameMode);
 
-        Assert.Equal((false, "'Keep Game Mode on' is on now, and a spot test starts with the change off, to compare runs with it off " +
-            "and on. Switch it off on its page first, or pick another change. Nothing was changed."), (started.Succeeded, started.Message));
+        Assert.True(started.Succeeded, started.Message);
+        Assert.Contains("It's off now for the runs with it off, and comes back on after, as you have it.", started.Message);
+        Assert.True(started.Test!.WasOn);
+        Assert.False(IsOn(GameMode));
+        _events.Start(1, Valorant, User);
+        var onWhileRunning = new List<bool>();
+        SpotTestResult? last = null;
+        for (var run = 1; run <= 7; run++)
+        {
+            var running = NewEngine().RunSpotTestAsync(null, ct);
+            onWhileRunning.Add(IsOn(GameMode));
+            last = await PlayRunAsync(running, 100, ct);
+        }
+
+        Assert.Equal([false, false, true, false, true, false, true], onWhileRunning);
+        Assert.EndsWith("The spot test is done. The change is back on, as you had it.", last!.Message);
+        Assert.True(IsOn(GameMode));
+        // The user's own change again, not one a game's profile puts back.
+        Assert.Empty(_journal.OpenTemporary(User));
+        Assert.False(Test().Running);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task Ending_a_test_of_a_change_on_now_part_way_puts_it_back_on_as_the_user_had_it()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        Assert.True(NewEngine().Apply(GameMode).Succeeded);
+        NewEngine().StartSpotTest(Valorant, GameMode);
+        _events.Start(1, Valorant, User);
+        await PlayRunAsync(NewEngine().RunSpotTestAsync(null, ct), 140, ct);
+        await PlayRunAsync(NewEngine().RunSpotTestAsync(null, ct), 100, ct);
+
+        var ended = NewEngine().EndSpotTest();
+
+        Assert.Equal((true, "Ended the spot test of 'Keep Game Mode on' in VALORANT. The change is back on, as you had it."), (ended.Succeeded, ended.Message));
+        Assert.True(IsOn(GameMode));
+        Assert.Empty(_journal.OpenTemporary(User));
+    }
+
+    [Fact]
+    public void A_change_set_by_windows_rather_than_the_app_isnt_spot_tested_since_the_app_cant_switch_it_off()
+    {
+        foreach (var step in GamingTweaks.GameModeOn.Steps.OfType<RegistryValueStep>())
+            _registry.SetValue(step.Location, step.Desired);
+
+        var started = NewEngine().StartSpotTest(Valorant, GameMode);
+
+        Assert.Equal((false, "'Keep Game Mode on' is on, set by Windows or another program rather than by this app, so the app can't " +
+            "switch it off for the runs with it off. Nothing was changed."), (started.Succeeded, started.Message));
+        Assert.True(IsOn(GameMode));
+        Assert.Null(NewEngine().GetGameReport(Valorant).SpotTest);
+    }
+
+    [Fact]
+    public void A_change_that_needs_a_restart_and_is_on_already_isnt_spot_tested_since_its_test_starts_with_it_off()
+    {
+        var hags = GamingTweaks.HardwareGpuSchedulingOn.Id;
+        Assert.True(NewEngine().Apply(hags).Succeeded);
+
+        var started = NewEngine().StartSpotTest(Valorant, hags);
+
+        Assert.Equal((false, "'Turn on hardware-accelerated GPU scheduling (HAGS)' is on now. It needs a restart, so its spot test starts " +
+            "with it off, to compare runs before and after you switch it on. Undo it on its page and restart first, or pick another " +
+            "change. Nothing was changed."), (started.Succeeded, started.Message));
         Assert.Null(NewEngine().GetGameReport(Valorant).SpotTest);
     }
 

@@ -62,12 +62,14 @@ public sealed partial class IgclGpuTuning : IGpuTuningAdapter, IDisposable
         catch (DllNotFoundException)
         {
             UnavailableReason = "Intel GPU tuning isn't included in this build (the IGCL bridge is missing).";
-            _settingsUnavailable = "Intel's driver settings aren't included in this build (the IGCL bridge is missing).";
+            _settingsUnavailable = "Intel's driver settings can't be changed: the app's bridge to Intel's driver is missing from this " +
+                                   "copy of the app. Installing the app again puts it back.";
         }
         catch (EntryPointNotFoundException)
         {
             UnavailableReason = "Intel GPU tuning isn't available: the IGCL bridge is out of date.";
-            _settingsUnavailable = "Intel's driver settings can't be changed: the IGCL bridge is out of date.";
+            _settingsUnavailable = "Intel's driver settings can't be changed: the app's bridge to Intel's driver is out of date. " +
+                                   "Installing the app again brings a current one.";
         }
         catch (Exception ex)
         {

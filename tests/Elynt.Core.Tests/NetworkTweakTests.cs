@@ -85,6 +85,22 @@ public class NetworkTweakTests
     }
 
     [Fact]
+    public void Undo_refuses_game_traffic_priority_that_something_else_changed_and_says_so_in_plain_words()
+    {
+        var engine = NewEngine();
+        var forGame = NetworkTweaks.GameTrafficPriority.IdFor(Game);
+        Assert.True(engine.Apply(forGame).Succeeded);
+        var policy = Assert.Single(_qos.Policies(QosStore.Persistent));
+        _qos.Set(policy with { Dscp = 8 }, QosStore.Persistent);
+
+        var undone = engine.UndoTweak(forGame);
+
+        Assert.False(undone.Succeeded);
+        Assert.StartsWith("Didn't undo this. Something else changed the network priority the app set for shooter.exe. Undoing " +
+                          "now would overwrite that, so nothing was changed.", undone.Message);
+    }
+
+    [Fact]
     public void The_Network_groups_notes_say_what_to_set_by_hand_for_downloads_and_where_each_game_shows_its_network_stats()
     {
         var notes = NewEngine().ListAdvice().Where(a => a.Group == NetworkTweaks.NetworkGroup).ToList();

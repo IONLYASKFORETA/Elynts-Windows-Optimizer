@@ -1,3 +1,4 @@
+using Elynt.Core.Games;
 using Elynt.Core.Journal;
 using Elynt.Core.Tweaks;
 
@@ -100,7 +101,7 @@ public sealed record QosPolicyStep(QosPolicy Policy, QosStore PolicyStore) : Twe
     public override void Apply(SystemAdapters system) => Policies(system).Set(Policy, PolicyStore);
 
     internal static IQosPolicies Policies(SystemAdapters system) =>
-        system.Qos ?? throw new InvalidOperationException("Windows' QoS policies can't be reached on this PC.");
+        system.Qos ?? throw new InvalidOperationException("Windows' network priority and upload limit settings can't be reached on this PC.");
 }
 
 /// <summary>The QoS policy of that name as it was before the app set <paramref name="After"/>; null when there was none.</summary>
@@ -118,9 +119,19 @@ public sealed record QosPolicyRecord(QosStore Store, QosPolicy? Before, QosPolic
         var now = QosPolicyStep.Policies(system).Find(After.Name, Store);
         if (After.Equals(now) || Equals(Before, now))
             return null;
-        return now is null
-            ? $"Something else removed the QoS policy \"{After.Name}\" since the app added it."
-            : $"Something else changed the QoS policy \"{After.Name}\" since the app added it. It is now {now}.";
+        return $"Something else {(now is null ? "removed" : "changed")} {Plainly()}.";
+    }
+
+    /// <summary>The policy as a player knows it: "the network priority the app set for shooter.exe".</summary>
+    private string Plainly()
+    {
+        var what = (After.Dscp, After.ThrottleBitsPerSecond) switch
+        {
+            (not null, not null) => "the network priority and upload limit",
+            (null, not null) => "the upload limit",
+            _ => "the network priority",
+        };
+        return $"{what} the app set for {WinPath.FileName(After.App)}";
     }
 
     public override void Undo(SystemAdapters system)

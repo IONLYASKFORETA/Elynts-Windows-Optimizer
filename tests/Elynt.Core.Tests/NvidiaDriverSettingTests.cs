@@ -261,6 +261,63 @@ public class NvidiaDriverSettingTests
     }
 
     [Fact]
+    public void A_frame_cap_can_be_set_for_one_game_and_another_cap_for_it_takes_the_place_of_the_first()
+    {
+        var engine = NewEngine();
+        var cap141 = GpuDriverTweaks.NvidiaMaxFrameRate141ForGame.IdFor(Game);
+        var cap117 = GpuDriverTweaks.NvidiaMaxFrameRate117ForGame.IdFor(Game);
+
+        var first = engine.Apply(cap141);
+
+        Assert.True(first.Succeeded, first.Message);
+        Assert.Equal(141u, _drs.ValueIn(NvidiaDrsSettings.FrameRateLimiter, Game).Value);
+        Assert.Equal(0u, _drs.ValueIn(NvidiaDrsSettings.FrameRateLimiter).Value);
+
+        var second = engine.Apply(cap117);
+
+        Assert.True(second.Succeeded, second.Message);
+        Assert.EndsWith("It takes the place of \"Max frame rate: 141 fps for a game: shooter.exe\", so the app undid that change first.", second.Message);
+        Assert.Equal(117u, _drs.ValueIn(NvidiaDrsSettings.FrameRateLimiter, Game).Value);
+        // The first cap's row goes: nothing of the app's is left to undo for it.
+        var tweaks = NewEngine().ListTweaks();
+        Assert.DoesNotContain(tweaks, t => t.Id == cap141);
+        Assert.Equal(TweakState.On, tweaks.Single(t => t.Id == cap117).State);
+
+        Assert.True(engine.UndoTweak(cap117).Succeeded);
+        // Nothing of the app's is left on the game, so the profile the app made for it goes.
+        Assert.Equal([$"{FakeNvidiaDrs.Global} []"], _drs.Profiles);
+    }
+
+    [Fact]
+    public void G_SYNC_can_be_turned_off_for_one_game_with_the_drivers_own_per_game_setting()
+    {
+        var engine = NewEngine();
+        var off = GpuDriverTweaks.NvidiaGsyncOffForGame.IdFor(Game);
+
+        var made = engine.Apply(off);
+
+        Assert.True(made.Succeeded, made.Message);
+        Assert.Equal(NvidiaDrsSettings.GsyncForGameOff, _drs.ValueIn(NvidiaDrsSettings.GsyncForGame, Game).Value);
+        // Every other game keeps G-SYNC as it was.
+        Assert.Equal(1u, _drs.ValueIn(NvidiaDrsSettings.GsyncMode).Value);
+        Assert.True(engine.UndoTweak(off).Succeeded);
+        Assert.Equal([$"{FakeNvidiaDrs.Global} []"], _drs.Profiles);
+    }
+
+    [Fact]
+    public void The_frame_cap_and_G_SYNC_are_offered_per_game_beside_the_other_per_game_settings()
+    {
+        var perGame = NewEngine().ListTweaks().Where(t => t.Id.StartsWith("gaming.nvidia-", StringComparison.Ordinal) && t.PerGame).ToList();
+
+        Assert.Equal(
+            ["Low Latency Mode: On for a game", "Max frame rate: 60 fps for a game", "Max frame rate: 117 fps for a game",
+             "Max frame rate: 141 fps for a game", "Max frame rate: 162 fps for a game", "Max frame rate: 237 fps for a game",
+             "Vertical sync: Off for a game", "G-SYNC: off for a game", "Highest refresh rate for a game"],
+            perGame.Where(t => t.Tier == EvidenceTier.Situational).Select(t => t.Name));
+        Assert.All(perGame, t => Assert.Equal(TakesEffect.NextGameStart, t.TakesEffect));
+    }
+
+    [Fact]
     public void A_setting_for_all_games_is_a_whole_PC_change_another_administrator_can_undo()
     {
         NewEngine().Apply(LowLatency);

@@ -45,14 +45,16 @@ public sealed partial class Engine
 
     /// <summary>
     /// Makes a change through the Undo history. A driver setting whose clash group holds another of the app's changes,
-    /// still in place, would have the driver switch that one off (AMD's Anti-Lag when Chill goes on). That change is
-    /// undone first, so the drift check never takes it for a change made outside the app and neither undo refuses
-    /// later, and it is put back if this change fails.
+    /// still in place, would have the driver switch that one off (AMD's Anti-Lag when Chill goes on); one that sets the
+    /// same value as another of the app's changes, for the same games, would write over it (a second frame cap for a
+    /// game). That change is undone first, so the drift check never takes it for a change made outside the app and
+    /// neither undo refuses later, and it is put back if this change fails.
     /// </summary>
     private ChangeOutcome MakeOverClashes(TweakDefinition tweak, ChangeWording wording, bool temporary, JournalEntry? replacing)
     {
         var undone = new List<TweakDefinition>();
-        foreach (var other in ClashingChanges(tweak))
+        var replaced = ReplacedChanges(tweak);
+        foreach (var other in replaced.Concat(ClashingChanges(tweak)))
         {
             var result = UndoTweak(other.Id, ChangeWording.Tweak);
             if (!result.Succeeded)
@@ -71,11 +73,46 @@ public sealed partial class Engine
             PutBack(undone);
             return made;
         }
-        var names = string.Join(" and ", undone.Select(other => $"\"{other.Name}\""));
-        return made with
+        string Names(IEnumerable<TweakDefinition> changes) => string.Join(" and ", changes.Select(other => $"\"{other.Name}\""));
+        var instead = undone.Where(replaced.Contains).ToList();
+        var switchedOff = undone.Except(instead).ToList();
+        var message = made.Message;
+        if (instead.Count > 0)
+            message += $" It takes the place of {Names(instead)}, so the app undid that change first.";
+        if (switchedOff.Count > 0)
+            message += $" The graphics driver switches off {Names(switchedOff)} with this, so the app undid its change for {(switchedOff.Count == 1 ? "it" : "them")} first.";
+        return made with { Message = message };
+    }
+
+    /// <summary>
+    /// The app's own changes, still in place, that set the same driver setting for the same games as this change, to
+    /// another value: one game's frame cap when another cap is set for it. Never throws.
+    /// </summary>
+    private List<TweakDefinition> ReplacedChanges(TweakDefinition tweak)
+    {
+        var steps = tweak.Steps.OfType<DriverSettingStep>().ToList();
+        if (steps.Count == 0)
+            return [];
+        var found = new List<TweakDefinition>();
+        try
         {
-            Message = $"{made.Message} The graphics driver switches off {names} with this, so the app undid its change for {(undone.Count == 1 ? "it" : "them")} first.",
-        };
+            foreach (var id in History.WithChanges())
+            {
+                if (id == tweak.Id || History.Newest(id) is not { Status: EntryStatus.Applied } entry ||
+                    History.Resolve(id, entry) is not { } other || found.Contains(other))
+                    continue;
+                var sameSetting = other.Steps.OfType<DriverSettingStep>().Any(theirs => steps.Any(step =>
+                    theirs.Vendor == step.Vendor && theirs.Setting == step.Setting && theirs.Value != step.Value &&
+                    string.Equals(theirs.Game, step.Game, StringComparison.OrdinalIgnoreCase)));
+                if (sameSetting && Detect(other) == TweakState.On)
+                    found.Add(other);
+            }
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Couldn't read the app's changes to the same driver settings as {Tweak}", tweak.Id);
+        }
+        return found;
     }
 
     /// <summary>The app's changes undone for a clash go back on when the change they made way for fails.</summary>

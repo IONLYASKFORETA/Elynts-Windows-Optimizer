@@ -104,6 +104,8 @@ public sealed partial class Engine
             session.Game, user, session.Totals?.Minutes ?? 0, session.Failure is null ? "" : $", failed: {session.Failure}");
         TellVerdict(session.GameId);
         TellUrgent(found);
+        if (play is not null)
+            profileNotes?.Post(new ProfileNote(user, ProfileNoteKind.PlayChecked, session.Game, ""));
         FinishOnOffTest(session);
     }
 
@@ -224,7 +226,10 @@ public sealed partial class Engine
             },
             Comparisons = compared.Comparisons,
             StartedAgain = compared.StartedAgain,
-            WithoutBefore = compared.WithoutBefore,
+            WithoutBefore = [.. compared.WithoutBefore
+                .Where(c => c.TweakId is not null)
+                .Select(c => new ChangeWithoutBefore(c.TweakId!, c.Name) { CanTestOnOff = CanTestOnOff(c.TweakId!) })],
+            ExePath = sessions.FirstOrDefault()?.ExePath,
             OnOffTests = OnOffTestsOf(book, gameId),
             SpotTest = SpotTestOf(book, gameId),
         };

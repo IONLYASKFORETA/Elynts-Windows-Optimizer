@@ -55,6 +55,7 @@
     <Compile Include="..\..\src\Elynt.App\ViewModels\HistoryListViewModel.cs" Link="App\ViewModels\HistoryListViewModel.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\DriftViewModel.cs" Link="App\ViewModels\DriftViewModel.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\ServiceConnection.cs" Link="App\ViewModels\ServiceConnection.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\ServiceFailure.cs" Link="App\ViewModels\ServiceFailure.cs" />
   </ItemGroup>
 
   <ItemGroup>

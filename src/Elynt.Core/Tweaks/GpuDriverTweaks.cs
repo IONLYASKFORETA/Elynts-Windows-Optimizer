@@ -4,8 +4,9 @@ namespace Elynt.Core.Tweaks;
 
 /// <summary>
 /// The graphics driver's own settings as tweaks (#96), in the Gaming page's "Graphics driver" group: NVIDIA's through
-/// NVAPI's driver settings, for all games (whole-PC changes) and per game. The driver reads them when a game starts,
-/// so none can go in a per-game profile. Shown only on PCs with an NVIDIA driver whose settings can be read.
+/// NVAPI's driver settings, for all games (whole-PC changes) and per game, the frame cap and G-SYNC included. The
+/// driver reads them when a game starts, so none can go in a per-game profile. Shown only on PCs with an NVIDIA driver
+/// whose settings can be read.
 /// </summary>
 public static class GpuDriverTweaks
 {
@@ -90,6 +91,22 @@ public static class GpuDriverTweaks
     public static TweakDefinition NvidiaMaxFrameRate141 { get; } = MaxFrameRate(141, "just under a 144 Hz monitor's refresh rate");
     public static TweakDefinition NvidiaMaxFrameRate162 { get; } = MaxFrameRate(162, "just under a 165 Hz monitor's refresh rate");
     public static TweakDefinition NvidiaMaxFrameRate237 { get; } = MaxFrameRate(237, "just under a 240 Hz monitor's refresh rate");
+
+    /// <summary>
+    /// The same caps for one game at a time. A per-game tweak has a switch per game rather than a pick-one row, so each
+    /// cap is its own; setting a second cap for a game undoes the app's first one for it.
+    /// </summary>
+    private static PerGameTweak MaxFrameRateForGame(TweakDefinition allGames, uint fps) => ForGame(
+        allGames,
+        $"gaming.nvidia-max-frame-rate-{fps}-for-game",
+        $"Max frame rate: {fps} fps for a game",
+        $"Caps the games you pick at {fps} fps in the driver.");
+
+    public static PerGameTweak NvidiaMaxFrameRate60ForGame { get; } = MaxFrameRateForGame(NvidiaMaxFrameRate60, 60);
+    public static PerGameTweak NvidiaMaxFrameRate117ForGame { get; } = MaxFrameRateForGame(NvidiaMaxFrameRate117, 117);
+    public static PerGameTweak NvidiaMaxFrameRate141ForGame { get; } = MaxFrameRateForGame(NvidiaMaxFrameRate141, 141);
+    public static PerGameTweak NvidiaMaxFrameRate162ForGame { get; } = MaxFrameRateForGame(NvidiaMaxFrameRate162, 162);
+    public static PerGameTweak NvidiaMaxFrameRate237ForGame { get; } = MaxFrameRateForGame(NvidiaMaxFrameRate237, 237);
 
     /// <summary>A pick-one of common caps rather than a typed value: every option is an ordinary tweak with exact undo.</summary>
     public static ChoiceGroup NvidiaMaxFrameRateChoice { get; } = new(
@@ -176,6 +193,23 @@ public static class GpuDriverTweaks
         [LatencyGuide, DriverSettingsList],
         EvidenceTier.Situational,
         NvidiaDrsSettings.GsyncMode, "Enable G-SYNC globally", 0, "Off") with { Applicability = OnNvidiaWithVrr };
+
+    /// <summary>
+    /// G-SYNC off for one game, through the driver's own per-game G-SYNC setting rather than the global mode, so every
+    /// other game keeps G-SYNC as it is.
+    /// </summary>
+    public static PerGameTweak NvidiaGsyncOffForGame { get; } = ForGame(
+        NvidiaGsyncOff with
+        {
+            WhatItDoes =
+                "Turns NVIDIA's G-SYNC off for one game, with the driver's own G-SYNC setting for that game, so a game that " +
+                "flickers with variable refresh stops flickering while every other game keeps it. The game tears or waits for " +
+                "VSync instead." + AllGames,
+        },
+        "gaming.nvidia-gsync-off-for-game",
+        "G-SYNC: off for a game",
+        "Turns G-SYNC off in the games you pick, for one that flickers with variable refresh.",
+        new DriverSettingStep(GpuVendor.Nvidia, NvidiaDrsSettings.GsyncForGame, "G-SYNC", NvidiaDrsSettings.GsyncForGameOff, "Force off"));
 
     public static ChoiceGroup NvidiaGsyncChoice { get; } = new(
         "gaming.nvidia-gsync",
@@ -292,7 +326,10 @@ public static class GpuDriverTweaks
     /// <summary>Settings for one game at a time, each next to its all-games setting.</summary>
     public static IReadOnlyList<PerGameTweak> PerGame { get; } =
     [
-        NvidiaLowLatencyForGame, NvidiaVerticalSyncOffForGame, NvidiaHighestRefreshRateForGame,
+        NvidiaLowLatencyForGame,
+        NvidiaMaxFrameRate60ForGame, NvidiaMaxFrameRate117ForGame, NvidiaMaxFrameRate141ForGame, NvidiaMaxFrameRate162ForGame,
+        NvidiaMaxFrameRate237ForGame,
+        NvidiaVerticalSyncOffForGame, NvidiaGsyncOffForGame, NvidiaHighestRefreshRateForGame,
         NvidiaPreferMaximumPerformanceForGame, NvidiaTextureFilteringHighPerformanceForGame, NvidiaThreadedOptimizationForGame,
     ];
 
@@ -318,10 +355,13 @@ public static class GpuDriverTweaks
         Applicability = OnNvidia,
     };
 
-    /// <summary>The same value as an all-games setting, set in one game's NVIDIA profile instead.</summary>
-    private static PerGameTweak ForGame(TweakDefinition allGames, string id, string name, string summary)
+    /// <summary>
+    /// The same value as an all-games setting, set in one game's NVIDIA profile instead, or <paramref name="step"/>'s
+    /// value where the driver has a setting of its own for one game.
+    /// </summary>
+    private static PerGameTweak ForGame(TweakDefinition allGames, string id, string name, string summary, DriverSettingStep? step = null)
     {
-        var step = (DriverSettingStep)allGames.Steps.Single();
+        var setting = step ?? (DriverSettingStep)allGames.Steps.Single();
         return new(
             allGames with
             {
@@ -332,6 +372,6 @@ public static class GpuDriverTweaks
                 Undo = OneGameUndo,
                 Steps = [],
             },
-            exePath => [step with { Game = exePath }]);
+            exePath => [setting with { Game = exePath }]);
     }
 }

@@ -5,8 +5,8 @@ namespace Elynt.Windows.Tests;
 
 /// <summary>
 /// The readers sampled beside a play session for the checks of what a game had to work with: the GPU Engine counters'
-/// instance names (anywhere), and on Windows (skipped elsewhere) reading the real counters, power status, memory and
-/// the programs' processor use.
+/// instance names (anywhere), and on Windows (skipped elsewhere) reading the real counters, power status, Windows'
+/// firmware speed-limit events, memory and the programs' processor use.
 /// </summary>
 public sealed class RealInGameReadersTests
 {
@@ -65,6 +65,18 @@ public sealed class RealInGameReadersTests
         // Every PC runs some power plan, whether or not it has a battery or a power mode.
         Assert.NotNull(power.Plan);
         Assert.NotEqual(Guid.Empty, power.Plan);
+    }
+
+    [Fact]
+    public void The_firmware_speed_limit_query_reads_the_System_log()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows' event log.");
+        var limits = new WindowsCpuSpeedLimits();
+        var now = DateTimeOffset.UtcNow;
+
+        // The query runs; most PCs, and every CI runner, have none. Nothing is logged in the future.
+        Assert.InRange(limits.FirmwareLimitsBetween(now.AddDays(-7), now), 0, int.MaxValue);
+        Assert.Equal(0, limits.FirmwareLimitsBetween(now.AddDays(1), now.AddDays(2)));
     }
 
     [Fact]

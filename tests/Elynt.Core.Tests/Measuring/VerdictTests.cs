@@ -298,15 +298,21 @@ public sealed class VerdictTests : IDisposable
     }
 
     [Fact]
-    public void Changes_made_before_measuring_began_get_no_before_and_after()
+    public void Changes_made_before_measuring_began_get_no_before_and_after_and_an_instant_one_offers_an_on_off_test()
     {
-        Apply(PointerPrecision);
+        Apply(GamingTweaks.GameModeOn);
+        Apply(Multiplane);
         Play(7, (150, 100), (152, 101), (149, 99), (151, 100));
 
         var report = Report();
         Assert.Empty(report.Comparisons);
         Assert.Null(report.Newest);
-        Assert.Equal([new ComparedChange(PointerPrecision.Id, PointerPrecision.Name)], report.WithoutBefore);
+        // Multiplane overlay needs a restart, so a game's profile can't switch it with each session.
+        Assert.Equal(
+            [(GamingTweaks.GameModeOn.Id, GamingTweaks.GameModeOn.Name, true), (Multiplane.Id, Multiplane.Name, false)],
+            report.WithoutBefore.Select(c => (c.TweakId, c.Name, c.CanTestOnOff)).OrderBy(c => c.Item1 != GamingTweaks.GameModeOn.Id));
+        // The .exe whose per-game profile would run the on-off test.
+        Assert.Equal(Valorant, report.ExePath);
     }
 
     /// <summary>Each update that starts a comparison again, made between two sessions.</summary>
@@ -347,7 +353,7 @@ public sealed class VerdictTests : IDisposable
         Assert.Empty(report.Comparisons);
         Assert.Equal(what, report.StartedAgain!.What);
         Assert.Equal(report.Sessions[2].StartedAt, report.StartedAgain.At);
-        Assert.Equal([new ComparedChange(PointerPrecision.Id, PointerPrecision.Name)], report.WithoutBefore);
+        Assert.Equal([(PointerPrecision.Id, PointerPrecision.Name)], report.WithoutBefore.Select(c => (c.TweakId, c.Name)));
         var row = Engine.ListResults().Games.Single();
         Assert.Equal((null, report.StartedAgain), (row.Newest, row.StartedAgain));
 

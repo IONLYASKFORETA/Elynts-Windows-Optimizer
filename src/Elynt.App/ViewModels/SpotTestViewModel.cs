@@ -79,7 +79,7 @@ public sealed class SpotTestViewModel(Func<EnginePipeClient?> client, ISpotTestH
         }
     }
 
-    /// <summary>The changes a spot test can try in the shown game: off now, instant ones first.</summary>
+    /// <summary>The changes a spot test can try in the shown game: instant ones first, then those that need a restart.</summary>
     public ObservableCollection<SpotChangeRow> Changes { get; } = [];
 
     /// <summary>The change to try.</summary>
@@ -177,8 +177,8 @@ public sealed class SpotTestViewModel(Func<EnginePipeClient?> client, ISpotTestH
             SelectedChange = Changes.FirstOrDefault();
             if (Changes.Count == 0)
             {
-                Message = "No change can be tried here: a spot test tries a change that is off now, and every one it could try is on " +
-                          "already or in this game's profile.";
+                Message = "No change can be tried here: every one a spot test could try is in this game's profile, was set by Windows " +
+                          "or another program, or needs a restart and is on already.";
                 return;
             }
             Message = null;
@@ -187,7 +187,7 @@ public sealed class SpotTestViewModel(Func<EnginePipeClient?> client, ISpotTestH
         catch (Exception ex)
         {
             Log.Error(ex, "Listing the spot test's changes for {Game} failed", gameId);
-            Message = $"Couldn't list the changes to try: {ex.Message}";
+            Message = ServiceFailure.Read(ex, "Couldn't list the changes to try");
         }
     }
 
@@ -212,7 +212,10 @@ public sealed class SpotTestViewModel(Func<EnginePipeClient?> client, ISpotTestH
         catch (Exception ex)
         {
             Log.Error(ex, "Starting a spot test of {Tweak} in {Game} failed", change.TweakId, gameId);
-            Message = $"Couldn't start the spot test: {ex.Message} Nothing was changed.";
+            // Only a change that is on now is switched before the test is saved: switched off for the runs with it off.
+            Message = ServiceFailure.Words(ex, "Couldn't start the spot test", change.OnNow
+                ? "The app can't tell whether the change was switched off for the test: its own page shows whether it's on now."
+                : "Nothing was changed. Try again, and restart the PC if it keeps failing.");
         }
     }
 
@@ -248,7 +251,9 @@ public sealed class SpotTestViewModel(Func<EnginePipeClient?> client, ISpotTestH
         {
             Log.Error(ex, "A spot test run failed");
             hotkey.Play(SpotSound.NotCounted);
-            Message = $"Couldn't time the run: {ex.Message} Press the hotkey in the game to try again.";
+            Message = ServiceFailure.Words(ex, "Couldn't time the run",
+                "It wasn't counted, and the app can't tell whether the change was switched for it: its own page shows whether it's " +
+                "on now. Press the hotkey in the game to try again.");
         }
         finally
         {
@@ -286,7 +291,9 @@ public sealed class SpotTestViewModel(Func<EnginePipeClient?> client, ISpotTestH
         catch (Exception ex)
         {
             Log.Error(ex, "Running run {Run} of the spot test in {Game} again failed", run.Number, gameId);
-            Message = $"Couldn't set run {run.Number} to run again: {ex.Message}";
+            Message = ServiceFailure.Words(ex, $"Couldn't set run {run.Number} to run again",
+                "The app can't tell whether the change was switched for it: its own page shows whether it's on now. Press Run again " +
+                "to try once more.");
         }
     }
 
@@ -308,7 +315,9 @@ public sealed class SpotTestViewModel(Func<EnginePipeClient?> client, ISpotTestH
         catch (Exception ex)
         {
             Log.Error(ex, "Ending the spot test failed");
-            Message = $"Couldn't end the spot test: {ex.Message}";
+            Message = ServiceFailure.Words(ex, "Couldn't end the spot test",
+                "The app can't tell whether the change went back as you had it: its own page shows whether it's on now. Press " +
+                "\"End the spot test\" to try once more.");
         }
     }
 
@@ -361,12 +370,17 @@ public sealed class SpotChangeRow(SpotTestChange change)
 
     public bool NeedsRestart => change.NeedsRestart;
 
-    public string How => HowOf(NeedsRestart);
+    /// <summary>On now, so the test switches it off for the runs with it off.</summary>
+    public bool OnNow => change.OnNow;
 
-    /// <summary>How a test of a change goes, by whether it needs a restart.</summary>
-    public static string HowOf(bool needsRestart) => needsRestart
+    public string How => HowOf(NeedsRestart, change.OnNow);
+
+    /// <summary>How a test of a change goes, by whether it needs a restart and, for an instant one, whether it is on now.</summary>
+    public static string HowOf(bool needsRestart, bool onNow) => needsRestart
         ? "Needs a restart: three runs, then you switch it on and restart the PC, then three more."
-        : "Instant: the app switches it between runs and puts it back off after.";
+        : onNow
+            ? "Instant, and on now: the app switches it off for the runs with it off, and back on after."
+            : "Instant: the app switches it between runs and puts it back off after.";
 }
 
 /// <summary>
@@ -405,7 +419,7 @@ public sealed record SpotTestView(string Change, string How, string Status, bool
         var status = test.Running || test.EndedAt is not { } ended
             ? $"Started {ResultsPageViewModel.When(test.StartedAt, today, zone)} · {done} of {test.Runs.Count} runs done"
             : $"Finished {ResultsPageViewModel.When(ended, today, zone)}";
-        var view = new SpotTestView(test.Change, SpotChangeRow.HowOf(test.NeedsRestart), status, test.Running,
+        var view = new SpotTestView(test.Change, SpotChangeRow.HowOf(test.NeedsRestart, test.WasOn), status, test.Running,
             [.. test.Runs.Select(r => SpotRunLine.Of(r, test.Again, runAgain))], test.Next, test.MakeTheChange);
         if (test.Result is not { } result)
             return view;

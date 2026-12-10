@@ -1483,7 +1483,8 @@ public sealed class PipeContractTests : IAsyncLifetime
                     new FrameTimeChart([4.5, 4.6, 12.9], 4.52)),
                 Comparisons = [Compared, Compared with { Verdict = Verdict.NotEnoughPlay, AverageFps = null, P1Fps = null }],
                 StartedAgain = Update,
-                WithoutBefore = [new("gaming.game-mode-on", "Keep Game Mode on")],
+                WithoutBefore = [new("gaming.game-mode-on", "Keep Game Mode on") { CanTestOnOff = true }],
+                ExePath = @"C:\Riot Games\VALORANT\live\VALORANT.exe",
                 SpotTest = SpotTested.Test,
             };
         }

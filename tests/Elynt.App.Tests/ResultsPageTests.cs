@@ -43,6 +43,22 @@ public sealed class ResultsPageTests : IAsyncLifetime
         return page;
     }
 
+    /// <summary>
+    /// US 30's order, read from the report's XAML because WPF doesn't run here: "Start a spot test…" comes at the end
+    /// of the game's report, after its play sessions. The tour's spot-test shots show how it looks.
+    /// </summary>
+    [Fact]
+    public void A_games_spot_test_comes_after_its_play_sessions()
+    {
+        var report = File.ReadAllText(Path.Combine(WidthRuleTests.RepoRoot(), "src", "Elynt.App", "Pages", "ResultsReport.xaml"));
+
+        var sessions = report.IndexOf("Text=\"PLAY SESSIONS\"", StringComparison.Ordinal);
+        var spotTest = report.IndexOf("<local:SpotTestPanel", StringComparison.Ordinal);
+
+        Assert.InRange(sessions, 0, int.MaxValue);
+        Assert.True(spotTest > sessions, "The spot test comes before the play sessions.");
+    }
+
     [Fact(Timeout = 10_000)]
     public async Task The_page_lists_games_newest_played_first_with_their_newest_verdicts()
     {
@@ -411,6 +427,29 @@ public sealed class ResultsPageTests : IAsyncLifetime
         Assert.StartsWith("Started an on-off test of Use the Ultimate Performance power plan in Counter-Strike 2.", page.ChangeMessage);
         var test = Assert.Single(await _client.ListOnOffTestsAsync(ct), t => t.Game == "Counter-Strike 2");
         Assert.Equal((game.TweakId, true, 0), (test.TweakId, test.Running, test.Sessions));
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task A_games_report_lists_the_changes_on_since_before_it_was_measured_and_an_instant_one_runs_an_on_off_test()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var page = await OpenAsync(ct);
+        await page.SelectAsync(page.Games.Single(g => g.Name == "Counter-Strike 2")).WaitAsync(ct);
+
+        var report = page.Report!;
+        Assert.True(report.HasWithoutBefore);
+        // Made before the sample PC's games were first measured: an on-off test can check the instant ones alone.
+        Assert.Equal(["Keep Game Mode on", "Use the High performance power plan"], report.OnOffTestable.Select(c => c.Name));
+        Assert.StartsWith("Also on: Turn off Enhance pointer precision, Stop these apps being installed for new accounts, ", report.AlsoWithoutBefore);
+        Assert.EndsWith(". A game's profile can't switch these on and off with each play session, so an on-off test can't check them.", report.AlsoWithoutBefore);
+        var instant = report.OnOffTestable[0];
+        Assert.EndsWith("cs2.exe", instant.ExePath);
+
+        await page.RunOnOffTestAsync(instant).WaitAsync(ct);
+
+        Assert.StartsWith($"Started an on-off test of {instant.Name} in Counter-Strike 2.", page.ReportMessage);
+        var test = Assert.Single(await _client.ListOnOffTestsAsync(ct), t => t.Game == "Counter-Strike 2");
+        Assert.Equal((instant.TweakId, true), (test.TweakId, test.Running));
     }
 
     [Fact(Timeout = 10_000)]
