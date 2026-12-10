@@ -99,6 +99,8 @@ try
         [new Elynt.Core.Checks.NvidiaGpuSpeed(sp.GetRequiredService<NvmlLibrary>(), sp.GetRequiredService<NvapiDrs>())],
         new WindowsCpuSpeedLimits()));
     builder.Services.AddSingleton<Elynt.Core.Checks.IPlayCheckStore>(new Elynt.Core.Checks.JsonFilePlayCheckStore(ServicePaths.PlayChecks));
+    // This PC's readings, whole-PC: the This PC host keeps them, and each window's Engine compares them.
+    builder.Services.AddSingleton<Elynt.Core.Measuring.IThisPcStore>(new Elynt.Core.Measuring.JsonFileThisPcStore(ServicePaths.ThisPc));
     // Before the pipe: temporary changes left behind by a crash or reboot are undone before any command arrives.
     builder.Services.AddSingleton<ProfileHost>();
     builder.Services.AddHostedService(sp => sp.GetRequiredService<ProfileHost>());
@@ -106,6 +108,7 @@ try
     builder.Services.AddHostedService<WeeklyCleanupService>();
     builder.Services.AddHostedService<StandbyListCleanerHost>();
     builder.Services.AddHostedService<CpuReapplyHost>();
+    builder.Services.AddHostedService<ThisPcHost>();
 
     builder.Build().Run();
     return 0;

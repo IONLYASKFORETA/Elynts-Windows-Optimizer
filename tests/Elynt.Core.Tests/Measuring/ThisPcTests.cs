@@ -215,7 +215,7 @@ public sealed class ThisPcTests
     public async Task Background_load_is_the_middle_of_2_minutes_of_readings_taken_5_minutes_after_sign_in()
     {
         var signedIn = _clock.GetUtcNow();
-        _load.Then(new(212, 6.4, 9.0), new(209, 6.2, 1.0), new(211, 6.1, 2.5)).Steady(205, 6.0, 1.5);
+        _load.Then(new(212, 6.4, 9.0), new(209, 6.2, 1.0), new(211, 6.1, 2.5), new(230, 6.3, 1.0)).Steady(205, 6.0, 1.5);
         var reading = NewEngine().RecordBackgroundLoadAsync(signedIn, TestContext.Current.CancellationToken);
 
         Pass(TimeSpan.FromMinutes(5) - TimeSpan.FromSeconds(5));
@@ -223,9 +223,10 @@ public sealed class ThisPcTests
         Pass(TimeSpan.FromMinutes(3));
         var kept = await reading.WaitAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(24, _load.ReadAt.Count);
-        Assert.Equal(signedIn.AddMinutes(5), _load.ReadAt[0]);
-        Assert.True(_load.ReadAt[^1] < signedIn.AddMinutes(7));
+        // A first read at 5 minutes starts the CPU's count, which Windows measures between two reads, and isn't kept
+        // (its 9% CPU is left out); then a read every 5 seconds up to 7 minutes.
+        Assert.Equal(25, _load.ReadAt.Count);
+        Assert.Equal((signedIn.AddMinutes(5), signedIn.AddMinutes(7)), (_load.ReadAt[0], _load.ReadAt[^1]));
         Assert.Equal(new SignInReading(signedIn, 205, 6.0, 1.5, "26100.4652", null), kept);
         var part = NewEngine().GetThisPcReport().BackgroundLoad;
         Assert.Equal((1, signedIn), (part.Readings, part.LastAt));

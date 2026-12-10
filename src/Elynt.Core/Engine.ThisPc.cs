@@ -13,7 +13,7 @@ public interface IThisPcRecording
     /// <summary>
     /// Reads the background load after a sign-in: waits until 5 minutes after <paramref name="signedInAt"/>, so startup
     /// programs have settled, then reads the programs running, memory in use and CPU every 5 seconds for 2 minutes and
-    /// keeps the middle of each for This PC. Nothing is kept, and null is returned, when the service learned of the
+    /// keeps the middle of each for This PC (a first read at 5 minutes only starts the CPU's count). Nothing is kept, and null is returned, when the service learned of the
     /// sign-in too late, a measured game is played meanwhile, or the readings fail.
     /// </summary>
     Task<SignInReading?> RecordBackgroundLoadAsync(DateTimeOffset signedInAt, CancellationToken cancellation = default);
@@ -63,7 +63,8 @@ public sealed partial class Engine
 
         var gate = new Lock();
         var samples = new List<BackgroundSample>();
-        var count = (int)(BackgroundLoadFor / BackgroundLoadEvery);
+        // One more than the readings kept: the first only starts the CPU's count, which Windows measures between two reads.
+        var count = (int)(BackgroundLoadFor / BackgroundLoadEvery) + 1;
         // True once every reading is in; false when the sign-in is left out.
         var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         void Tick()
@@ -100,6 +101,7 @@ public sealed partial class Engine
         if (!read)
             return null;
 
+        samples.RemoveAt(0);
         var reading = new SignInReading(
             signedInAt,
             BeforeAndAfter.Median([.. samples.Select(s => (double)s.Programs)]),

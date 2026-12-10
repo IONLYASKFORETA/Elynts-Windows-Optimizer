@@ -45,6 +45,7 @@ internal sealed class EngineHost(
     IgclGpuTuning igcl,
     IPlayCheckStore playChecks,
     Elynt.Core.Connection.NetworkAdapters network,
+    Elynt.Core.Measuring.IThisPcStore thisPc,
     ILoggerFactory loggers) : BackgroundService
 {
     private readonly ISystemInfo _systemInfo = new WindowsSystemInfo();
@@ -103,6 +104,8 @@ internal sealed class EngineHost(
     private readonly WindowsDefenderState _defenderState = new();
     private readonly WindowsQosPolicies _qos = new();
     private readonly WindowsDisks _disks = new();
+    // Windows' log of each start, read for This PC's boot time each time the window asks for its report.
+    private readonly WindowsBootEvents _bootEvents = new();
 
     // Each vendor's driver, read for the PC checks' Resizable BAR and PCIe slot. NVIDIA's BAR1 rule stays off until it
     // passes on a real PC, so NVIDIA cards say can't tell for Resizable BAR.
@@ -194,6 +197,7 @@ internal sealed class EngineHost(
                 // The play sessions' network adapters, for Check my connection, the bufferbloat test and the Wi-Fi check.
                 Network = network,
                 KernelLatency = _kernelLatency,
+                BootEvents = _bootEvents,
                 Services = _services,
                 Devices = _devices,
                 PnpDevices = _pnpDevices,
@@ -226,6 +230,7 @@ internal sealed class EngineHost(
             checkDismissals: _checkDismissals,
             live: live,
             playChecks: playChecks,
-            testResults: _testResults);
+            testResults: _testResults,
+            thisPc: thisPc);
     }
 }
