@@ -63,6 +63,7 @@ public sealed class PcChecksPageTests : IAsyncLifetime
             [
                 "LG 27GL850 runs at 60 Hz", "Variable refresh rate is off", "The slot holds the card back to PCIe 3.0 x16",
                 "NVIDIA GeForce RTX 3080 throttled from heat in VALORANT", "The Witcher 3: Wild Hunt is on a hard drive",
+                "Microsoft OneDrive uploaded 1.2 GB during your last VALORANT match",
             ],
             Titles(page, PcChecksPageViewModel.FoundSection));
         var cantTell = Titles(page, PcChecksPageViewModel.CantTellSection);
@@ -152,10 +153,31 @@ public sealed class PcChecksPageTests : IAsyncLifetime
             await page.FixAsync(row);
 
         Assert.Equal(
-            [(CheckFixKind.DisplaySettings, null), (CheckFixKind.Tweak, Sections.Gaming), (CheckFixKind.BiosGuide, Sections.Overclocking)],
+            [
+                (CheckFixKind.DisplaySettings, null), (CheckFixKind.Tweak, Sections.Gaming), (CheckFixKind.BiosGuide, Sections.Overclocking),
+                (CheckFixKind.CloseInProfile, null),
+            ],
             _fixes.Select(f => (f.Kind, f.Page)));
         Assert.Equal(GamingTweaks.VariableRefreshRateOn.Id, _fixes[1].TweakId);
         Assert.Equal(Elynt.Core.Bios.BiosGuideIds.PcieSlot, _fixes[2].GuideId);
+        Assert.Equal((@"C:\Users\aden\AppData\Local\Microsoft\OneDrive\OneDrive.exe", @"C:\Riot Games\VALORANT\live\VALORANT.exe"),
+            (_fixes[3].App, _fixes[3].Game));
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task A_big_transfer_offers_each_fix_that_fits_with_its_own_button_and_says_how_each_one_helps()
+    {
+        var page = await RunAsync(TestContext.Current.CancellationToken);
+        var row = page.Checks.Single(c => c.View.CheckId == PlayChecks.BigTransfers.Id);
+
+        foreach (var other in row.MoreFixes)
+            await page.FixAsync(row, other);
+
+        Assert.Equal("Close it in VALORANT's profile", row.FixButton);
+        Assert.Equal(["Cap its uploads in VALORANT's profile", "Open the OneDrive cap"], row.MoreFixes.Select(f => f.Button));
+        Assert.Equal([CheckFixKind.CapUploadsInProfile, CheckFixKind.Tweak], _fixes.Select(f => f.Kind));
+        Assert.Equal(3, row.HowToFix.Split("\n\n").Length);
+        Assert.StartsWith("Close Microsoft OneDrive while VALORANT runs", row.HowToFix);
     }
 
     [Fact(Timeout = 10_000)]

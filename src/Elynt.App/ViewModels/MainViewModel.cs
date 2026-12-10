@@ -451,13 +451,17 @@ public sealed class MainViewModel(
     internal Task RecheckAsync() => IsConnected ? PcChecks.RunAsync() : Task.CompletedTask;
 
     /// <summary>
-    /// A finding's fix button: its tweak's row, a cleanup scan, Windows' advanced display settings, or its BIOS guide
-    /// unfolded on Overclocking.
+    /// A finding's fix button: its tweak's row, a cleanup scan, Windows' advanced display settings, its BIOS guide
+    /// unfolded on Overclocking, or a game's profile with a program to close or cap on it, for the user to save.
     /// </summary>
     private async Task FixAsync(FixView fix)
     {
         switch (fix.Kind)
         {
+            case CheckFixKind.CloseInProfile or CheckFixKind.CapUploadsInProfile when fix is { Game: { } game, App: { } app }:
+                Open(new PageTarget(PerGameProfiles));
+                await Profiles.ShowFixAsync(game, app, capUploads: fix.Kind == CheckFixKind.CapUploadsInProfile);
+                break;
             case CheckFixKind.Tweak when fix.Page is { } page:
                 Open(new PageTarget(page, fix.TweakId));
                 break;

@@ -1,9 +1,10 @@
 <!-- The selected PC check row in the detail pane: what the check read, what it can cost, the evidence, how to fix it with
-     the fix's button, and "This is on purpose" (or Show again once it is dismissed). -->
+     the fix's button (and any other fixes' buttons), and "This is on purpose" (or Show again once it is dismissed). -->
 <UserControl x:Class="Elynt.App.Pages.CheckDetail"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:core="clr-namespace:Elynt.Core.Tweaks;assembly=Elynt.Core">
+             xmlns:core="clr-namespace:Elynt.Core.Tweaks;assembly=Elynt.Core"
+             xmlns:checks="clr-namespace:Elynt.Core.Checks;assembly=Elynt.Core">
     <UserControl.Resources>
         <!-- A source as a link that opens in the browser, as under a tweak's evidence. -->
         <DataTemplate x:Key="SourceLink" DataType="{x:Type core:Source}">
@@ -56,6 +57,20 @@
             <WrapPanel Margin="0,12,0,0">
                 <Button Style="{StaticResource Button.Primary}" Content="{Binding FixButton}" Click="Fix" Margin="0,0,8,8"
                         AutomationProperties.Name="{Binding FixButton}" Visibility="{Binding CanFix, Converter={StaticResource Visible}}" />
+                <!-- The other fixes, plain, after the main one: one strong button per screen. -->
+                <ItemsControl ItemsSource="{Binding MoreFixes}" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type checks:FixView}">
+                            <Button Content="{Binding Button}" Click="FixWith" Padding="12,4" Margin="0,0,8,8"
+                                    AutomationProperties.Name="{Binding Button}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
                 <Button Content="This is on purpose" Click="Dismiss" Padding="12,4" Margin="0,0,8,8"
                         Visibility="{Binding CanDismiss, Converter={StaticResource Visible}}" />
                 <Button Content="Show again" Click="ShowAgain" Padding="12,4" Margin="0,0,8,8"

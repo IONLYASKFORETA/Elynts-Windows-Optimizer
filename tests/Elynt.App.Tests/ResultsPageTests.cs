@@ -85,6 +85,18 @@ public sealed class ResultsPageTests : IAsyncLifetime
     }
 
     [Fact(Timeout = 10_000)]
+    public async Task A_games_report_names_what_else_used_the_connection_in_its_last_session_and_an_ordinary_one_nothing()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var page = await OpenAsync(ct);
+        var valorant = page.Report!;
+        await page.SelectAsync(page.Games.Single(g => g.Name == "Fortnite")).WaitAsync(ct);
+
+        Assert.Equal(["Microsoft OneDrive uploaded 1.2 GB during this match"], valorant.Transfers);
+        Assert.False(page.Report!.HasTransfers);
+    }
+
+    [Fact(Timeout = 10_000)]
     public async Task A_game_with_a_verdict_leads_its_report_with_it_the_changes_compared_and_range_bars()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -243,6 +255,7 @@ public sealed class ResultsPageTests : IAsyncLifetime
         var live = page.Live!;
         Assert.Equal(("236", "4.2 ms", "Slowest frame in that second: 14 ms."), (live.Fps, live.FrameTime, live.Slowest));
         Assert.Equal(["1 ms", "9 ms", "34 ms"], live.Connection!.Targets.Select(t => t.Value));
+        Assert.Equal(["Steam: 12 MB/s down"], live.Transfers);
         page.Active = false;
         Assert.Null(page.Live);
     }

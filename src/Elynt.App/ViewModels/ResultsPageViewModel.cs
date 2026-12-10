@@ -666,6 +666,14 @@ public sealed record GameReportView(
     public bool HasConnection => Connection is not null;
 
     /// <summary>
+    /// What else used the connection in the newest session, the busiest first: "Microsoft OneDrive uploaded 1.2 GB during
+    /// this match". Empty when nothing else moved 10 MB or more.
+    /// </summary>
+    public IReadOnlyList<string> Transfers { get; init; } = [];
+
+    public bool HasTransfers => Transfers.Count > 0;
+
+    /// <summary>
     /// Beside a "Worse" verdict: a clock that fell after the changes, and the temperature that rose with it, as a sign the
     /// PC was throttling. Null otherwise.
     /// </summary>
@@ -742,6 +750,7 @@ public sealed record GameReportView(
             SessionsCompared = newest is null ? null
                 : $"{newest.Before.Sessions} play session{(newest.Before.Sessions == 1 ? "" : "s")} compared from before {Subject(newest)}, {newest.After.Sessions} from after.",
             Connection = ConnectionView.Of(latest?.Connection),
+            Transfers = [.. (latest?.Transfers ?? []).Select(t => $"{t.Moved} during this match")],
             Throttling = newest?.Throttling,
             Sensors = [.. (report.LastMeasured?.Sensors ?? []).Select(SensorOf)],
         };
@@ -815,6 +824,14 @@ public sealed record LiveView(string GameId, string? Fps, string? FrameTime, str
 
     public bool HasConnection => Connection is not null;
 
+    /// <summary>
+    /// The other programs moving a lot over the connection now, the busiest first: "Steam: 12 MB/s down". Empty while
+    /// none is.
+    /// </summary>
+    public IReadOnlyList<string> Transfers { get; init; } = [];
+
+    public bool HasTransfers => Transfers.Count > 0;
+
     /// <summary>The game is being played, with no readout yet.</summary>
     public static LiveView Waiting(string gameId) => new(gameId, null, null, null);
 
@@ -823,7 +840,21 @@ public sealed record LiveView(string GameId, string? Fps, string? FrameTime, str
             frames.Fps.ToString("0", CultureInfo.CurrentCulture),
             $"{frames.FrameTimeMs.ToString("0.0", CultureInfo.CurrentCulture)} ms",
             $"Slowest frame in that second: {frames.SlowestMs.ToString("0.#", CultureInfo.CurrentCulture)} ms.")
-        : Waiting(readout.GameId)) with { Connection = ConnectionView.Of(readout.Connection) };
+        : Waiting(readout.GameId)) with
+        {
+            Connection = ConnectionView.Of(readout.Connection),
+            Transfers = [.. readout.Transfers.Select(Moving)],
+        };
+
+    /// <summary>"Steam: 12 MB/s down", or both ways, the faster first, when it moves a lot each way.</summary>
+    private static string Moving(ProgramRate program)
+    {
+        var ways = new[] { (Rate: program.SentBytesPerSecond, Word: "up"), (Rate: program.ReceivedBytesPerSecond, Word: "down") }
+            .Where(way => way.Rate >= ConnectionUse.LiveFrom)
+            .OrderByDescending(way => way.Rate)
+            .Select(way => $"{ConnectionUse.Rate(way.Rate)} {way.Word}");
+        return $"{program.Name}: {string.Join(", ", ways)}";
+    }
 }
 
 /// <summary>

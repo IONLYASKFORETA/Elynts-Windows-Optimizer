@@ -303,4 +303,29 @@ public sealed class ProfilesPageTests : IAsyncLifetime
 
         Assert.Equal(("oldgame", "Not in your games any more", true), (row.Name, row.Detail, row.HasProfile));
     }
+
+    [Fact(Timeout = 10_000)]
+    public async Task A_PC_checks_fix_opens_the_games_profile_with_the_program_to_close_or_cap_and_saves_nothing_itself()
+    {
+        const string Valorant = @"C:\Riot Games\VALORANT\live\VALORANT.exe";
+        const string OneDrive = @"C:\Users\aden\AppData\Local\Microsoft\OneDrive\OneDrive.exe";
+        var ct = TestContext.Current.CancellationToken;
+        var page = new ProfilesPageViewModel(() => _client);
+        // Opening the page starts loading it; the fix's own load, started after, is the one that shows.
+        var opening = page.LoadAsync();
+
+        await page.ShowFixAsync(Valorant, OneDrive, capUploads: false).WaitAsync(ct);
+        await opening.WaitAsync(ct);
+        var closing = (page.SelectedGame?.Name, string.Join("; ", page.AppsToClose.Select(a => a.Path)), page.HasUploadCap, page.Message);
+        await page.ShowFixAsync(Valorant, OneDrive, capUploads: true).WaitAsync(ct);
+        var capping = (page.SelectedGame?.Name, page.AppsToClose.Count, page.UploadCapApp, page.Message);
+
+        Assert.Equal(
+            ("VALORANT", OneDrive, false, "OneDrive is on the list of apps to close while VALORANT runs. Press Save to keep it."),
+            closing);
+        Assert.Equal(
+            ("VALORANT", 0, OneDrive, "OneDrive's uploads are capped while VALORANT runs. Pick the speed, then press Save to keep it."),
+            capping);
+        Assert.DoesNotContain(await _client.ListProfilesAsync(ct), p => p.ExePath == Valorant);
+    }
 }

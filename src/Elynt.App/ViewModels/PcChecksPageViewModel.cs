@@ -267,6 +267,13 @@ public sealed class PcChecksPageViewModel(
     /// <summary>The row's fix button: opens the tweak that fixes it, starts a cleanup scan, or opens Windows' display settings.</summary>
     public Task FixAsync(CheckRow row) => row.CanFix && fix is not null ? fix(row.View.Fix) : Task.CompletedTask;
 
+    /// <summary>
+    /// One of the row's other fix buttons in the detail pane, such as closing a big transfer's program in the game's
+    /// profile.
+    /// </summary>
+    public Task FixAsync(CheckRow row, FixView other) =>
+        row.MoreFixes.Contains(other) && fix is not null ? fix(other) : Task.CompletedTask;
+
     /// <summary>Shows a report, keeping the selected row when it is still listed, or the selected test.</summary>
     private void Show(PcChecksReport report)
     {
@@ -386,7 +393,8 @@ public sealed class CheckRow(CheckView view)
 
     public IReadOnlyList<Elynt.Core.Tweaks.Source> Sources => View.Sources;
 
-    public string HowToFix => View.Fix.HowTo;
+    /// <summary>How to fix it: each fix's words, in the order of their buttons.</summary>
+    public string HowToFix => string.Join("\n\n", View.MoreFixes.Prepend(View.Fix).Select(f => f.HowTo));
 
     /// <summary>The fix's button ("Display settings", "Clean up", "Open in Gaming"), shown on a finding's row and in the detail pane.</summary>
     public string FixButton => View.Fix.Button ?? "";
@@ -395,6 +403,12 @@ public sealed class CheckRow(CheckView view)
 
     /// <summary>The fix button on the row itself: only a finding's, so the rows under Dismissed stay quiet.</summary>
     public bool ShowsFixOnRow => IsFound && CanFix;
+
+    /// <summary>
+    /// The other fixes with a button, beside <see cref="FixButton"/> in the detail pane: "Cap its uploads in VALORANT's
+    /// profile", "Open the OneDrive cap". None for most checks.
+    /// </summary>
+    public IReadOnlyList<FixView> MoreFixes => IsFound || IsDismissed ? [.. View.MoreFixes.Where(f => f.Button is not null)] : [];
 
     public bool CanDismiss => IsFound;
 }
