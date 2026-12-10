@@ -165,6 +165,28 @@
             </Trigger>
         </Style.Triggers>
     </Style>
+    <!-- The "opens in the browser" glyph at the start of a link, at the smallest text size: <Run Style="{StaticResource
+         LinkGlyph}" Text="&#xE8A7;" /> inside the Hyperlink. -->
+    <Style x:Key="LinkGlyph" TargetType="Run">
+        <Setter Property="FontFamily" Value="{StaticResource Theme.IconFont}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="Normal" />
+    </Style>
+    <!-- A source (a Title and a Url) as a link that opens in the browser, with the glyph before it: a tweak's evidence, a
+         check's cost, a guide's sources, a test's speed tests. The item template of their list; the list handles
+         Hyperlink.RequestNavigate="OpenLink" (Links.Open), which bubbles up to it. -->
+    <DataTemplate x:Key="SourceLink">
+        <TextBlock TextWrapping="Wrap" Margin="0,2" FontSize="12.5">
+            <Hyperlink Style="{StaticResource Link}" NavigateUri="{Binding Url}">
+                <Run Style="{StaticResource LinkGlyph}" Text="&#xE8A7;" />
+                <Run Text="{Binding Title, Mode=OneWay}" />
+            </Hyperlink>
+        </TextBlock>
+    </DataTemplate>
+    <!-- The title at the top of the detail pane: the selected tweak, check, test, game or change. -->
+    <Style x:Key="Text.PaneTitle" TargetType="TextBlock" BasedOn="{StaticResource Text.H2}">
+        <Setter Property="FontSize" Value="19" />
+    </Style>
 
     <!-- Boxes. -->
     <Style x:Key="Card" TargetType="Border">

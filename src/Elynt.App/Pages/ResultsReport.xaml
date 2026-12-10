@@ -57,7 +57,7 @@
     <StackPanel>
         <!-- The report's parts read the report, which is null while it loads. -->
         <StackPanel DataContext="{Binding Report}">
-            <TextBlock Style="{StaticResource Text.H2}" FontSize="19" Text="{Binding Name}" TextWrapping="Wrap" />
+            <TextBlock Style="{StaticResource Text.PaneTitle}" Text="{Binding Name}" />
             <TextBlock Style="{StaticResource Text.Dim}" Margin="0,4,0,0" Text="{Binding Summary}" />
         </StackPanel>
 

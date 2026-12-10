@@ -9,18 +9,8 @@
                 <Expander Style="{StaticResource GuideFold}" Header="{Binding Title}" Margin="0,0,0,6">
                     <StackPanel>
                         <TextBlock Style="{StaticResource Text.Body}" Text="{Binding Text}" />
-                        <ItemsControl ItemsSource="{Binding Sources}" Margin="0,8,0,0" Focusable="False">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <TextBlock TextWrapping="Wrap" Margin="0,2" FontSize="12.5">
-                                        <Hyperlink Style="{StaticResource Link}" NavigateUri="{Binding Url}" RequestNavigate="OpenLink">
-                                            <Run Text="&#xE8A7;" FontFamily="{StaticResource Theme.IconFont}" FontSize="11" />
-                                            <Run Text="{Binding Title, Mode=OneWay}" />
-                                        </Hyperlink>
-                                    </TextBlock>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                        <ItemsControl ItemsSource="{Binding Sources}" ItemTemplate="{StaticResource SourceLink}"
+                                      Hyperlink.RequestNavigate="OpenLink" Margin="0,8,0,0" Focusable="False" />
                     </StackPanel>
                 </Expander>
             </DataTemplate>
