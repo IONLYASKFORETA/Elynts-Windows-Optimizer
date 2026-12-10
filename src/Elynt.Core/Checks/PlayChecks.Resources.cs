@@ -12,6 +12,91 @@ namespace Elynt.Core.Checks;
 /// </summary>
 public static partial class PlayChecks
 {
+    /// <summary>A sample counts toward which chip the game ran on once it kept some chip at least this busy: not loading.</summary>
+    private const double DrawingPercent = 5;
+
+    /// <summary>The game ran on the integrated graphics when that was its busiest chip in more than half of those samples.</summary>
+    private const double MostOfTheGame = 0.5;
+
+    public static CheckDefinition IntegratedGpu { get; } = DuringPlay(new(
+        Id: "gpu.integrated",
+        Name: "Game on the integrated graphics",
+        Area: CheckCatalogue.Areas.GraphicsCard,
+        Reads: "Every 5 seconds while a game runs: how busy the game keeps each graphics chip, from Windows' GPU counters, the " +
+               "ones Task Manager's GPU column shows.",
+        RunsIn: CheckRunsIn.DuringAGame,
+        Cost: new(
+            "Most of the frames: the processor's integrated graphics are many times slower than a graphics card, so a game " +
+            "left on them runs far slower than it could."),
+        Evidence:
+            "Windows counts how busy each program keeps each graphics chip, by chip, and DirectX says which chip is the " +
+            "processor's integrated graphics. The chip the game kept busiest is the one it ran on; moments it barely drew, " +
+            "such as loading, don't count. Running on the integrated graphics for more than half the game, and a minute in " +
+            "all, while Windows lists a working graphics card, is a finding. A laptop's built-in screen shows the card's " +
+            "frames through the integrated graphics by design, which doesn't count, because the game still draws on the card.",
+        Sources:
+        [
+            new("Microsoft DirectX blog: GPUs in the Task Manager", "https://devblogs.microsoft.com/directx/gpus-in-the-task-manager/"),
+            new("Microsoft: DXCoreAdapterProperty (IsIntegrated)",
+                "https://learn.microsoft.com/en-us/windows/win32/api/dxcore_interface/ne-dxcore_interface-dxcoreadapterproperty"),
+            new("Microsoft: DXGI_GPU_PREFERENCE", "https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_6/ne-dxgi1_6-dxgi_gpu_preference"),
+        ],
+        Fix: new(CheckFixKind.Tweak,
+            "Set the game to run on the graphics card: \"Run a game on the graphics card\" on Gaming sets it for the game's " +
+            ".exe, as Windows' graphics settings do. The game picks it up the next time it starts.",
+            TweakId: GamingTweaks.GpuPreferenceHighPerformance.Id),
+        Judge: _ => [])
+    {
+        // With one graphics chip there is nothing else to run on.
+        Fits = new(RequiresAll: HardwareTraits.MultipleGpus),
+    }, JudgeIntegratedGpu);
+
+    private static IEnumerable<CheckOutcome> JudgeIntegratedGpu(PlayReadings play)
+    {
+        var read = play.Samples.Select(sample => sample.GameGpus).OfType<IReadOnlyList<GpuChipUse>>().Where(chips => chips.Count > 0).ToList();
+        // The chip the game kept busiest in each sample it drew in.
+        var drawn = read.Select(chips => chips.MaxBy(chip => chip.Percent)!).Where(chip => chip.Percent >= DrawingPercent).ToList();
+        if (drawn.Count == 0)
+        {
+            yield return new("", CheckState.CantTell, "Can't tell which graphics chip your last game ran on",
+                read.Count == 0
+                    ? $"Windows' GPU counters couldn't be read while {play.Game} ran."
+                    : $"{play.Game} barely drew on any graphics chip while it ran.",
+                read.Count == 0
+                    ? $"Windows' GPU counters couldn't be read while {play.Game} ran."
+                    : $"In every sample while {play.Game} ran it kept each graphics chip under {Whole(DrawingPercent)}% busy.", "");
+            yield break;
+        }
+
+        var integrated = drawn.Where(chip => chip.Integrated).ToList();
+        var card = read.SelectMany(chips => chips).Where(chip => !chip.Integrated)
+            .GroupBy(chip => chip.Chip).MaxBy(chips => chips.Sum(chip => chip.Percent))?.Key;
+        var onIntegrated = integrated.Count > MostOfTheGame * drawn.Count && play.Every * integrated.Count >= MeaningfulTime;
+        var mainChip = onIntegrated
+            ? integrated.GroupBy(chip => chip.Chip).MaxBy(chips => chips.Count())!.Key
+            : drawn.Where(chip => !chip.Integrated).GroupBy(chip => chip.Chip).MaxBy(chips => chips.Count())?.Key ?? drawn[0].Chip;
+        var listed = read.SelectMany(c => c).Select(c => c.Integrated ? $"{c.Chip} (integrated)" : c.Chip).Distinct().ToList();
+        var reading = $"Read every {Seconds(play.Every)} seconds while {play.Game} ran for {Length(play.EndedAt - play.StartedAt)}. " +
+                      $"Windows listed {string.Join(" and ", listed)}. {play.Game} drew in {drawn.Count} samples: on the integrated " +
+                      $"graphics in {integrated.Count} of them, on a graphics card in {drawn.Count - integrated.Count}.";
+
+        if (!onIntegrated)
+        {
+            yield return new("", CheckState.Ok, $"{play.Game} ran on the graphics card", $"It drew its frames on {mainChip}.", reading, "ok");
+            yield break;
+        }
+        if (card is null)
+        {
+            yield return new("", CheckState.CantTell, $"{play.Game} ran on the integrated graphics",
+                "Windows listed no working graphics card while it ran, so it had nothing faster to run on. A card switched off " +
+                "in Device Manager, or by a laptop's own power-saving mode, isn't listed.", reading, mainChip);
+            yield break;
+        }
+        yield return new("", CheckState.Found, $"{play.Game} ran on the integrated graphics",
+            $"It drew its frames on {mainChip} for {Percent(integrated.Count, drawn.Count)} of the game, not on {card}. Integrated " +
+            "graphics are many times slower than a graphics card.", reading, mainChip);
+    }
+
     public static CheckDefinition PowerSaving { get; } = DuringPlay(new(
         Id: "power.battery-or-saving",
         Name: "Battery or power saving",

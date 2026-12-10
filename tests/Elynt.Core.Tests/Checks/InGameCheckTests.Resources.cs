@@ -19,6 +19,82 @@ public sealed partial class InGameCheckTests
     private List<CheckView> Rows(CheckDefinition check) =>
         [.. Engine.ListChecks(new DesktopReadings(null)).Checks.Where(row => row.CheckId == check.Id)];
 
+    private const string Uhd = "Intel(R) UHD Graphics 770";
+
+    /// <summary>A desktop with the processor's integrated graphics beside the RTX 3080, as Windows lists them.</summary>
+    private void TwoGpus()
+    {
+        _windows.Hardware |= HardwareTraits.MultipleGpus;
+        _gpuUse.Chip(Uhd, integrated: true).Chip(Rtx, integrated: false);
+    }
+
+    /// <summary>From now on the game keeps each graphics chip this busy.</summary>
+    private void GameOn(double integrated, double card)
+    {
+        _gpuUse.Use(Game, Uhd, integrated);
+        _gpuUse.Use(Game, Rtx, card);
+    }
+
+    [Fact]
+    public void A_game_drawing_on_the_integrated_graphics_beside_a_card_is_found_with_the_per_game_GPU_choice()
+    {
+        TwoGpus();
+        Start(Minutes(10));
+        Playing(Minutes(10), () => GameOn(integrated: 98, card: 0));
+        Close();
+
+        var row = Assert.Single(Rows(PlayChecks.IntegratedGpu));
+
+        Assert.Equal((CheckState.Found, $"{Name} ran on the integrated graphics"), (row.State, row.Title));
+        Assert.Equal(
+            $"It drew its frames on {Uhd} for 100% of the game, not on {Rtx}. Integrated graphics are many times slower than a " +
+            "graphics card.", row.Line);
+        Assert.Equal((CheckFixKind.Tweak, GamingTweaks.GpuPreferenceHighPerformance.Id), (row.Fix.Kind, row.Fix.TweakId));
+    }
+
+    [Fact]
+    public void A_game_on_the_card_after_a_moment_on_the_integrated_graphics_ran_on_the_card()
+    {
+        TwoGpus();
+        Start(Minutes(10));
+        // Its launcher's splash screen, then loading with next to no drawing, then play.
+        Playing(Minutes(0.5), () => GameOn(integrated: 40, card: 0));
+        Playing(Minutes(1), () => GameOn(integrated: 1, card: 2));
+        Playing(Minutes(8.5), () => GameOn(integrated: 3, card: 92));
+        Close();
+
+        var row = Assert.Single(Rows(PlayChecks.IntegratedGpu));
+
+        Assert.Equal((CheckState.Ok, $"{Name} ran on the graphics card"), (row.State, row.Title));
+    }
+
+    [Fact]
+    public void A_game_on_the_integrated_graphics_with_no_working_card_listed_cant_tell()
+    {
+        _windows.Hardware |= HardwareTraits.MultipleGpus;
+        _gpuUse.Chip(Uhd, integrated: true);
+        Start(Minutes(10));
+        Playing(Minutes(10), () => _gpuUse.Use(Game, Uhd, 95));
+        Close();
+
+        var row = Assert.Single(Rows(PlayChecks.IntegratedGpu));
+
+        Assert.Equal(CheckState.CantTell, row.State);
+        Assert.StartsWith("Windows listed no working graphics card while it ran", row.Line);
+    }
+
+    [Fact]
+    public void A_PC_with_one_graphics_chip_skips_the_integrated_graphics_check()
+    {
+        _windows.Hardware &= ~HardwareTraits.MultipleGpus;
+        _gpuUse.Chip(Rtx, integrated: false);
+        Start(Minutes(10));
+        Playing(Minutes(10), () => _gpuUse.Use(Game, Rtx, 95));
+        Close();
+
+        Assert.Empty(Rows(PlayChecks.IntegratedGpu));
+    }
+
     private void OnBattery(bool batterySaver = false, Guid? mode = null) =>
         _power.Now = new PowerReading(OnBattery: true, batterySaver, mode ?? PowerModes.Balanced);
 
