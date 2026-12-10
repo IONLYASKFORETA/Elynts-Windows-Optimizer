@@ -183,9 +183,8 @@ public sealed record SensorRange(string Id, string Name, Sensors.SensorKind Kind
         .Select(sensor =>
         {
             var values = sensor.Select(s => s.Value).Order().ToArray();
-            var middle = values.Length % 2 == 1 ? values[values.Length / 2] : (values[values.Length / 2 - 1] + values[values.Length / 2]) / 2;
             var first = sensor.First();
-            return new SensorRange(first.Id, first.Name, first.Kind, first.Unit, Math.Round(middle), values[0], values[^1]);
+            return new SensorRange(first.Id, first.Name, first.Kind, first.Unit, Math.Round(Statistics.MedianOfSorted(values)), values[0], values[^1]);
         })];
 }
 

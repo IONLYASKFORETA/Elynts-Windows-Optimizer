@@ -317,7 +317,7 @@ public static partial class PlayChecks
         var fullest = memory.MaxBy(m => m.CommittedBytes)!;
         var reads = ranShort ? PageReads(shortOf, [.. memory.Where(m => !Short(m))]) : "";
         var read = $"Read every {Seconds(play.Every)} seconds while {play.Game} ran for {Length(play.EndedAt - play.StartedAt)}: " +
-                   $"memory in use peaked at {memory.Max(m => m.LoadPercent)}% (usually {(int)Percentile(memory.Select(m => (double)m.LoadPercent), 0.5)}%), " +
+                   $"memory in use peaked at {memory.Max(m => m.LoadPercent)}% (usually {(int)Statistics.Percentile(memory.Select(m => (double)m.LoadPercent), 0.5)}%), " +
                    $"and programs were promised up to {ConnectionUse.Size(fullest.CommittedBytes)} of the {ConnectionUse.Size(fullest.CommitLimitBytes)} " +
                    $"Windows can give.{reads}";
         if (!ranShort)
@@ -352,8 +352,8 @@ public static partial class PlayChecks
         if (during.Count == 0)
             return "";
         var others = otherwise.Select(m => m.PageReadsPerSecond).OfType<double>().ToList();
-        return $" Windows read memory back from the disk about {Whole(Percentile(during, 0.5))} times a second while it was short" +
-               (others.Count == 0 ? "." : $", {Whole(Percentile(others, 0.5))} otherwise.");
+        return $" Windows read memory back from the disk about {Whole(Statistics.Percentile(during, 0.5))} times a second while it was short" +
+               (others.Count == 0 ? "." : $", {Whole(Statistics.Percentile(others, 0.5))} otherwise.");
     }
 
     /// <summary>A program at or above this share of the whole processor in a sample was using it.</summary>
@@ -405,7 +405,7 @@ public static partial class PlayChecks
                 .Select(group => (Name: group.First().Name, Exe: group.Select(p => p.ExePath).FirstOrDefault(e => e is not null), Percent: group.Sum(p => p.Percent))))
             .GroupBy(use => use.Name, StringComparer.OrdinalIgnoreCase)
             .Select(group => (Name: group.First().Name, Exe: group.Select(u => u.Exe).FirstOrDefault(e => e is not null),
-                Busy: group.Select(u => u.Percent).Where(p => p >= BackgroundCpuPercent).ToList(), Typical: Percentile(group.Select(u => u.Percent), 0.5)))
+                Busy: group.Select(u => u.Percent).Where(p => p >= BackgroundCpuPercent).ToList(), Typical: Statistics.Percentile(group.Select(u => u.Percent), 0.5)))
             .ToList();
         var steady = programs
             .Where(p => p.Busy.Count >= SteadyShare * samples.Count && play.Every * p.Busy.Count >= MeaningfulTime)
@@ -426,7 +426,7 @@ public static partial class PlayChecks
 
         foreach (var program in steady)
             yield return new(program.Name, CheckState.Found, $"{program.Name} kept the processor busy in {play.Game}",
-                $"It used about {Whole(Percentile(program.Busy, 0.5))}% of the processor for {Percent(program.Busy.Count, samples.Count)} " +
+                $"It used about {Whole(Statistics.Percentile(program.Busy, 0.5))}% of the processor for {Percent(program.Busy.Count, samples.Count)} " +
                 "of the game, which a game that leans on the processor loses.", read, "steady")
             {
                 Fixes = [.. ProgramFixes(program.Name, program.Exe, play)],

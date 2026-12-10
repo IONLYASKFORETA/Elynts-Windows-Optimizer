@@ -164,17 +164,17 @@ internal sealed class ConnectionTests(NetworkAdapters network, TimeProvider cloc
             // Stops early when the ISP doesn't answer ping, rather than asking for a speed test it can't measure.
             stopWhen: series => series[0][1].Silent);
         var (idleIsp, busyIsp) = (pinged[0][1].Answered(), pinged[1][1].Answered());
-        if (idleIsp.Count == 0 || busyIsp.Count == 0)
+        if (idleIsp.Length == 0 || busyIsp.Length == 0)
             return new(ranAt, BufferbloatGrade.CantTell,
                 "Your ISP's first router doesn't answer ping, so the test can't see your line.") { Isp = isp.ToString() };
 
-        var idle = PingSeries.Median(idleIsp);
-        var busy = PingSeries.Percentile(busyIsp, 0.9);
+        var idle = Statistics.MedianOfSorted(idleIsp);
+        var busy = Statistics.PercentileOfSorted(busyIsp, 0.9);
         var increase = Math.Max(0, busy - idle);
         var grade = increase < FineUnderMs ? BufferbloatGrade.Fine : increase <= BloatOverMs ? BufferbloatGrade.Some : BufferbloatGrade.Bufferbloat;
         var (idleRouter, busyRouter) = (pinged[0][0].Answered(), pinged[1][0].Answered());
-        double? routerIdle = idleRouter.Count > 0 ? PingSeries.Median(idleRouter) : null;
-        double? routerBusy = busyRouter.Count > 0 ? PingSeries.Percentile(busyRouter, 0.9) : null;
+        double? routerIdle = idleRouter.Length > 0 ? Statistics.MedianOfSorted(idleRouter) : null;
+        double? routerBusy = busyRouter.Length > 0 ? Statistics.PercentileOfSorted(busyRouter, 0.9) : null;
         var routerRose = routerBusy - routerIdle >= FineUnderMs;
         log.LogInformation("Bufferbloat test: idle {Idle} ms, busy {Busy} ms, {Grade}", idle, busy, grade);
         return new(ranAt, grade, Verdict(grade, increase, routerRose))

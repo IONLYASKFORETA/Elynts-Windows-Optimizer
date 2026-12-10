@@ -357,11 +357,11 @@ public sealed class ConnectionWatch : IDisposable
     {
         ForgetOldArrivals();
         var times = _arrivals.Order().ToList();
-        var gaps = times.Zip(times.Skip(1), (a, b) => (b - a).TotalMilliseconds).Where(g => g < QuietMs).Order().ToList();
-        if (gaps.Count == 0)
+        double[] gaps = [.. times.Zip(times.Skip(1), (a, b) => (b - a).TotalMilliseconds).Where(g => g < QuietMs).Order()];
+        if (gaps.Length == 0)
             return null;
-        var median = PingSeries.Median(gaps);
-        return new DownstreamTiming(PingSeries.Percentile(gaps, 0.95) - median, gaps.Count(g => g >= StallMs), times.Count);
+        var median = Statistics.MedianOfSorted(gaps);
+        return new DownstreamTiming(Statistics.PercentileOfSorted(gaps, 0.95) - median, gaps.Count(g => g >= StallMs), times.Count);
     }
 
     /// <summary>The seconds the server's kept packets cover. Under the lock.</summary>

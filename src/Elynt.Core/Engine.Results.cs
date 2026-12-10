@@ -435,10 +435,7 @@ public sealed partial class Engine
                 slow = Math.Max(slow, frames[i]);
             slowest.Add(slow);
         }
-        var sorted = frames.Order().ToList();
-        var middle = sorted.Count / 2;
-        var median = sorted.Count % 2 == 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-        return new FrameTimeChart(slowest, median);
+        return new FrameTimeChart(slowest, Statistics.Median(frames.Select(ms => (double)ms)));
     }
 
     private static bool SameGame(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);

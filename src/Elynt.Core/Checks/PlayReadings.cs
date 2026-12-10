@@ -227,13 +227,7 @@ public sealed record PlayReadings(string Game, DateTimeOffset StartedAt, DateTim
         .SelectMany(sample => sample.Sensors)
         .Where(sensor => sensor.Kind is SensorKind.Temperature or SensorKind.Clock)
         .GroupBy(sensor => sensor.Id)
-        .Select(sensor => sensor.First() with { Value = Math.Round(Middle(sensor.Select(s => s.Value))) })];
-
-    private static double Middle(IEnumerable<double> values)
-    {
-        var sorted = values.Order().ToArray();
-        return sorted.Length % 2 == 1 ? sorted[sorted.Length / 2] : (sorted[sorted.Length / 2 - 1] + sorted[sorted.Length / 2]) / 2;
-    }
+        .Select(sensor => sensor.First() with { Value = Math.Round(Statistics.Median(sensor.Select(s => s.Value))) })];
 }
 
 /// <summary>What the service reads beside a play session, for the checks that run during a game and the sensor log.</summary>

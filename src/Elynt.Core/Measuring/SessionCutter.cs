@@ -62,16 +62,15 @@ internal sealed class SessionCutter
     {
         if (_blocks.Count == 0)
             return ([], null, []);
-        var shown = _shownFps.ToArray();
-        Array.Sort(shown);
+        var shown = Sorted(_shownFps.Select(fps => (double)fps));
         var gpu = _blocks.Where(b => b.GpuBusyShare is not null).ToList();
         var totals = new SessionTotals(
             Minutes: _blocks.Count,
             AverageFps: _frameTimes.Count * 1000 / _frameTimes.Sum(t => (double)t),
-            P1Fps: Quantile(shown, 0.01),
-            P01Fps: Quantile(shown, 0.001),
+            P1Fps: Low(shown, 0.01),
+            P01Fps: Low(shown, 0.001),
             StuttersPerMinute: (double)_stutters / _blocks.Count,
-            InputLagMs: _inputLags.Count == 0 ? null : Median(_inputLags.Select(l => (double)l)),
+            InputLagMs: _inputLags.Count == 0 ? null : Statistics.Median(_inputLags.Select(l => (double)l)),
             GpuBoundShare: gpu.Count == 0 ? null : (double)gpu.Count(b => b.GpuBound) / gpu.Count);
         return (_blocks, totals, _frameTimes);
     }
@@ -135,7 +134,7 @@ internal sealed class SessionCutter
         _block.Clear();
 
         var sortedTimes = Sorted(frameTimes);
-        var median = MedianOfSorted(sortedTimes);
+        var median = Statistics.MedianOfSorted(sortedTimes);
         var steady = 0;
         foreach (var ms in frameTimes)
             if (Math.Abs(ms - median) <= CapSpread * median)
@@ -143,11 +142,11 @@ internal sealed class SessionCutter
         _spans.Add((TimeSpan.FromMilliseconds(_blockStartMs), TimeSpan.FromMilliseconds(_elapsedMs)));
         _blocks.Add(new PlayBlock(
             AverageFps: count * 1000 / blockMs,
-            P1Fps: Quantile(Sorted(shown), 0.01),
+            P1Fps: Low(Sorted(shown), 0.01),
             Stutters: stutters,
-            InputLagMs: lags.Count == 0 ? null : Median(lags),
-            GpuBusyShare: gpu.Count == 0 ? null : Median(gpu),
-            CpuBusyMs: cpu.Count == 0 ? null : Median(cpu),
+            InputLagMs: lags.Count == 0 ? null : Statistics.Median(lags),
+            GpuBusyShare: gpu.Count == 0 ? null : Statistics.Median(gpu),
+            CpuBusyMs: cpu.Count == 0 ? null : Statistics.Median(cpu),
             PresentMode: modes.MaxBy(m => m.Count).Mode,
             GeneratedShare: (double)generated / count,
             Capped: steady >= CapShare * count));
@@ -167,17 +166,8 @@ internal sealed class SessionCutter
         !type.Equals("NotSet", StringComparison.OrdinalIgnoreCase) &&
         !type.Equals("Unspecified", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The value below which a <paramref name="share"/> of the sorted values falls (nearest rank).</summary>
-    private static double Quantile<T>(IReadOnlyList<T> sorted, double share) where T : IConvertible =>
-        sorted.Count == 0 ? 0 : Convert.ToDouble(sorted[Math.Max(0, (int)Math.Ceiling(share * sorted.Count) - 1)]);
-
-    private static double Median(IEnumerable<double> values) => MedianOfSorted(Sorted(values));
-
-    private static double MedianOfSorted(double[] sorted)
-    {
-        var middle = sorted.Length / 2;
-        return sorted.Length % 2 == 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-    }
+    /// <summary>A low (the 1% low at 0.01) of FPS values sorted lowest first, or 0 with none.</summary>
+    private static double Low(double[] sorted, double share) => sorted.Length == 0 ? 0 : Statistics.PercentileOfSorted(sorted, share);
 
     /// <summary>The values in a sorted array: an hour of play is a few hundred thousand frames, sorted per minute.</summary>
     private static double[] Sorted(IEnumerable<double> values)

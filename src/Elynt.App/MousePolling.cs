@@ -1,3 +1,4 @@
+using Elynt.Core;
 using Elynt.Core.Checks;
 
 namespace Elynt.App;
@@ -96,8 +97,7 @@ public static class MousePolling
         }
         if (gaps.Count == 0)
             return null;
-        gaps.Sort();
-        var median = gaps.Count % 2 == 1 ? gaps[gaps.Count / 2] : (gaps[gaps.Count / 2 - 1] + gaps[gaps.Count / 2]) / 2;
+        var median = Statistics.Median(gaps);
         if (median <= 0)
             return null;
         var hz = ticksPerSecond / median;

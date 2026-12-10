@@ -209,7 +209,7 @@ internal static class SpotRuns
     {
         var middles = new Dictionary<SpotSide, double>();
         foreach (var side in runs.Where(Counted).GroupBy(r => r.Side).Where(s => s.Count() >= ToJudge))
-            middles[side.Key] = Median([.. side.Select(r => r.AverageFps!.Value)]);
+            middles[side.Key] = Statistics.Median(side.Select(r => r.AverageFps!.Value));
         return [.. runs.Select(r => r with
         {
             Flagged = Counted(r) && middles.TryGetValue(r.Side, out var middle) && Math.Abs(r.AverageFps!.Value - middle) > FarOff * middle,
@@ -242,18 +242,11 @@ internal static class SpotRuns
         var before = off.Select(measure).ToArray();
         var after = on.Select(measure).ToArray();
         return new MeasureRange(
-            Median(before), before.Min(), before.Max(),
-            Median(after), after.Min(), after.Max(),
+            Statistics.Median(before), before.Min(), before.Max(),
+            Statistics.Median(after), after.Min(), after.Max(),
             after.Min() - before.Max(), after.Max() - before.Min());
     }
 
     /// <summary>A run that counts: done, and not the warm-up.</summary>
     private static bool Counted(SpotRun run) => run.Done && !run.WarmUp;
-
-    private static double Median(double[] values)
-    {
-        var sorted = values.Order().ToArray();
-        var middle = sorted.Length / 2;
-        return sorted.Length % 2 == 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-    }
 }

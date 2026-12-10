@@ -27,8 +27,6 @@ internal static class BeforeAndAfter
     /// <summary>The normal spread of 1% lows until there's enough play before the change to measure it.</summary>
     public const double DefaultLowsSpread = 0.05;
 
-    private const int Resamples = 1000;
-
     /// <summary>A minute with at least this share of generated frames ran with frame generation on.</summary>
     private const double FrameGenerationShare = 0.25;
 
@@ -201,7 +199,7 @@ internal static class BeforeAndAfter
             };
         }
 
-        var ranges = Ranges(before, after, new Random(seed ^ Seed(beforeSessions.Concat(afterSessions).Select(s => s.StartedAt))));
+        var ranges = Bootstrap.Ranges(Values(before), Values(after), new Random(seed ^ Seed(beforeSessions.Concat(afterSessions).Select(s => s.StartedAt))));
         var spread = Spread(before);
         var enough = Enough(play.Before) && Enough(play.After);
         var fps = Judged(ranges[0]!, spread?.Fps ?? DefaultFpsSpread, enough);
@@ -240,7 +238,7 @@ internal static class BeforeAndAfter
         double? Middle(List<PlayBlock[]> side, string id)
         {
             var values = side.SelectMany(s => s).SelectMany(b => b.Sensors).Where(r => r.Id == id).Select(r => r.Value).ToArray();
-            return values.Length == 0 ? null : Median(values);
+            return values.Length == 0 ? null : Statistics.Median(values);
         }
         var fell = before.SelectMany(s => s).SelectMany(b => b.Sensors)
             .Where(r => r.Kind == Sensors.SensorKind.Clock)
@@ -283,73 +281,9 @@ internal static class BeforeAndAfter
     private static List<PlayBlock[]> Minutes(List<PlaySession> sessions, Condition condition, bool matchBuild) =>
         sessions.Select(s => s.Blocks.Where(b => Condition.Of(s, b, matchBuild) == condition).ToArray()).Where(m => m.Length > 0).ToList();
 
-    /// <summary>
-    /// Each measure's range, by a bootstrap over whole sessions: each round draws as many sessions as each side has,
-    /// with replacement, and takes the median minute of the drawn sessions. Null for a measure a side has no minutes of.
-    /// </summary>
-    private static MeasureRange?[] Ranges(List<PlayBlock[]> before, List<PlayBlock[]> after, Random random)
-    {
-        var beforeValues = Measures.Select(m => Values(before, m)).ToArray();
-        var afterValues = Measures.Select(m => Values(after, m)).ToArray();
-        var beforeMedians = Measures.Select(_ => new double[Resamples]).ToArray();
-        var afterMedians = Measures.Select(_ => new double[Resamples]).ToArray();
-        var pool = new double[Math.Max(before.Max(s => s.Length) * before.Count, after.Max(s => s.Length) * after.Count)];
-        var beforeDraw = new int[before.Count];
-        var afterDraw = new int[after.Count];
-        for (var round = 0; round < Resamples; round++)
-        {
-            Draw(beforeDraw, random);
-            Draw(afterDraw, random);
-            for (var m = 0; m < Measures.Length; m++)
-            {
-                beforeMedians[m][round] = DrawnMedian(beforeValues[m], beforeDraw, pool);
-                afterMedians[m][round] = DrawnMedian(afterValues[m], afterDraw, pool);
-            }
-        }
-
-        var ranges = new MeasureRange?[Measures.Length];
-        for (var m = 0; m < Measures.Length; m++)
-        {
-            var b = beforeValues[m].SelectMany(v => v).ToArray();
-            var a = afterValues[m].SelectMany(v => v).ToArray();
-            if (b.Length == 0 || a.Length == 0)
-                continue;
-            var rounds = Enumerable.Range(0, Resamples).Where(r => !double.IsNaN(beforeMedians[m][r]) && !double.IsNaN(afterMedians[m][r])).ToList();
-            var beforeRound = rounds.Select(r => beforeMedians[m][r]).Order().ToArray();
-            var afterRound = rounds.Select(r => afterMedians[m][r]).Order().ToArray();
-            var difference = rounds.Select(r => afterMedians[m][r] - beforeMedians[m][r]).Order().ToArray();
-            ranges[m] = new MeasureRange(
-                Median(b), Percentile(beforeRound, 0.025), Percentile(beforeRound, 0.975),
-                Median(a), Percentile(afterRound, 0.025), Percentile(afterRound, 0.975),
-                Percentile(difference, 0.025), Percentile(difference, 0.975));
-        }
-        return ranges;
-    }
-
-    private static double[][] Values(List<PlayBlock[]> sessions, Func<PlayBlock, double?> measure) =>
-        sessions.Select(s => s.Select(measure).OfType<double>().ToArray()).ToArray();
-
-    private static void Draw(int[] draw, Random random)
-    {
-        for (var i = 0; i < draw.Length; i++)
-            draw[i] = random.Next(draw.Length);
-    }
-
-    /// <summary>The median of the drawn sessions' minutes, or NaN when they have none of this measure.</summary>
-    private static double DrawnMedian(double[][] sessions, int[] draw, double[] pool)
-    {
-        var count = 0;
-        foreach (var session in draw)
-        {
-            sessions[session].CopyTo(pool, count);
-            count += sessions[session].Length;
-        }
-        if (count == 0)
-            return double.NaN;
-        var drawn = pool.AsSpan(0, count);
-        drawn.Sort();
-        return count % 2 == 1 ? drawn[count / 2] : (drawn[count / 2 - 1] + drawn[count / 2]) / 2;
-    }
+    /// <summary>Per measure, each session's values of it (none where a minute didn't read it), for the bootstrap.</summary>
+    private static double[][][] Values(List<PlayBlock[]> sessions) =>
+        [.. Measures.Select(measure => sessions.Select(s => s.Select(measure).OfType<double>().ToArray()).ToArray())];
 
     /// <summary>
     /// The normal spread of average FPS and 1% lows, as shares: the difference between the first and second half of
@@ -357,16 +291,11 @@ internal static class BeforeAndAfter
     /// </summary>
     private static (double Fps, double Lows)? Spread(List<PlayBlock[]> before)
     {
-        var first = before.Take(before.Count / 2).ToList();
-        var second = before.Skip(before.Count / 2).ToList();
+        var (first, second) = Bootstrap.Halves(before);
         if (!Enough(new ComparedPlay(first.Count, first.Sum(s => s.Length))) || !Enough(new ComparedPlay(second.Count, second.Sum(s => s.Length))))
             return null;
-        double Share(Func<PlayBlock, double> measure)
-        {
-            var a = Median(first.SelectMany(s => s).Select(measure).ToArray());
-            var b = Median(second.SelectMany(s => s).Select(measure).ToArray());
-            return a == 0 ? 0 : Math.Abs(b - a) / a;
-        }
+        double Share(Func<PlayBlock, double> measure) =>
+            Bootstrap.Spread(first.SelectMany(s => s).Select(measure), second.SelectMany(s => s).Select(measure));
         return (Share(b => b.AverageFps), Share(b => b.P1Fps));
     }
 
@@ -453,24 +382,6 @@ internal static class BeforeAndAfter
 
     private static string MorePlay(int sessions, string subject) =>
         $"About {sessions} more play session{(sessions == 1 ? "" : "s")} after {subject}";
-
-    internal static double Median(double[] values)
-    {
-        var sorted = values.Order().ToArray();
-        var middle = sorted.Length / 2;
-        return sorted.Length % 2 == 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-    }
-
-    /// <summary>The value at <paramref name="share"/> of the sorted values, between the two nearest.</summary>
-    internal static double Percentile(double[] sorted, double share)
-    {
-        if (sorted.Length == 0)
-            return double.NaN;
-        var at = share * (sorted.Length - 1);
-        var below = (int)Math.Floor(at);
-        var above = Math.Min(below + 1, sorted.Length - 1);
-        return sorted[below] + (sorted[above] - sorted[below]) * (at - below);
-    }
 
     /// <summary>A seed from the compared sessions' start times (FNV-1a), the same on every run and every PC.</summary>
     internal static int Seed(IEnumerable<DateTimeOffset> times)
