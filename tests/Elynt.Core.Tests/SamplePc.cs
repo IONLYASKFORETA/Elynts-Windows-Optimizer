@@ -661,7 +661,10 @@ public static class SamplePc
         ],
         ReadoutState.Unknown);
 
-    /// <summary>The GPU and AMD's chipset driver. No lookups: the tour never presses Check.</summary>
+    /// <summary>
+    /// The GPU and AMD's chipset driver, with lookups that find a newer Game Ready driver (591.86 over 591.74, no Studio
+    /// driver) and the chipset driver already the newest, so a check shows both outcomes. The tour never installs.
+    /// </summary>
     private static DriverAdapters Drivers(string scratch)
     {
         var inventory = new FakeDriverInventory
@@ -669,8 +672,14 @@ public static class SamplePc
             Adapters = [new DisplayAdapter("NVIDIA GeForce RTX 3080", @"PCI\VEN_10DE&DEV_2206&SUBSYS_38971462", "32.0.15.9174")],
         };
         inventory.ChipsetVersions[GpuVendor.Amd] = "6.10.17.152";
+        var nvidia = new FakeDriverSource();
+        nvidia.Offers[DriverBranch.GameReady] = new("591.86", DriverBranch.GameReady,
+            new Uri("https://us.download.nvidia.com/Windows/591.86/591.86-desktop-win10-win11-64bit-international-dch-whql.exe"));
+        var chipset = new FakeDriverSource(GpuVendor.Amd, DriverKind.Chipset, "https://www.amd.com/en/support/download/drivers.html");
+        chipset.Offers[DriverBranch.GameReady] = new("6.10.17.152", DriverBranch.GameReady,
+            new Uri("https://drivers.amd.com/drivers/amd_chipset_software_6.10.17.152.exe"));
         return new DriverAdapters(
-            inventory, [], Path.Combine(scratch, "downloads"),
+            inventory, [nvidia, chipset], Path.Combine(scratch, "downloads"),
             new FakeDownloader(), new FakeSignatureVerifier(), new FakeInstallerRunner());
     }
 

@@ -59,6 +59,7 @@ internal static partial class Tour
 
         await CheckWorthALookOpensItsRowAsync(window, model, Path.Combine(output, Sizes[0].Name));
         await CheckBiosGuideFixOpensItsGuideAsync(window, model, Path.Combine(output, Sizes[0].Name));
+        await ShootDriversCheckedAsync(window, model, output);
         await ShootConfirmationAsync(window, model, output);
         await CheckWaveHoldsStillAsync(window, model);
         // Last: the window has nothing else to show once refused.
@@ -429,6 +430,27 @@ internal static partial class Tour
         Shoot(window, folder, "pc-checks-bios-guide-opened", screen: false);
         guide.IsExpanded = false;
         await SettleAsync();
+    }
+
+    /// <summary>
+    /// Drivers once checked, at every size: the graphics card has a newer driver, so "Download and install" leads, and
+    /// the chipset driver is the newest, so neither button does. After the page shots, which show both unchecked with
+    /// Check leading; never installed.
+    /// </summary>
+    private static async Task ShootDriversCheckedAsync(MainWindow window, MainViewModel model, string output)
+    {
+        model.SelectedPage = Sections.Drivers;
+        var drivers = model.Drivers ?? throw new InvalidOperationException("The Drivers page didn't load.");
+        await drivers.CheckAllAsync();
+        if (drivers.Gpus is not [{ InstallLeads: true }, { CheckLeads: false, InstallLeads: false }])
+            throw new InvalidOperationException(
+                $"Checking the sample PC's drivers didn't find a newer graphics driver and the newest chipset driver: {string.Join("; ", drivers.Gpus.Select(g => g.Message))}");
+        foreach (var size in Sizes)
+        {
+            (window.Width, window.Height) = (size.Width, size.Height);
+            await SettleAsync();
+            Shoot(window, Path.Combine(output, size.Name), "drivers-checked", screen: size.Name == "default");
+        }
     }
 
     private static async Task SearchForAsync(MainViewModel model, string query)

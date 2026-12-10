@@ -63,7 +63,9 @@ rather than to the page's resources (CI fails on a colour outside `Theme/`).
   ItemsControl of Buttons, the chosen one in the button wave), `Button.Primary` (button wave), `Button.Destructive`
   (red), `Button.Icon` (a quiet glyph button on a row, such as the "×" that takes an app off a profile; give it an
   `AutomationProperties.Name`, which is also its tooltip), and a plain Button as the secondary form. One strong button (primary or red) per screen at most, for the next
-  step: a rare action, or one guarded by its own confirmation (Scan, Delete, Restore everything), stays plain.
+  step: a rare action, or one guarded by its own confirmation (Scan, Delete, Restore everything), stays plain. When
+  the next step moves from one button to another, give each plain Button `theme:Primary.When="{Binding ...}"`, which
+  makes it `Button.Primary` while true (Drivers' Check until a newer driver is found, then Download and install).
   `SearchBox` (a TextBox with a search glyph) for every search and filter: its `AutomationProperties.Name` is also the
   hint text shown while it's empty, so give it one, and put the result count just under it ("12 apps"). `Meter` (thin
   ProgressBar, Maximum 1). `NavItem` (sidebar). Plain TextBox, ComboBox, CheckBox, TabControl, ProgressBar, ScrollBar,
