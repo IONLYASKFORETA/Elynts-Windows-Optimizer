@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using Elynt.Core;
 using Elynt.Core.Connection;
+using Elynt.Core.Games;
 using Elynt.Core.Ipc;
 using Elynt.Core.Measuring;
 using Serilog;
@@ -90,7 +91,7 @@ public sealed class ResultsPageViewModel(
     }
 
     /// <summary>The selected game's live readout, while it is the game being played; null otherwise.</summary>
-    public LiveView? Live => _watched is { } live && SelectedGame is { } row && SameGame(row.GameId, live.GameId) ? live : null;
+    public LiveView? Live => _watched is { } live && SelectedGame is { } row && GameIds.Same(row.GameId, live.GameId) ? live : null;
 
     public bool HasLive => Live is not null;
 
@@ -261,7 +262,7 @@ public sealed class ResultsPageViewModel(
     {
         SelectedTab = ByGameTab;
         _wanted = gameId;
-        if (Games.FirstOrDefault(g => SameGame(g.GameId, gameId)) is { } row)
+        if (Games.FirstOrDefault(g => GameIds.Same(g.GameId, gameId)) is { } row)
         {
             _wanted = null;
             SelectedGame = row;
@@ -295,7 +296,7 @@ public sealed class ResultsPageViewModel(
             var selected = SelectedGame?.GameId;
             var wasPlaying = Games.Where(g => g.Playing).Select(g => g.GameId).ToList();
             Games.Clear();
-            var today = Today();
+            var today = Today(_clock);
             foreach (var game in list.Games)
                 Games.Add(new ResultRow(game, today, _clock.LocalTimeZone));
             _measureEveryGame = list.MeasureEveryGame;
@@ -303,14 +304,14 @@ public sealed class ResultsPageViewModel(
             OnPropertyChanged(nameof(MeasureEveryGame));
             OnPropertyChanged(nameof(HasNoGames));
             OnPropertyChanged(nameof(HasGames));
-            var started = Games.FirstOrDefault(g => g.Playing && !wasPlaying.Any(id => SameGame(g.GameId, id)));
-            var wanted = _wanted is { } id ? Games.FirstOrDefault(g => SameGame(g.GameId, id)) : null;
+            var started = Games.FirstOrDefault(g => g.Playing && !wasPlaying.Any(id => GameIds.Same(g.GameId, id)));
+            var wanted = _wanted is { } id ? Games.FirstOrDefault(g => GameIds.Same(g.GameId, id)) : null;
             _wanted = null;
             // This PC stays selected, unless a game was asked for or has started.
             if ((wanted ?? started) is { } asked)
                 await SelectAsync(asked);
             else if (SelectedThisPc is null)
-                await SelectAsync(Games.FirstOrDefault(g => SameGame(g.GameId, selected)) ?? Games.FirstOrDefault());
+                await SelectAsync(Games.FirstOrDefault(g => GameIds.Same(g.GameId, selected)) ?? Games.FirstOrDefault());
         }
         catch (Exception ex)
         {
@@ -322,7 +323,7 @@ public sealed class ResultsPageViewModel(
     /// <summary>Shows This PC's report as read, in its row (added once, then kept, so a selection stays) and for the detail pane.</summary>
     private void ShowThisPc(ThisPcReport report)
     {
-        var view = ThisPcReportView.Of(report, Today(), _clock.LocalTimeZone);
+        var view = ThisPcReportView.Of(report, Today(_clock), _clock.LocalTimeZone);
         ThisPcReport = view;
         if (ThisPcRows.Count == 0)
             ThisPcRows.Add(new ThisPcRow());
@@ -334,7 +335,7 @@ public sealed class ResultsPageViewModel(
     {
         var selected = SelectedChange?.ChangeId;
         var message = ChangeMessage;
-        var today = Today();
+        var today = Today(_clock);
         Changes.Clear();
         foreach (var change in changes)
             Changes.Add(new ChangeRow(change, today, _clock.LocalTimeZone));
@@ -496,7 +497,7 @@ public sealed class ResultsPageViewModel(
             // Another game may have been selected meanwhile.
             if (SelectedGame != row)
                 return;
-            Report = GameReportView.Of(report, Today(), _clock.LocalTimeZone);
+            Report = GameReportView.Of(report, Today(_clock), _clock.LocalTimeZone);
             Spot.Show(report.GameId, report.SpotTest);
             OnPropertyChanged(nameof(MeasureThisGame));
         }
@@ -525,7 +526,7 @@ public sealed class ResultsPageViewModel(
                 _measureEveryGame = !on;
                 OnPropertyChanged(nameof(MeasureEveryGame));
             }
-            else if (Report is { } report && SameGame(report.GameId, gameId))
+            else if (Report is { } report && GameIds.Same(report.GameId, gameId))
             {
                 Report = report with { Measured = !on };
                 OnPropertyChanged(nameof(MeasureThisGame));
@@ -574,9 +575,8 @@ public sealed class ResultsPageViewModel(
         }
     }
 
-    private DateOnly Today() => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(_clock.GetUtcNow(), _clock.LocalTimeZone).DateTime);
-
-    private static bool SameGame(string a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+    /// <summary>Today in the clock's local time, which "Today" and "Yesterday" are worked out from.</summary>
+    internal static DateOnly Today(TimeProvider clock) => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
 
     /// <summary>When a session started: "Today, 19:00", "Yesterday, 19:00" or "Fri 20 Nov, 19:00", in local time.</summary>
     internal static string When(DateTimeOffset at, DateOnly today, TimeZoneInfo zone)

@@ -1,4 +1,5 @@
 using Elynt.Core;
+using Elynt.Core.Games;
 using Elynt.Core.Tweaks;
 
 namespace Elynt.App.ViewModels;
@@ -387,7 +388,7 @@ public sealed class TweakItemViewModel(TweakView view, Func<TweakItemViewModel, 
     /// <summary>Takes this row's results from Results by change, whose changes come newest first.</summary>
     public void ShowResults(IEnumerable<ResultsPageViewModel.ChangeRow> changes)
     {
-        OnThisPc = [.. changes.Where(c => Lists(c.TweakId)).SelectMany(c => c.Games).DistinctBy(g => g.GameId, StringComparer.OrdinalIgnoreCase)];
+        OnThisPc = [.. changes.Where(c => Lists(c.TweakId)).SelectMany(c => c.Games).DistinctBy(g => g.GameId, GameIds.Comparer)];
         OnPropertyChanged(nameof(OnThisPc));
         OnPropertyChanged(nameof(HasResults));
     }

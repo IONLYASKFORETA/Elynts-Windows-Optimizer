@@ -295,6 +295,20 @@ public sealed class ResultsTests : IDisposable
     }
 
     [Fact]
+    public void A_game_is_the_same_game_whichever_way_its_ids_slashes_lean_and_in_any_case()
+    {
+        var written = Valorant.Replace('\\', '/').ToLowerInvariant();
+        PlayAfterWarmUp(Valorant, Frames(6000, 10));
+
+        Assert.Single(Report(written).Sessions);
+
+        Engine.SetMeasuring(written, on: false);
+        PlayAfterWarmUp(Valorant, Frames(6000, 10));
+        Assert.False(Report(Valorant).Measured);
+        Assert.Single(Report(Valorant).Sessions);
+    }
+
+    [Fact]
     public void The_switch_for_every_game_stops_them_all_and_keeps_the_sessions_so_far()
     {
         PlayAfterWarmUp(Valorant, Frames(6000, 10));

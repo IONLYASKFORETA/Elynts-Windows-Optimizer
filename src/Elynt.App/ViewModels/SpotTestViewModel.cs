@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using Elynt.Core;
+using Elynt.Core.Games;
 using Elynt.Core.Ipc;
 using Elynt.Core.Measuring;
 using Serilog;
@@ -59,7 +60,7 @@ public sealed class SpotTestViewModel(Func<EnginePipeClient?> client, ISpotTestH
     /// "A spot test of 'Game Mode' in VALORANT is running. …", in another game's report while one runs, in place of
     /// "Start a spot test…"; null otherwise.
     /// </summary>
-    public string? RunningElsewhere => _gameId is not null && !Picking && _running is { } running && !SameGame(running.GameId, _gameId)
+    public string? RunningElsewhere => _gameId is not null && !Picking && _running is { } running && !GameIds.Same(running.GameId, _gameId)
         ? $"A spot test of '{running.Change}' in {running.Game} is running. End it there to start one here."
         : null;
 
@@ -128,7 +129,7 @@ public sealed class SpotTestViewModel(Func<EnginePipeClient?> client, ISpotTestH
     /// <summary>Shows a game's spot test, as its report read it, or no game.</summary>
     public void Show(string? gameId, SpotTest? test)
     {
-        if (!SameGame(gameId, _gameId))
+        if (!GameIds.Same(gameId, _gameId))
         {
             Picking = false;
             Changes.Clear();
@@ -324,7 +325,7 @@ public sealed class SpotTestViewModel(Func<EnginePipeClient?> client, ISpotTestH
             Follow(test);
         else if (_running?.Id == test.Id)
             Follow(null);
-        if (SameGame(test.GameId, _gameId))
+        if (GameIds.Same(test.GameId, _gameId))
             Show(_gameId, test.Running || test.Result is not null ? test : null);
     }
 
@@ -332,15 +333,11 @@ public sealed class SpotTestViewModel(Func<EnginePipeClient?> client, ISpotTestH
     private void Changed()
     {
         // A flagged run can run again while no other test runs.
-        Test = _shown is { } test ? SpotTestView.Of(test, Today(), clock.LocalTimeZone, _running is null || _running.Id == test.Id) : null;
+        Test = _shown is { } test ? SpotTestView.Of(test, ResultsPageViewModel.Today(clock), clock.LocalTimeZone, _running is null || _running.Id == test.Id) : null;
         OnPropertyChanged(nameof(CanStart));
         OnPropertyChanged(nameof(RunningElsewhere));
         OnPropertyChanged(nameof(HasRunningElsewhere));
     }
-
-    private DateOnly Today() => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), clock.LocalTimeZone).DateTime);
-
-    private static bool SameGame(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Hands each word from the service on as it arrives, on the thread reading them (the window's).</summary>
     private sealed class Told(Action<SpotRunProgress> heard) : IProgress<SpotRunProgress>

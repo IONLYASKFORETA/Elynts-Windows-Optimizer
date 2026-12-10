@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using Elynt.Core.Games;
 
 namespace Elynt.Core.Measuring;
 
@@ -78,7 +79,7 @@ public sealed class LiveFeed
     {
         lock (_gate)
         {
-            return _game is { } game && game.User == user && string.Equals(game.Game.GameId, gameId, StringComparison.OrdinalIgnoreCase)
+            return _game is { } game && game.User == user && GameIds.Same(game.Game.GameId, gameId)
                 ? game.Watch()
                 : null;
         }
@@ -93,7 +94,7 @@ public sealed class LiveFeed
     {
         lock (_gate)
         {
-            return _game is { } game && game.User == user && string.Equals(game.Game.GameId, gameId, StringComparison.OrdinalIgnoreCase)
+            return _game is { } game && game.User == user && GameIds.Same(game.Game.GameId, gameId)
                 ? game.Tap(frame, ended)
                 : null;
         }

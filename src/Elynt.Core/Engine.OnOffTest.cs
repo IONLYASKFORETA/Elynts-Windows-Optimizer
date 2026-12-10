@@ -231,11 +231,11 @@ public sealed partial class Engine
     private IReadOnlyList<OnOffTestView> OnOffTestsOf(SessionBook book, string gameId)
     {
         var running = _profiles.Load(user)
-            .Where(p => p.OnOffTest is not null && SameGame(GameIdOf(p.ExePath), gameId))
+            .Where(p => p.OnOffTest is not null && Games.GameIds.Same(GameIdOf(p.ExePath), gameId))
             .Select(p => RunningView(p.ExePath, p.OnOffTest!, book))
             .ToList();
         var ended = book.Sessions
-            .Where(s => SameGame(s.GameId, gameId) && s.Tags?.OnOff is { } tag && !running.Any(r => r.Id == tag.TestId))
+            .Where(s => Games.GameIds.Same(s.GameId, gameId) && s.Tags?.OnOff is { } tag && !running.Any(r => r.Id == tag.TestId))
             .GroupBy(s => s.Tags!.OnOff!.TestId)
             .Select(g =>
             {
