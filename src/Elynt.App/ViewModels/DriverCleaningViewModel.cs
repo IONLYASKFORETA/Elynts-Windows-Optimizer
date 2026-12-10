@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using Elynt.Core.Drivers;
 using Elynt.Core.Ipc;
+using Elynt.Core.Tweaks;
 using Serilog;
 
 namespace Elynt.App.ViewModels;
@@ -9,8 +10,12 @@ namespace Elynt.App.ViewModels;
 /// The Drivers page's cleaning panel: warnings for drivers that stop anti-cheats, removing a vendor's old drivers
 /// (backed up, restorable), the opt-in DDU deep clean, and the backups to restore.
 /// </summary>
-public sealed class DriverCleaningViewModel(Func<EnginePipeClient?> client, Action<DriverInstallResult> askToReboot) : ObservableObject
+/// <param name="jobs">The window's long jobs, which show a clean or a restore as a dot on Drivers and on the taskbar button.</param>
+public sealed class DriverCleaningViewModel(Func<EnginePipeClient?> client, Action<DriverInstallResult> askToReboot, LongJobs? jobs = null)
+    : ObservableObject
 {
+    // A clean or restore reports no steps, so the taskbar button's bar keeps moving until it ends.
+    private readonly LongJob? _job = jobs?.For(Sections.Drivers);
     private bool _isBusy;
     private bool _dduAccepted;
     private string _message = "";
@@ -87,6 +92,7 @@ public sealed class DriverCleaningViewModel(Func<EnginePipeClient?> client, Acti
 
     public Task RestoreAsync(DriverBackupItemViewModel backup) => RunAsync("Putting the drivers back…", async c =>
     {
+        _job?.Start(Message);
         var result = await c.RestoreDriversAsync(backup.Id);
         Log.Information("Driver restore {Backup}: {Succeeded} {Message}", backup.Id, result.Succeeded, result.Message);
         Report(result);
@@ -94,6 +100,7 @@ public sealed class DriverCleaningViewModel(Func<EnginePipeClient?> client, Acti
 
     private Task Clean(DriverCleanMethod method, string working) => RunAsync(working, async c =>
     {
+        _job?.Start(Message);
         var result = await c.CleanDriversAsync(new DriverCleanRequest(Vendor, method, method == DriverCleanMethod.Ddu && DduAccepted));
         Log.Information("Driver clean {Vendor} with {Method}: {Succeeded} {Message}", Vendor, method, result.Succeeded, result.Message);
         Report(result);
@@ -101,6 +108,7 @@ public sealed class DriverCleaningViewModel(Func<EnginePipeClient?> client, Acti
 
     private void Report(DriverCleanResult result)
     {
+        _job?.End(result.Succeeded);
         Message = result.Message;
         if (result.RebootNeeded)
             askToReboot(new DriverInstallResult(result.Succeeded, true, result.Message));
@@ -125,6 +133,7 @@ public sealed class DriverCleaningViewModel(Func<EnginePipeClient?> client, Acti
         catch (Exception ex)
         {
             Log.Error(ex, "Driver cleaning command failed");
+            _job?.End(succeeded: false);
             // A lost connection already says, in full, whether anything was changed.
             Message = ex is ServiceConnectionLostException ? ex.Message : $"The service couldn't do this: {ex.Message}";
         }

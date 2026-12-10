@@ -40,10 +40,13 @@ public sealed class LongJob : ObservableObject
     /// <summary>The job has been sent to the service.</summary>
     public void Start(string text)
     {
-        Fraction = null;
-        Text = text;
-        IsRunning = true;
-        _jobs.Changed(this);
+        lock (_jobs.Gate)
+        {
+            Fraction = null;
+            Text = text;
+            IsRunning = true;
+            _jobs.Changed(this);
+        }
     }
 
     /// <summary>How far the job has got, from 0 to 1; null while the service can't tell.</summary>
@@ -72,11 +75,14 @@ public sealed class LongJob : ObservableObject
     /// </summary>
     public void Report(double? fraction, string text)
     {
-        if (!IsRunning)
-            return;
-        Fraction = fraction is { } known ? Math.Clamp(known, 0, 1) : null;
-        Text = text;
-        _jobs.Changed(this);
+        lock (_jobs.Gate)
+        {
+            if (!IsRunning)
+                return;
+            Fraction = fraction is { } known ? Math.Clamp(known, 0, 1) : null;
+            Text = text;
+            _jobs.Changed(this);
+        }
     }
 
     /// <summary>A job that has no percentage has reached a step: "Step 2 of 4: Checking the download's signature…".</summary>
@@ -88,10 +94,13 @@ public sealed class LongJob : ObservableObject
     /// <summary>The job has ended, done or not.</summary>
     public void End(bool succeeded)
     {
-        if (!IsRunning)
-            return;
-        IsRunning = false;
-        _jobs.Changed(this, failed: !succeeded);
+        lock (_jobs.Gate)
+        {
+            if (!IsRunning)
+                return;
+            IsRunning = false;
+            _jobs.Changed(this, failed: !succeeded);
+        }
     }
 }
 
@@ -109,6 +118,12 @@ public sealed class LongJobs : ObservableObject
     private IReadOnlyDictionary<string, string> _running = new Dictionary<string, string>();
     private TaskbarState _taskbarState;
     private double _taskbarValue;
+
+    /// <summary>
+    /// Held while a job changes. The window hears every report on its own thread; without one (the tests), a report
+    /// can come in on another thread just as its job ends.
+    /// </summary>
+    internal object Gate { get; } = new();
 
     /// <summary>A job on a page, to start as often as it runs.</summary>
     public LongJob For(string page) => new(page, this);
@@ -143,9 +158,12 @@ public sealed class LongJobs : ObservableObject
         get => _watching;
         set
         {
-            _watching = value;
-            if (value is not null && _failed.Remove(value))
-                Show();
+            lock (Gate)
+            {
+                _watching = value;
+                if (value is not null && _failed.Remove(value))
+                    Show();
+            }
         }
     }
 
