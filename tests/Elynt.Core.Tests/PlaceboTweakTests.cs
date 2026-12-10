@@ -13,9 +13,11 @@ public class PlaceboTweakTests
     private readonly FakeBootConfig _boot = new();
     private readonly FakePowerPlans _power = new();
     private readonly FakeDevices _devices = new();
+    private readonly FakeMemoryCompression _memory = new();
     private readonly ChangeJournal _journal = new(new InMemoryJournalStore());
 
-    private SystemAdapters Adapters() => new(_registry, _system) { Boot = _boot, Power = _power, PnpDevices = _devices };
+    private SystemAdapters Adapters() =>
+        new(_registry, _system) { Boot = _boot, Power = _power, PnpDevices = _devices, MemoryCompression = _memory };
 
     private Engine NewEngine() => new(Catalogue.Default, Adapters(), _journal, "S-1-5-21-test");
 
@@ -36,7 +38,8 @@ public class PlaceboTweakTests
                 "gaming.placebo.nic-interrupt-moderation-off", "gaming.placebo.mmcss-games",
                 "gaming.placebo.win32-priority-separation", "gaming.placebo.dynamic-tick-off", "gaming.placebo.hpet-off",
                 "gaming.placebo.usb-selective-suspend-off", "gaming.placebo.pcie-link-power-off",
-                "gaming.placebo.power-throttling-off", "gaming.placebo.audio-enhancements-off",
+                "gaming.placebo.power-throttling-off", "gaming.placebo.memory-compression-off",
+                "gaming.placebo.audio-enhancements-off",
                 "gaming.placebo.standby-list-cleaner", "gaming.placebo.visual-effects-performance",
             ],
             PlaceboTweaks.All.Select(t => t.Id));
@@ -98,6 +101,60 @@ public class PlaceboTweakTests
 
         Assert.True(engine.UndoTweak(PlaceboTweaks.PowerThrottlingOff.Id).Succeeded);
         Assert.Null(_registry.GetValue(new(RegistryRoot.LocalMachine, PowerThrottling, "PowerThrottlingOff")));
+    }
+
+    [Fact]
+    public void Memory_compression_is_turned_off_from_the_next_restart_and_undo_turns_it_back_on()
+    {
+        var engine = NewEngine();
+        Assert.Equal(TweakState.Off, View(PlaceboTweaks.MemoryCompressionOff.Id).State);
+
+        var result = engine.Apply(PlaceboTweaks.MemoryCompressionOff.Id);
+
+        Assert.True(result.Succeeded, result.Message);
+        Assert.False(_memory.Enabled);
+        Assert.Equal(TweakState.On, result.Tweak!.State);
+        Assert.True(result.Tweak.PendingReboot);
+        Assert.Contains(result.Tweak.ExactChange, c => c.Contains("Disable-MMAgent -MemoryCompression"));
+
+        Assert.True(engine.UndoTweak(PlaceboTweaks.MemoryCompressionOff.Id).Succeeded);
+        Assert.True(_memory.Enabled);
+    }
+
+    [Fact]
+    public void Undo_has_nothing_to_do_when_something_else_turned_memory_compression_back_on()
+    {
+        var engine = NewEngine();
+        Assert.True(engine.Apply(PlaceboTweaks.MemoryCompressionOff.Id).Succeeded);
+        _memory.Enabled = true;
+
+        var result = engine.UndoTweak(PlaceboTweaks.MemoryCompressionOff.Id);
+
+        // It was on before the app turned it off, and it is on again: undo has nothing left to put back.
+        Assert.True(result.Succeeded, result.Message);
+        Assert.True(_memory.Enabled);
+    }
+
+    [Fact]
+    public void Memory_compression_doesnt_apply_where_Windows_memory_manager_doesnt_answer()
+    {
+        _memory.Enabled = null;
+        var engine = NewEngine();
+
+        var view = View(PlaceboTweaks.MemoryCompressionOff.Id);
+        var result = engine.Apply(PlaceboTweaks.MemoryCompressionOff.Id);
+
+        Assert.False(view.Applicable);
+        Assert.False(result.Succeeded);
+        Assert.Null(_memory.Enabled);
+    }
+
+    [Fact]
+    public void A_PC_with_16_GB_or_less_is_warned_that_it_pages_to_disk_sooner_without_compression()
+    {
+        _system.Hardware |= HardwareTraits.LowMemory;
+
+        Assert.Contains(View(PlaceboTweaks.MemoryCompressionOff.Id).Warnings, w => w.Contains("16 GB"));
     }
 
     private const string RenderEndpoints = @"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render";
@@ -369,6 +426,7 @@ public class PlaceboTweakTests
     [InlineData("gaming.placebo.nagle-off")]
     [InlineData("gaming.placebo.core-parking-off")]
     [InlineData("gaming.placebo.hpet-off")]
+    [InlineData("gaming.placebo.memory-compression-off")]
     public void Undo_still_works_after_the_service_restarts(string id)
     {
         _registry.CreateKey(RegistryRoot.LocalMachine, Interfaces + @"\{11111111-1111-1111-1111-111111111111}");

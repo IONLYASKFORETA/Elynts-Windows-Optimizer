@@ -116,6 +116,43 @@ public sealed class RealRegistryRoundTripTests : IDisposable
         Assert.Equal(planBefore, _power.GetActive());
     }
 
+    /// <summary>
+    /// Memory compression off and back on through the MMAgent cmdlets, on CI's throwaway machines only. Windows Server
+    /// ships with compression off, so this turns it on first to have something to undo, and leaves the machine as it
+    /// found it. Either way it only takes effect at a restart, which CI never does.
+    /// </summary>
+    [Fact]
+    public void Memory_compression_is_turned_off_and_put_back()
+    {
+        Assert.SkipUnless(OnDisposableRunner, "Changes the PC's memory manager, so it only runs on CI's throwaway machines.");
+        var before = _memoryCompression.IsEnabled();
+        Assert.SkipWhen(before is null, "Windows' memory manager doesn't answer on this machine.");
+        try
+        {
+            if (before == false)
+            {
+                try
+                {
+                    _memoryCompression.Enable();
+                }
+                catch (InvalidOperationException ex)
+                {
+                    Assert.Skip($"Windows won't turn memory compression on here, so there is nothing to undo: {ex.Message}");
+                }
+            }
+            Assert.True(_memoryCompression.IsEnabled());
+
+            CatalogueRoundTrip.Run(NewEngine(Catalogue.Default), Adapters(), PlaceboTweaks.MemoryCompressionOff);
+
+            Assert.True(_memoryCompression.IsEnabled());
+        }
+        finally
+        {
+            if (before == false && _memoryCompression.IsEnabled() == true)
+                _memoryCompression.Disable();
+        }
+    }
+
     /// <summary>Whether this machine is on a plan with power modes and Windows answers which one is set.</summary>
     private bool PowerModesAnswer()
     {
@@ -172,6 +209,7 @@ public sealed class RealRegistryRoundTripTests : IDisposable
         Assert.Null(Record.Exception(() => new WindowsSystemInfo().Hardware));
 
     private readonly WindowsScanExclusions _scanExclusions = new();
+    private readonly WindowsMemoryCompression _memoryCompression = new();
     private readonly WindowsDefenderState _defenderState = new();
 
     private SystemAdapters Adapters() =>
@@ -179,6 +217,7 @@ public sealed class RealRegistryRoundTripTests : IDisposable
         {
             Boot = _boot, Power = _power, PnpDevices = new WindowsDevices(),
             ScanExclusions = _scanExclusions, DefenderState = _defenderState, Qos = new WindowsQosPolicies(),
+            MemoryCompression = _memoryCompression,
         };
 
     /// <summary>OneDrive's bandwidth caps, which the catalogue hides on a PC without OneDrive (as CI runners are).</summary>

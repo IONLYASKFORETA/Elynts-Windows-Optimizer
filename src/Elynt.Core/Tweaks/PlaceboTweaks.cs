@@ -430,6 +430,42 @@ public static class PlaceboTweaks
         HardwareNotes = [GamingTweaks.LaptopPower],
     };
 
+    /// <summary>Memory compression off costs most where memory is short.</summary>
+    public static HardwareNote LowMemoryPaging { get; } = new(
+        HardwareTraits.LowMemory,
+        "Your PC has 16 GB of memory or less. Without compression, Windows writes to the page file on disk sooner when " +
+        "memory runs short, which can make games stutter.");
+
+    public static TweakDefinition MemoryCompressionOff { get; } = new(
+        Id: "gaming.placebo.memory-compression-off",
+        Section: Sections.Gaming,
+        Name: "Turn off memory compression",
+        WhatItDoes:
+            "Stops Windows compressing memory that programs aren't using right now (Disable-MMAgent " +
+            "-MemoryCompression), so when memory runs short it writes that memory to the page file on disk instead. " +
+            "Takes effect after a restart.",
+        Evidence:
+            "Likely placebo. Compression keeps more of what programs need in memory rather than on disk, for a little " +
+            "CPU time. Turning it off saves that CPU time but makes Windows use the disk more when memory runs short, " +
+            "which is exactly when games stutter. No reputable test shows a gaming gain; a 2026 hands-on test found " +
+            "the numbers didn't back the claim.",
+        Sources:
+        [
+            new("Microsoft: Disable-MMAgent", "https://learn.microsoft.com/en-us/powershell/module/mmagent/disable-mmagent"),
+            new("ElevenForum: Enable or disable memory compression in Windows 10 and Windows 11",
+                "https://www.elevenforum.com/t/enable-or-disable-memory-compression-in-windows-10-and-windows-11.3555/"),
+            new("TweakTown: I turned off memory compression on my PC, and the numbers told a different story",
+                "https://www.tweaktown.com/guides/11644/i-turned-off-memory-compression-on-my-pc-and-the-numbers-told-a-different-story/index.html"),
+        ],
+        Tier: EvidenceTier.PossiblePlacebo,
+        Undo: "Turns memory compression back on if it was on before (Enable-MMAgent -MemoryCompression), then needs a restart.",
+        Steps: [new Memory.MemoryCompressionStep(Enabled: false)])
+    {
+        Summary = "Stops Windows compressing memory, so it uses the disk sooner when memory runs short.",
+        Risks = RiskFlags.NeedsReboot,
+        HardwareNotes = [LowMemoryPaging],
+    };
+
     public static TweakDefinition AudioEnhancementsOff { get; } = new(
         Id: "gaming.placebo.audio-enhancements-off",
         Section: Sections.Gaming,
@@ -586,7 +622,7 @@ public static class PlaceboTweaks
     [
         CoreParkingOff, MsiModeGpu, GpuInterruptAffinity, NagleOff, NetworkThrottlingOff, NicInterruptModerationOff, MmcssGames,
         Win32PrioritySeparation, DynamicTickOff, HpetOff, UsbSelectiveSuspendOff, PcieLinkPowerOff, PowerThrottlingOff,
-        AudioEnhancementsOff, StandbyListCleaner, VisualEffectsPerformance,
+        MemoryCompressionOff, AudioEnhancementsOff, StandbyListCleaner, VisualEffectsPerformance,
     ];
 
     /// <summary>Possible-placebo tweaks applied one game at a time.</summary>

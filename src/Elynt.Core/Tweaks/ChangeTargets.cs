@@ -68,6 +68,9 @@ public sealed record OptionalFeatureTarget(string Feature, bool Enabled) : Chang
 /// </summary>
 public sealed record UpdatePauseTarget(string ValueName, int Days) : ChangeTarget;
 
+/// <summary>Turns Windows' memory compression on or off for the whole PC (MMAgent), from the next restart.</summary>
+public sealed record MemoryCompressionTarget(bool Enabled) : ChangeTarget;
+
 /// <summary>Stops Microsoft Defender scanning one folder.</summary>
 public sealed record ScanExclusionTarget(string Folder) : ChangeTarget;
 

@@ -183,6 +183,8 @@ public static class SamplePc
                 DefenderState = new FakeDefenderState(),
                 Apps = apps,
                 Features = new FakeOptionalFeatures(),
+                // Memory compression on, as Windows ships it, so its placebo tweak shows as off.
+                MemoryCompression = new FakeMemoryCompression(),
                 DriverCleaning = DriverCleaning(scratch),
                 DriverSettings = [new NvidiaDriverSettings(nvidia)],
                 // No PawnIO, so the CPU's own temperature is missing and Home says how to get it.
