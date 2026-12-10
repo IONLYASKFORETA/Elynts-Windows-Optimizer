@@ -59,6 +59,17 @@ public partial class DetailPane : UserControl
             await Model.ApplyForGameAsync(item);
     }
 
+    /// <summary>
+    /// "Run an on-off test in &lt;game&gt;…" under the selected tweak's "On this PC": asks first, since the change will be
+    /// off in some of the game's sessions, then starts the test in the game's profile.
+    /// </summary>
+    private async void RunOnOffTest(object sender, RoutedEventArgs e)
+    {
+        if (Model.SelectedTweak is { } item && (sender as FrameworkElement)?.DataContext is ChangeVerdictView game
+            && ConfirmDialog.Ask(Window.GetWindow(this), Question.OnOffTest(game.ChangeName, game.Game)))
+            await Model.RunOnOffTestAsync(item, game);
+    }
+
     /// <summary>Sets the selected pick-one row's choice to the segment pressed, as its row's segments do.</summary>
     private async void Choose(object sender, RoutedEventArgs e)
     {

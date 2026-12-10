@@ -319,7 +319,7 @@
                     </StackPanel>
 
                     <!-- What it did in each game measured before and after it, from Results' By change: the verdict pill,
-                         the game and why. -->
+                         the game and why, and for an instant change an on-off test there. -->
                     <StackPanel Visibility="{Binding HasResults, Converter={StaticResource Visible}}">
                         <TextBlock Style="{StaticResource Text.Label}" Text="ON THIS PC" />
                         <Border Style="{StaticResource Card}" Padding="14,10">
@@ -334,6 +334,9 @@
                                                            Foreground="{StaticResource Theme.Text}" Text="{Binding Game}" />
                                             </WrapPanel>
                                             <TextBlock Style="{StaticResource Text.Dim}" Margin="0,4,0,0" Text="{Binding Detail}" />
+                                            <!-- An instant change can be checked alone in this game, by its profile. -->
+                                            <Button Content="{Binding RunOnOffTestIn}" Click="RunOnOffTest" HorizontalAlignment="Left" Margin="0,8,0,0"
+                                                    Visibility="{Binding CanTestOnOff, Converter={StaticResource Visible}}" />
                                         </StackPanel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>

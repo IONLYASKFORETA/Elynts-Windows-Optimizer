@@ -34,6 +34,13 @@ public partial class ProfileEditor : UserControl
     /// <summary>The "×" on the capped app's row: takes the cap off.</summary>
     private void RemoveUploadCap(object sender, RoutedEventArgs e) => Model?.RemoveUploadCap();
 
+    /// <summary>Stop: ends the on-off test now and puts the change back as the user had it. Nothing to ask first.</summary>
+    private async void StopOnOffTest(object sender, RoutedEventArgs e)
+    {
+        if (Model is { } model)
+            await model.StopOnOffTestAsync();
+    }
+
     private async void UseCurrentGpu(object sender, RoutedEventArgs e)
     {
         if (Model is { } model)

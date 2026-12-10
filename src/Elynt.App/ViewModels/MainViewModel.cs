@@ -364,6 +364,11 @@ public sealed class MainViewModel(
             ReloadSessionSettings(result.Tweak?.Refresh);
             if (_client is { } client)
                 await ReloadAsync(client);
+        }, testStarted: async () =>
+        {
+            // A change the user had on is off for an on-off test: the switches and the Undo history show it.
+            if (_client is { } client)
+                await ReloadAsync(client);
         });
         results.PropertyChanged += (_, e) =>
         {
@@ -1119,6 +1124,31 @@ public sealed class MainViewModel(
         {
             template.IsBusy = false;
         }
+    }
+
+    /// <summary>
+    /// "Run an on-off test in &lt;game&gt;…" under a tweak's "On this PC", once the window has asked: starts it as Results
+    /// does, and says what was done on the tweak's row.
+    /// </summary>
+    public async Task RunOnOffTestAsync(TweakItemViewModel template, ChangeVerdictView game)
+    {
+        template.IsBusy = true;
+        string? message;
+        try
+        {
+            message = await Results.StartOnOffTestAsync(game);
+        }
+        finally
+        {
+            template.IsBusy = false;
+        }
+        if (message is null)
+            return;
+        // Reading the switches again made new rows and selected the page's first: the tweak stays selected, with the message.
+        var row = _allTweaks.FirstOrDefault(t => t.View.Id == template.View.Id) ?? template;
+        row.Message = message;
+        if (row != SelectedTweak && Tweaks.Contains(row))
+            SelectedTweak = row;
     }
 
     /// <summary>Installs the ticked apps one at a time, showing each app's progress as the service reports it.</summary>

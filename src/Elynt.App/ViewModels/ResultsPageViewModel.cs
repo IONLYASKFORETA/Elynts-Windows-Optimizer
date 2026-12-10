@@ -618,6 +618,7 @@ public sealed class ResultsPageViewModel(
         public IReadOnlyList<ChangeVerdictView> Games { get; } = [.. change.Games.Select(g => ChangeVerdictView.Of(g, today, zone) with
         {
             TweakId = change.TweakId,
+            ChangeName = change.Name,
             ExePath = g.ExePath,
             CanTestOnOff = change.CanTestOnOff && g.ExePath is not null,
         })];
@@ -639,6 +640,9 @@ public sealed record ChangeVerdictView(string GameId, string Game, VerdictPill P
 {
     /// <summary>The change, which an on-off test here would switch.</summary>
     public string TweakId { get; init; } = "";
+
+    /// <summary>What the change is called, for the question asked before an on-off test.</summary>
+    public string ChangeName { get; init; } = "";
 
     /// <summary>The .exe the game last ran as, whose profile would run an on-off test.</summary>
     public string? ExePath { get; init; }
