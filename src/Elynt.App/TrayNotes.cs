@@ -1,5 +1,3 @@
-using System.IO;
-using System.Text.Json;
 using System.Windows.Threading;
 using Elynt.App.ViewModels;
 using Elynt.Core.Drift;
@@ -11,54 +9,13 @@ using Forms = System.Windows.Forms;
 
 namespace Elynt.App;
 
-/// <summary>Which kinds of tray note the user wants. Each kind can be turned off; saved per user.</summary>
-public sealed class TrayNoteSettings
-{
-    private static readonly string FilePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ElyntOptimizer", "tray-notes.json");
-
-    /// <summary>A note when an app adds itself to startup.</summary>
-    public bool NewStartupItems { get; set; } = true;
-
-    /// <summary>A note when something else (usually a Windows update or an app's own update) undid changes the app made.</summary>
-    public bool Drift { get; set; } = true;
-
-    /// <summary>Quiet notes when a per-game profile is applied, undone or skipped.</summary>
-    public bool Profiles { get; set; } = true;
-
-    /// <summary>The one copy the tray and the pages share.</summary>
-    public static TrayNoteSettings Current { get; } = Load();
-
-    private static TrayNoteSettings Load()
-    {
-        try
-        {
-            return File.Exists(FilePath) ? JsonSerializer.Deserialize<TrayNoteSettings>(File.ReadAllText(FilePath)) ?? new() : new();
-        }
-        catch (Exception ex)
-        {
-            Log.Warning(ex, "Couldn't read the tray note settings; using the defaults");
-            return new();
-        }
-    }
-
-    public void Save()
-    {
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(this));
-        }
-        catch (Exception ex)
-        {
-            Log.Warning(ex, "Couldn't save the tray note settings");
-        }
-    }
-}
-
 /// <summary>
 /// The tray icon and its notes. Every minute it asks the service which startup items were added since the last look
-/// and, when there are any, shows a note; clicking the note turns them off (reversibly, like Task Manager).
+/// and, when there are any, shows a note; clicking the note turns them off (reversibly, like Task Manager). Every few
+/// seconds it collects the service's notes about per-game profiles, games' results and urgent findings from the last
+/// game; clicking a result's note opens the game on Results, a finding's opens it on PC checks, and a profile problem
+/// that offers a tweak instead (a game's priority from its next launch) opens that tweak on Gaming. Word that a measured
+/// game closed shows nothing: the PC checks run again, so they list its in-game findings.
 /// </summary>
 public sealed class TrayNotes : IDisposable
 {
@@ -73,16 +30,23 @@ public sealed class TrayNotes : IDisposable
     private readonly StartupPageViewModel _startup;
     private readonly DispatcherTimer _profileTimer;
     private readonly Func<EnginePipeClient?> _client;
+    private readonly Action<PageTarget> _open;
+    private readonly Func<Task> _gameClosed;
     private IReadOnlyList<StartupItemView> _shown = [];
-    private Action? _driftClicked;
+    // What clicking the note last shown opens (the Undo history's drift, a game on Results), or null for nothing.
+    private Action? _clicked;
 
-    public TrayNotes(StartupPageViewModel startup, Action showWindow, Func<EnginePipeClient?> client)
+    /// <param name="open">Shows the window with a page open and its row selected.</param>
+    /// <param name="gameClosed">Runs the PC checks again after a measured game closed.</param>
+    public TrayNotes(StartupPageViewModel startup, Action showWindow, Func<EnginePipeClient?> client, Action<PageTarget> open, Func<Task> gameClosed)
     {
         _startup = startup;
         _client = client;
+        _open = open;
+        _gameClosed = gameClosed;
         _icon = new Forms.NotifyIcon
         {
-            Icon = System.Drawing.SystemIcons.Application,
+            Icon = AppIcon(),
             Text = "Elynt's Windows Optimizer",
             Visible = true,
         };
@@ -90,10 +54,10 @@ public sealed class TrayNotes : IDisposable
         _icon.BalloonTipClicked += async (_, _) =>
         {
             // A click acts on the note last shown.
-            if (_driftClicked is { } openDrift)
+            if (_clicked is { } clicked)
             {
-                _driftClicked = null;
-                openDrift();
+                _clicked = null;
+                clicked();
                 return;
             }
             if (_shown.Count > 0)
@@ -107,7 +71,10 @@ public sealed class TrayNotes : IDisposable
         _profileTimer.Start();
     }
 
-    /// <summary>Shows the service's per-game profile notes. With profile notes turned off, only problems show.</summary>
+    /// <summary>
+    /// Shows the service's per-game profile notes (with profile notes turned off, only problems), then a game's new or
+    /// changed result, which clicking opens on Results (unless result notes are turned off).
+    /// </summary>
     private async Task CheckProfileNotesAsync()
     {
         if (_client() is not { } client)
@@ -123,27 +90,53 @@ public sealed class TrayNotes : IDisposable
             return;
         }
 
-        var shown = notes.Where(n => TrayNoteSettings.Current.Profiles || n.Kind == ProfileNoteKind.Problem).ToList();
-        if (shown.Count == 0)
-            return;
-        // A profile note has nothing to click, so an earlier note's click action mustn't fire on it.
-        _shown = [];
-        _driftClicked = null;
-        var last = shown[^1];
-        var text = string.Join(" ", shown.Select(n => n.Message));
-        _icon.ShowBalloonTip(5_000, last.Title, text,
-            shown.Any(n => n.Kind == ProfileNoteKind.Problem) ? Forms.ToolTipIcon.Warning : Forms.ToolTipIcon.None);
+        var results = notes.Where(n => n.Kind == ProfileNoteKind.Verdict).ToList();
+        var findings = notes.Where(n => n.Kind == ProfileNoteKind.Finding).ToList();
+        var closed = notes.Where(n => n.Kind == ProfileNoteKind.PlayChecked).ToList();
+        if (closed.Count > 0)
+            _ = _gameClosed();
+        var shown = notes.Except(results).Except(findings).Except(closed)
+            .Where(n => TrayNoteSettings.Current.Profiles.IsOn || n.Kind == ProfileNoteKind.Problem).ToList();
+        if (shown.Count > 0)
+        {
+            // A profile note has nothing to click, so an earlier note's click action mustn't fire on it, unless it offers
+            // a tweak instead of what failed (a game's priority from its next launch), which clicking opens on Gaming.
+            _shown = [];
+            _clicked = shown.LastOrDefault(n => n.TweakId is not null) is { TweakId: { } offered }
+                ? () => _open(new PageTarget(Core.Tweaks.Sections.Gaming, offered))
+                : null;
+            var last = shown[^1];
+            var text = string.Join(" ", shown.Select(n => n.Message)) + (_clicked is null ? "" : " Click here to open it.");
+            _icon.ShowBalloonTip(5_000, last.Title, text,
+                shown.Any(n => n.Kind == ProfileNoteKind.Problem) ? Forms.ToolTipIcon.Warning : Forms.ToolTipIcon.None);
+        }
+
+        // One game is measured at a time, so there is rarely more than one; the newest is the one to show.
+        if (results.LastOrDefault() is { } result && TrayNoteSettings.Current.Verdicts.IsOn)
+        {
+            _shown = [];
+            _clicked = () => _open(new PageTarget(MainViewModel.ResultsPage, result.GameId));
+            _icon.ShowBalloonTip(10_000, result.Title, result.Message, Forms.ToolTipIcon.Info);
+        }
+
+        // An urgent finding from the game that just closed shows last, so it is the note left on screen.
+        if (findings.LastOrDefault() is { } finding && TrayNoteSettings.Current.UrgentFindings.IsOn)
+        {
+            _shown = [];
+            _clicked = () => _open(new PageTarget(PcChecksPageViewModel.Page, finding.CheckKey));
+            _icon.ShowBalloonTip(15_000, finding.Title, finding.Message, Forms.ToolTipIcon.Warning);
+        }
     }
 
     /// <summary>Asks once now (the first look after connecting only takes note of what is there).</summary>
     public async Task CheckAsync()
     {
         var added = await _startup.CheckNewAsync();
-        if (added.Count == 0 || !TrayNoteSettings.Current.NewStartupItems)
+        if (added.Count == 0 || !TrayNoteSettings.Current.NewStartupItems.IsOn)
             return;
 
         _shown = added;
-        _driftClicked = null;
+        _clicked = null;
         var names = string.Join(", ", added.Select(i => i.Name));
         var text = added.Count == 1
             ? $"{names} added itself to startup. Click here to turn it off."
@@ -158,16 +151,16 @@ public sealed class TrayNotes : IDisposable
     /// </summary>
     public void ShowDrift(DriftReport report, Action openDrift)
     {
-        if (!TrayNoteSettings.Current.Drift)
+        if (!TrayNoteSettings.Current.Drift.IsOn)
             return;
         if (report.Drifted.Count > 0)
         {
-            _driftClicked = openDrift;
+            _clicked = openDrift;
             _icon.ShowBalloonTip(15_000, "Some changes were undone", $"{report.Message} Click here to choose.", Forms.ToolTipIcon.Info);
         }
         else if (report.Reapplied.Count > 0 || report.NewlyUnsupported.Count > 0)
         {
-            _driftClicked = openDrift;
+            _clicked = openDrift;
             _icon.ShowBalloonTip(10_000, "After an update", report.Message, Forms.ToolTipIcon.Info);
         }
     }
@@ -198,11 +191,20 @@ public sealed class TrayNotes : IDisposable
         _icon.ShowBalloonTip(5_000, "Startup", message, failed.Count == 0 ? Forms.ToolTipIcon.Info : Forms.ToolTipIcon.Warning);
     }
 
+    /// <summary>The app's red "E" at the tray's size, from the same icon file as the window's.</summary>
+    private static System.Drawing.Icon AppIcon()
+    {
+        using var file = System.Windows.Application.GetResourceStream(
+            new Uri("pack://application:,,,/ElyntOptimizer;component/Assets/elynt.ico")).Stream;
+        return new System.Drawing.Icon(file, Forms.SystemInformation.SmallIconSize);
+    }
+
     public void Dispose()
     {
         _timer.Stop();
         _profileTimer.Stop();
         _icon.Visible = false;
+        _icon.Icon?.Dispose();
         _icon.Dispose();
     }
 }

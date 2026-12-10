@@ -26,6 +26,21 @@ public sealed record NvmlReadings(
     int? UtilizationPercent = null,
     int? FanPercent = null);
 
+/// <summary>
+/// A card's PCIe links at their best, as NVML reports them. Each is null when the card doesn't report it (NVML
+/// documents these for fully supported devices, which may leave out some GeForce cards).
+/// </summary>
+/// <param name="GpuMaxGeneration">The most the GPU itself supports (nvmlDeviceGetGpuMaxPcieLinkGeneration).</param>
+/// <param name="MaxGeneration">The most this GPU and its slot reach together (nvmlDeviceGetMaxPcieLinkGeneration).</param>
+/// <param name="MaxWidth">The most lanes this GPU and its slot reach together (nvmlDeviceGetMaxPcieLinkWidth).</param>
+public sealed record NvmlPcieLinks(int? GpuMaxGeneration, int? MaxGeneration, int? MaxWidth);
+
+/// <summary>
+/// The BAR1 window, through which the processor reaches the card's memory, and the card's memory, both in bytes. With
+/// Resizable BAR on, the window covers all of the memory.
+/// </summary>
+public sealed record NvmlBar1(long Bar1Bytes, long MemoryBytes);
+
 /// <summary>An NVML call returned an error code instead of success.</summary>
 public sealed class NvmlException(int code, string message) : Exception(message)
 {
@@ -68,4 +83,36 @@ public interface INvml
     void ResetGraphicsClocks(int card);
 
     NvmlReadings Readings(int card);
+
+    /// <summary>The card's PCIe links at their best: never the live link, which drops while the card idles.</summary>
+    NvmlPcieLinks PcieLinks(int card);
+
+    /// <summary>
+    /// The card's live PCIe link now (<c>nvmlDeviceGetCurrPcieLinkGeneration</c> and <c>…Width</c>), or null when the
+    /// card doesn't report it. It drops while the card idles, so it says something only while the card works.
+    /// </summary>
+    (int Generation, int Width)? CurrentPcieLink(int card);
+
+    /// <summary>The BAR1 window and the card's memory, or null when the card doesn't report them.</summary>
+    NvmlBar1? Bar1(int card);
+
+    /// <summary>
+    /// Why the card runs below its top clocks right now (<c>nvmlDeviceGetCurrentClocksEventReasons</c>), as NVML's
+    /// <see cref="NvmlClocksEvent"/> flags, or null when the card doesn't report them.
+    /// </summary>
+    ulong? ClocksEventReasons(int card);
+}
+
+/// <summary>NVML's clocks event reasons (nvmlClocksEventReason*): why a card runs below its top clocks.</summary>
+public static class NvmlClocksEvent
+{
+    public const ulong GpuIdle = 0x1;
+    public const ulong ApplicationsClocksSetting = 0x2;
+    public const ulong SwPowerCap = 0x4;
+    public const ulong HwSlowdown = 0x8;
+    public const ulong SyncBoost = 0x10;
+    public const ulong SwThermalSlowdown = 0x20;
+    public const ulong HwThermalSlowdown = 0x40;
+    public const ulong HwPowerBrakeSlowdown = 0x80;
+    public const ulong DisplayClockSetting = 0x100;
 }

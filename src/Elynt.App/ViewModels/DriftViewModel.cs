@@ -42,6 +42,8 @@ public sealed class DriftViewModel(Func<EnginePipeClient?> client, Func<string, 
     private bool _autoReapply;
     private bool _settingsLoaded;
     private bool _isBusy;
+    private long? _driverChanges;
+    private bool _lookingAtDrivers;
 
     public ObservableCollection<DriftItemViewModel> Items { get; } = [];
 
@@ -75,18 +77,6 @@ public sealed class DriftViewModel(Func<EnginePipeClient?> client, Func<string, 
         }
     }
 
-    /// <summary>The tray note when an update or another app undid changes. On by default; saved per user.</summary>
-    public bool NotifyDrift
-    {
-        get => TrayNoteSettings.Current.Drift;
-        set
-        {
-            TrayNoteSettings.Current.Drift = value;
-            TrayNoteSettings.Current.Save();
-            OnPropertyChanged();
-        }
-    }
-
     /// <summary>Runs a drift check and shows what it found. Returns the report for the tray note, or null when it failed.</summary>
     public async Task<DriftReport?> CheckAsync()
     {
@@ -109,6 +99,40 @@ public sealed class DriftViewModel(Func<EnginePipeClient?> client, Func<string, 
         {
             Log.Warning(ex, "Drift check failed");
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Checks for drift when a graphics driver has reported a change to its settings since the last look: AMD's driver
+    /// reports each one as it happens, made in AMD Software or anywhere else. Returns the report when it lists a change
+    /// that wasn't listed yet, or one put back automatically, for the tray note; otherwise null. The first look only
+    /// takes note, so the window makes it before its first drift check.
+    /// </summary>
+    public async Task<DriftReport?> CheckAfterDriverChangeAsync()
+    {
+        if (client() is not { } c || IsBusy || _lookingAtDrivers)
+            return null;
+        _lookingAtDrivers = true;
+        try
+        {
+            var changes = await c.DriverSettingsChangesAsync();
+            var seen = _driverChanges;
+            _driverChanges = changes;
+            if (seen is null || seen == changes)
+                return null;
+
+            var listed = Items.Select(i => i.Item.TweakId).ToHashSet(StringComparer.Ordinal);
+            var report = await CheckAsync();
+            return report is not null && (report.Drifted.Any(d => !listed.Contains(d.TweakId)) || report.Reapplied.Count > 0) ? report : null;
+        }
+        catch (Exception ex)
+        {
+            Log.Debug(ex, "Couldn't ask whether the graphics drivers' settings changed");
+            return null;
+        }
+        finally
+        {
+            _lookingAtDrivers = false;
         }
     }
 

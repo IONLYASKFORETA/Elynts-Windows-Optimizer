@@ -18,6 +18,29 @@ public static class PowerSettings
 
     /// <summary>CPMINCORES: the lowest share of cores, in percent, core parking keeps unparked.</summary>
     public static readonly Guid CoreParkingMinCores = new("0cc5b647-c1df-4637-891a-dec35c318583");
+
+    /// <summary>PROCTHROTTLEMAX: the highest share of its top speed, in percent, the processor may run at.</summary>
+    public static readonly Guid MaxProcessorState = new("bc5038f7-23e0-4960-96da-33abaf5935ec");
+
+    /// <summary>Wireless Adapter Settings (no powercfg alias).</summary>
+    public static readonly Guid WirelessAdapterSubgroup = new("19cbb8fa-5279-450e-9fac-8a3d5fedd0c1");
+
+    /// <summary>
+    /// Wireless Adapter Settings > Power Saving Mode: 0 Maximum Performance, 1 Low, 2 Medium and 3 Maximum Power Saving.
+    /// </summary>
+    public static readonly Guid WifiPowerSavingMode = new("12bbebe6-58d6-4636-95bb-3217ef867c1a");
+
+    /// <summary>USB settings (no powercfg alias).</summary>
+    public static readonly Guid UsbSubgroup = new("2a737441-1930-4402-8d77-b2bebba308a3");
+
+    /// <summary>USB settings > USB selective suspend setting: 0 Disabled, 1 Enabled.</summary>
+    public static readonly Guid UsbSelectiveSuspend = new("48e6b7a6-50f5-4782-a5d4-53bb8f07e226");
+
+    /// <summary>SUB_PCIEXPRESS.</summary>
+    public static readonly Guid PciExpressSubgroup = new("501a4d13-42af-4429-9fd1-a8218c268e20");
+
+    /// <summary>ASPM: PCI Express > Link State Power Management: 0 Off, 1 Moderate and 2 Maximum power savings.</summary>
+    public static readonly Guid LinkStatePowerManagement = new("ee12f906-d277-404b-b6da-e5fa1a576df5");
 }
 
 /// <summary>

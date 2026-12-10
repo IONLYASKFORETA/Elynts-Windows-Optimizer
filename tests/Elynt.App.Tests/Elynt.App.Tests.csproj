@@ -9,9 +9,13 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The sample PC's clock, whose timers run the connection check's pings. -->
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.0" />
     <PackageReference Include="xunit.v3" Version="4.0.2" />
     <!-- Lets CI name a test that hangs (the Test step in ci.yml turns it on). -->
     <PackageReference Include="Microsoft.Testing.Extensions.HangDump" Version="2.5.1" />
+    <!-- The app's log, which the page view models write to. -->
+    <PackageReference Include="Serilog" Version="4.3.0" />
   </ItemGroup>
 
   <ItemGroup>
@@ -20,8 +24,46 @@
 
   <ItemGroup>
     <Compile Include="..\..\src\Elynt.App\Confirmation.cs" Link="App\Confirmation.cs" />
+    <Compile Include="..\..\src\Elynt.App\TrayNoteSettings.cs" Link="App\TrayNoteSettings.cs" />
+    <Compile Include="..\..\src\Elynt.App\MousePolling.cs" Link="App\MousePolling.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\ObservableObject.cs" Link="App\ViewModels\ObservableObject.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\LongJobs.cs" Link="App\ViewModels\LongJobs.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\TweakItemViewModel.cs" Link="App\ViewModels\TweakItemViewModel.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\ChoiceOptionViewModel.cs" Link="App\ViewModels\ChoiceOptionViewModel.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\CleanupPageViewModel.cs" Link="App\ViewModels\CleanupPageViewModel.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\RepairToolItemViewModel.cs" Link="App\ViewModels\RepairToolItemViewModel.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\DriversPageViewModel.cs" Link="App\ViewModels\DriversPageViewModel.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\DriverCleaningViewModel.cs" Link="App\ViewModels\DriverCleaningViewModel.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\TuningSliderViewModel.cs" Link="App\ViewModels\TuningSliderViewModel.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\AppItemViewModel.cs" Link="App\ViewModels\AppItemViewModel.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\AppCatalogueViewModel.cs" Link="App\ViewModels\AppCatalogueViewModel.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\ProfilesPageViewModel.cs" Link="App\ViewModels\ProfilesPageViewModel.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\ResultsPageViewModel.cs" Link="App\ViewModels\ResultsPageViewModel.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\ThisPcView.cs" Link="App\ViewModels\ThisPcView.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\SpotTestViewModel.cs" Link="App\ViewModels\SpotTestViewModel.cs" />
+    <Compile Include="..\..\src\Elynt.App\SpotTestHotkey.cs" Link="App\SpotTestHotkey.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\NewestResult.cs" Link="App\ViewModels\NewestResult.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\PcChecksPageViewModel.cs" Link="App\ViewModels\PcChecksPageViewModel.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\CheckTests.cs" Link="App\ViewModels\CheckTests.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\BiosPageViewModel.cs" Link="App\ViewModels\BiosPageViewModel.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\PageTarget.cs" Link="App\ViewModels\PageTarget.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\SidebarSearchViewModel.cs" Link="App\ViewModels\SidebarSearchViewModel.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\PageNotesViewModel.cs" Link="App\ViewModels\PageNotesViewModel.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\WorthALook.cs" Link="App\ViewModels\WorthALook.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\SectionCards.cs" Link="App\ViewModels\SectionCards.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\HistoryItemViewModel.cs" Link="App\ViewModels\HistoryItemViewModel.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\HistoryListViewModel.cs" Link="App\ViewModels\HistoryListViewModel.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\DriftViewModel.cs" Link="App\ViewModels\DriftViewModel.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\ServiceConnection.cs" Link="App\ViewModels\ServiceConnection.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\ServiceFailure.cs" Link="App\ViewModels\ServiceFailure.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- A page that talks to the service talks to the screenshot tour's made-up PC here: the same engine on the same
+         fakes, served over a real pipe. -->
+    <Compile Include="..\Elynt.Core.Tests\**\Fake*.cs" Exclude="..\Elynt.Core.Tests\bin\**;..\Elynt.Core.Tests\obj\**"
+             Link="Fakes\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\Elynt.Core.Tests\SamplePc.cs" Link="Fakes\SamplePc.cs" />
   </ItemGroup>
 
   <ItemGroup>

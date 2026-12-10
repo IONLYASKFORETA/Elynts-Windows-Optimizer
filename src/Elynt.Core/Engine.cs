@@ -39,6 +39,12 @@ public sealed record TweakView(
     TweakState State,
     bool CanUndo)
 {
+    /// <summary>One plain sentence for the tweak's row, under its name.</summary>
+    public string? Summary { get; init; }
+
+    /// <summary>The header the tweak's row sits under on its page, or null for the page's ungrouped rows.</summary>
+    public string? Group { get; init; }
+
     public Reversibility Reversibility { get; init; } = Reversibility.Reversible;
 
     /// <summary>For a destructive tweak: what cannot be undone, shown in the confirmation.</summary>
@@ -47,7 +53,19 @@ public sealed record TweakView(
     /// <summary>What the user must read and confirm before applying, for a tweak undo can still put back.</summary>
     public string? ApplyWarning { get; init; }
 
+    /// <summary>For a tweak that asks first: the words on its confirm button, naming what it does ("Remove apps").</summary>
+    public string? ConfirmButton { get; init; }
+
     public RiskFlags Risks { get; init; } = RiskFlags.None;
+
+    /// <summary>What the tweak is for when it isn't speed (a picture setting, a fix), shown as a label.</summary>
+    public TweakPurpose Purpose { get; init; } = TweakPurpose.Speed;
+
+    /// <summary>When the change reaches games, where that isn't straight away (a graphics driver setting), shown as a label.</summary>
+    public TakesEffect TakesEffect { get; init; } = TakesEffect.Usual;
+
+    /// <summary>A driver setting for every game at once, as opposed to its per-game rows, shown as a label.</summary>
+    public bool AllGames { get; init; }
 
     public IReadOnlyList<AntiCheatConflict> AntiCheat { get; init; } = [];
 
@@ -71,6 +89,9 @@ public sealed record TweakView(
     /// </summary>
     public string? BlockedReason { get; init; }
 
+    /// <summary>The same as <see cref="BlockedReason"/>, with its steps apart, for the window to show as a numbered list.</summary>
+    public ApplyBlock? BlockGuide { get; init; }
+
     public bool Blocked => BlockedReason is not null;
 
     /// <summary>
@@ -90,6 +111,12 @@ public sealed record TweakView(
 
     /// <summary>The id of this per-game tweak's instance for one game.</summary>
     public string ForGame(string exePath) => $"{Id}{PerGameTweak.Separator}{exePath}";
+
+    /// <summary>
+    /// The pick-one choice this tweak is an option of (the power plan), or null for a tweak with its own switch. The
+    /// window shows a choice's options as one row, set with <see cref="IEngine.Choose"/>.
+    /// </summary>
+    public ChoiceGroup? Choice { get; init; }
 }
 
 /// <summary>How the user asked for a tweak to be applied.</summary>
@@ -368,7 +395,14 @@ public sealed partial class Engine(
     Drift.IDriftStore? driftStore = null,
     Profiles.IProfileStore? profiles = null,
     Profiles.ProfileNotes? profileNotes = null,
-    Tuning.Cpu.CpuTuning? cpuTuning = null) : IEngine
+    Tuning.Cpu.CpuTuning? cpuTuning = null,
+    Measuring.ISessionStore? sessions = null,
+    Checks.IDismissalStore? checkDismissals = null,
+    Random? random = null,
+    Measuring.LiveFeed? live = null,
+    Checks.IPlayCheckStore? playChecks = null,
+    Checks.ITestResultStore? testResults = null,
+    Measuring.IThisPcStore? thisPc = null) : IEngine
 {
     private readonly TimeProvider _clock = clock ?? system.Clock;
     private readonly ILogger _log = logger ?? NullLogger<Engine>.Instance;
@@ -423,8 +457,10 @@ public sealed partial class Engine(
     public IReadOnlyList<TweakView> ListTweaks() => catalogue.Tweaks
         .Concat(GamesWithChanges())
         .Select(Describe)
-        .Where(view => view.Applicable || view.CanUndo || !catalogue.Get(view.Id).Applicability.Hide)
+        .Where(Listed)
         .ToList();
+
+    private bool Listed(TweakView view) => view.Applicable || view.CanUndo || !catalogue.Get(view.Id).Applicability.Hide;
 
     /// <summary>One game's instance of a per-game tweak is listed while it has a change to undo.</summary>
     private IEnumerable<TweakDefinition> GamesWithChanges() => History.WithChanges(ChangeKind.PerGameTweak)
@@ -467,7 +503,7 @@ public sealed partial class Engine(
                 return Done(tweak, wording.AlreadyDone);
             }
 
-            var made = History.Make(tweak, wording, temporary, replacing);
+            var made = MakeOverClashes(tweak, wording, temporary, replacing);
             if (!made.Succeeded)
                 return Failed(tweak, made.Message);
             var done = Done(tweak, made.Message);
@@ -504,7 +540,7 @@ public sealed partial class Engine(
         if (tweak.Guard?.Blocking(system) is { } blocked)
         {
             _log.LogInformation("Refused {Tweak}: blocked until the user clears it", tweak.Id);
-            return Failed(tweak, $"{blocked} Nothing was changed.");
+            return Failed(tweak, $"{blocked.Text} Nothing was changed.");
         }
 
         return null;
@@ -523,6 +559,18 @@ public sealed partial class Engine(
 
         var undone = History.Undo(change, wording);
         return undone.Succeeded ? Done(tweak, undone.Message) : Failed(tweak, undone.Message);
+    }
+
+    /// <summary>
+    /// Undoes the change when its newest change is a temporary one, such as an on-off test's or a spot test's, so the
+    /// user's own setting is back. Returns why it couldn't, or null.
+    /// </summary>
+    private string? UndoTemporaryChange(TweakDefinition tweak)
+    {
+        if (History.Newest(tweak.Id) is not { Temporary: true } change)
+            return null;
+        var undone = History.Undo(change);
+        return undone.Succeeded ? null : $"{tweak.Name} couldn't be switched back off: {undone.Message}";
     }
 
     public CommandResult UndoChange(Guid changeId)
@@ -637,7 +685,25 @@ public sealed partial class Engine(
     private string? WhyNotApplicable(TweakDefinition tweak) =>
         UnsupportedReason(tweak.Id) ??
         tweak.Applicability.WhyNot(system.System) ??
+        WhyNoDriverSettings(tweak) ??
+        WhyAppMissing(tweak) ??
         tweak.Steps.Select(step => step.WhyNotHere(system)).FirstOrDefault(reason => reason is not null);
+
+    /// <summary>Why a tweak for one app's settings doesn't apply: the app isn't installed, or that can't be read.</summary>
+    private string? WhyAppMissing(TweakDefinition tweak)
+    {
+        if (tweak.ForApp is not { } app)
+            return null;
+        try
+        {
+            return system.Apps.IsInstalled(app) ? null : $"{app.Name} isn't installed on this PC.";
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Couldn't tell whether {App} is installed", app.Name);
+            return $"Couldn't tell whether {app.Name} is installed on this PC.";
+        }
+    }
 
     /// <summary>For the list: a setting that can't be read right now (e.g. bcdedit failing) shows as off, not as an error.</summary>
     private TweakState SafeDetect(TweakDefinition tweak)
@@ -661,6 +727,8 @@ public sealed partial class Engine(
         var affected = AffectedGames(tweak);
         var state = SafeDetect(tweak);
         var change = History.Newest(tweak.Id);
+        var block = Blocking(tweak);
+        var live = ChangesLive(tweak);
         return new(
         tweak.Id,
         tweak.Section,
@@ -677,28 +745,36 @@ public sealed partial class Engine(
     {
         // Read from the journal, not from CanUndo: what matters is whether the app made a change of its own here.
         AlreadySet = state == TweakState.On && change is null,
+        Summary = tweak.Summary,
+        Group = tweak.DriverVendor is { } vendor ? DriverGroup(vendor) : tweak.Group,
         Reversibility = tweak.Reversibility,
         DestructiveWarning = tweak.DestructiveWarning,
         ApplyWarning = tweak.ApplyWarning,
+        ConfirmButton = tweak.ConfirmButton,
         Risks = tweak.Risks,
+        Purpose = tweak.Purpose,
+        TakesEffect = live ? TakesEffect.Usual : tweak.TakesEffect,
+        AllGames = tweak.DriverVendor is not null && !tweak.PerGame && !IsOneGames(tweak),
         AntiCheat = tweak.AntiCheat,
         AffectedGames = affected,
         AntiCheatWarning = Games.AntiCheatWarning.For(affected),
         PendingReboot = tweak.Risks.HasFlag(RiskFlags.NeedsReboot) &&
                         History.LastChangedAt(tweak.Id) > system.System.BootTime,
         NotApplicableReason = WhyNotApplicable(tweak),
-        BlockedReason = Blocking(tweak),
+        BlockedReason = block?.Text,
+        BlockGuide = block,
         Warnings = tweak.HardwareNotes
             .Where(note => (system.System.Hardware & note.When) == note.When)
             .Select(note => note.Text)
             .ToList(),
-        ProfileEligible = tweak.ProfileEligible,
+        ProfileEligible = tweak.ProfileEligible || (live && !IsOneGames(tweak)),
         PerGame = tweak.PerGame,
+        Choice = catalogue.ChoiceOf(tweak.Id),
     };
     }
 
     /// <summary>A transient block on a tweak (e.g. Tamper Protection on), read safely so a UI list never throws.</summary>
-    private string? Blocking(TweakDefinition tweak)
+    private ApplyBlock? Blocking(TweakDefinition tweak)
     {
         try
         {

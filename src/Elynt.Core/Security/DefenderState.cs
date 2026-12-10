@@ -30,25 +30,34 @@ public sealed class TamperProtectionGuard : IApplyGuard
 {
     public static TamperProtectionGuard Instance { get; } = new();
 
-    /// <summary>The plain-language guide shown when the tweak is blocked. Steps match Windows 11's Windows Security app.</summary>
-    public const string Guide =
+    /// <summary>
+    /// The plain-language guide shown when the tweak is blocked, as numbered steps. They match Windows 11's Windows
+    /// Security app, and the first links to the repair for a Windows Security that opens blank.
+    /// </summary>
+    public static ApplyBlock Guide { get; } = new(
         "Turn off Tamper Protection first, by hand, in Windows Security. The app never does this for you, and can't: " +
-        "Tamper Protection exists to stop any program (this one included) changing Microsoft Defender. " +
-        "To turn it off: 1) Open Windows Security (press Start, type \"Windows Security\", open it). If it opens as a " +
-        "blank white window, fix that first with \"" + RepairCatalogue.WindowsSecurityAppName + "\" in this app's " +
-        "Repair section. 2) Go to Virus & threat protection. 3) Under \"Virus & threat protection settings\", click Manage settings. " +
-        "4) Switch Tamper Protection off, and accept the Windows prompt. " +
+        "Tamper Protection exists to stop any program (this one included) changing Microsoft Defender. To turn it off:",
+        [
+            new("Open Windows Security: press Start, type \"Windows Security\" and open it.")
+            {
+                Fix = new("If it opens as a blank white window, fix that first", RepairToolIds.WindowsSecurityApp,
+                    RepairCatalogue.WindowsSecurityAppName),
+            },
+            new("Go to Virus & threat protection."),
+            new("Under \"Virus & threat protection settings\", click Manage settings."),
+            new("Switch Tamper Protection off, and accept the Windows prompt."),
+        ],
         "Then come back here and turn this on again. When you're done, you can turn Tamper Protection back on in the " +
-        "same place; turning Microsoft Defender back on here does not need it off.";
+        "same place; turning Microsoft Defender back on here does not need it off.");
 
     private const string CantRead =
         "The app can't read Microsoft Defender's state on this PC, so it can't confirm Tamper Protection is off. For " +
         "safety it won't change Defender until it can. ";
 
-    public string? Blocking(SystemAdapters system)
+    public ApplyBlock? Blocking(SystemAdapters system)
     {
         if (system.DefenderState is not { } defender)
-            return CantRead + Guide;
+            return Guide with { Reason = CantRead + Guide.Reason };
 
         try
         {
@@ -58,8 +67,11 @@ public sealed class TamperProtectionGuard : IApplyGuard
         {
             // Refuse rather than throw, so the page still shows why and the switch fails with plain words, not a
             // PowerShell error.
-            return CantRead + "Defender didn't answer when the app asked, which happens when its service is stopped " +
-                   "or parts of it were removed. " + Guide;
+            return Guide with
+            {
+                Reason = CantRead + "Defender didn't answer when the app asked, which happens when its service is stopped " +
+                         "or parts of it were removed. " + Guide.Reason,
+            };
         }
     }
 }

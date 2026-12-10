@@ -50,6 +50,18 @@ public class SmbiosTableTests
     }
 
     [Fact]
+    public void Reads_each_modules_slot_names_from_its_strings()
+    {
+        var raw = RawSmbios(
+            MemoryDevice(sizeMb: 16384, type: 0x22, speed: 4800, configured: 6000, slot: "DIMM 0", bank: "P0 CHANNEL A"),
+            MemoryDevice(sizeMb: 16384, type: 0x22, speed: 4800, configured: 6000, slot: "DIMM_B2"));
+
+        var table = SmbiosTable.Parse(raw);
+
+        Assert.Equal([("DIMM 0", "P0 CHANNEL A"), ("DIMM_B2", "")], table.Memory.Select(m => (m.DeviceLocator, m.BankLocator)));
+    }
+
+    [Fact]
     public void A_truncated_table_gives_what_was_read_before_the_cut()
     {
         var raw = RawSmbios(Baseboard("ASRock", "B650M Pro RS"));
@@ -79,9 +91,14 @@ public class SmbiosTableTests
     }
 
     private static byte[] MemoryDevice(
-        int sizeMb, byte type, ushort speed, ushort configured, uint extendedSpeed = 0, uint extendedConfigured = 0, uint extendedSizeMb = 0)
+        int sizeMb, byte type, ushort speed, ushort configured, uint extendedSpeed = 0, uint extendedConfigured = 0, uint extendedSizeMb = 0,
+        string? slot = null, string? bank = null)
     {
         var formatted = new byte[0x5C - 4];
+        // The slot names are strings: offset 0x10 holds the Device Locator's string number, 0x11 the Bank Locator's.
+        string[] strings = [.. new[] { slot, bank }.OfType<string>()];
+        formatted[0x10 - 4] = (byte)(slot is null ? 0 : 1);
+        formatted[0x11 - 4] = (byte)(bank is null ? 0 : strings.Length);
         BitConverter.GetBytes((ushort)sizeMb).CopyTo(formatted, 0x0C - 4);
         BitConverter.GetBytes(extendedSizeMb).CopyTo(formatted, 0x1C - 4);
         formatted[0x12 - 4] = type;
@@ -89,7 +106,7 @@ public class SmbiosTableTests
         BitConverter.GetBytes(configured).CopyTo(formatted, 0x20 - 4);
         BitConverter.GetBytes(extendedSpeed).CopyTo(formatted, 0x54 - 4);
         BitConverter.GetBytes(extendedConfigured).CopyTo(formatted, 0x58 - 4);
-        return Structure(17, formatted);
+        return Structure(17, formatted, strings);
     }
 
     private static byte[] Structure(byte type, byte[] formatted, params string[] strings)

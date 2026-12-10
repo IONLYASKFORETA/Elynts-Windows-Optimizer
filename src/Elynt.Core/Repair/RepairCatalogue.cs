@@ -47,7 +47,7 @@ public sealed class RepairCatalogue(IReadOnlyList<RepairToolDefinition> tools)
     [
         new(RepairToolIds.SystemFiles,
             "Repair Windows system files",
-            "Runs DISM to repair Windows' component store from Windows Update, then SFC to check every protected system file and replace damaged ones from that store. Takes 10–30 minutes.",
+            "Runs DISM to repair Windows' component store from Windows Update, then SFC to check every protected system file and replace damaged ones from that store.",
             RestartNeed.None,
             "No restart needed. If SFC repairs files that are in use, it says so and they finish at the next restart.",
             [
@@ -59,7 +59,7 @@ public sealed class RepairCatalogue(IReadOnlyList<RepairToolDefinition> tools)
                     new ProgramRun("sfc.exe", ["/scannow"], ConsoleText.Unicode),
                     ToolOutput.Sfc,
                     AlwaysRun: true),
-            ]),
+            ]) { RunTime = "10–30 min" },
 
         new(RepairToolIds.DiskCheck,
             "Check the Windows drive for errors",
@@ -70,7 +70,7 @@ public sealed class RepairCatalogue(IReadOnlyList<RepairToolDefinition> tools)
                 new RunProgramStep("Read-only disk scan",
                     new ProgramRun("chkdsk.exe", [RunProgramStep.SystemDriveToken, "/scan"]),
                     ToolOutput.DiskScan),
-            ]),
+            ]) { RunTime = "A few minutes" },
 
         new(RepairToolIds.DiskFixAtRestart,
             "Fix disk errors at the next restart",
@@ -82,7 +82,7 @@ public sealed class RepairCatalogue(IReadOnlyList<RepairToolDefinition> tools)
                     new ProgramRun("fsutil.exe", ["dirty", "set", RunProgramStep.SystemDriveToken]),
                     ToolOutput.ScheduleDiskFix),
             ],
-            IsFollowUp: true),
+            IsFollowUp: true) { RunTime = "Under a minute" },
 
         new(RepairToolIds.NetworkRepair,
             "Repair the network connection",
@@ -96,7 +96,7 @@ public sealed class RepairCatalogue(IReadOnlyList<RepairToolDefinition> tools)
                     new ProgramRun("netsh.exe", ["winsock", "reset"]), ToolOutput.Simple("Winsock reset.", restartNeeded: true), AlwaysRun: true),
                 new RunProgramStep("Reset TCP/IP",
                     new ProgramRun("netsh.exe", ["int", "ip", "reset"]), ToolOutput.Simple("TCP/IP settings reset.", restartNeeded: true), AlwaysRun: true),
-            ]),
+            ]) { RunTime = "Under a minute" },
 
         new(RepairToolIds.FullNetworkReset,
             "Full network reset",
@@ -107,7 +107,7 @@ public sealed class RepairCatalogue(IReadOnlyList<RepairToolDefinition> tools)
                 new RunProgramStep("Remove and reinstall network adapters",
                     new ProgramRun("netcfg.exe", ["-d"]), ToolOutput.Simple("Network adapters will be reinstalled at the restart.", restartNeeded: true)),
             ],
-            Confirmation: "This removes VPN adapters, virtual switches and their settings, and you'll have to reconnect to Wi-Fi networks. VPN software may need reinstalling. It can't be undone."),
+            Confirmation: "This removes VPN adapters, virtual switches and their settings, and you'll have to reconnect to Wi-Fi networks. VPN software may need reinstalling. It can't be undone.") { RunTime = "Under a minute" },
 
         new(RepairToolIds.WindowsUpdateReset,
             "Repair Windows Update",
@@ -125,7 +125,7 @@ public sealed class RepairCatalogue(IReadOnlyList<RepairToolDefinition> tools)
                 StartService("bits"),
                 StartService("wuauserv"),
                 StartService("UsoSvc"),
-            ]),
+            ]) { RunTime = "1–5 min" },
 
         new(RepairToolIds.IconAndFontCache,
             "Rebuild icon and font caches",
@@ -139,7 +139,7 @@ public sealed class RepairCatalogue(IReadOnlyList<RepairToolDefinition> tools)
                 new ClearFolderStep("Clear the font cache", RepairFolder.Windows, @"ServiceProfiles\LocalService\AppData\Local\FontCache", "*", IncludeSubfolders: true),
                 new ClearFolderStep("Clear the boot font cache", RepairFolder.Windows, "System32", "FNTCACHE.DAT", IncludeSubfolders: false),
                 StartService("FontCache"),
-            ]),
+            ]) { RunTime = "Under a minute" },
 
         new(RepairToolIds.StoreCache,
             "Reset the Microsoft Store cache",
@@ -149,7 +149,7 @@ public sealed class RepairCatalogue(IReadOnlyList<RepairToolDefinition> tools)
             [
                 new ClearFolderStep("Clear the Store cache", RepairFolder.UserLocalAppData, $@"Packages\{StorePackage}\LocalCache", "*", IncludeSubfolders: true),
             ],
-            Requires: new(RepairFolder.UserLocalAppData, $@"Packages\{StorePackage}", "The Microsoft Store isn't installed for you, so there's no Store cache to reset.")),
+            Requires: new(RepairFolder.UserLocalAppData, $@"Packages\{StorePackage}", "The Microsoft Store isn't installed for you, so there's no Store cache to reset.")) { RunTime = "Under a minute" },
 
         // No folder requirement: a broken install may not have one, and the step itself says when the app is missing.
         new(RepairToolIds.WindowsSecurityApp,
@@ -159,7 +159,7 @@ public sealed class RepairCatalogue(IReadOnlyList<RepairToolDefinition> tools)
             "No restart needed. Close Windows Security first. If it's still blank afterwards, restart the PC and open it again.",
             [
                 new ResetAppStep("Reset and register Windows Security again", "Microsoft.SecHealthUI", ToolOutput.ResetApp("Windows Security")),
-            ]),
+            ]) { RunTime = "Under a minute" },
 
         new(RepairToolIds.Runtimes,
             "Reinstall game runtimes",
@@ -173,7 +173,7 @@ public sealed class RepairCatalogue(IReadOnlyList<RepairToolDefinition> tools)
                     "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity",
                 ]),
                 ToolOutput.Winget(r.Name),
-                AlwaysRun: true))]),
+                AlwaysRun: true))]) { RunTime = "5–15 min" },
     ]);
 
     private const string StorePackage = "Microsoft.WindowsStore_8wekyb3d8bbwe";

@@ -128,7 +128,10 @@ public sealed class ProfileRunner : IDisposable
 
                 _running = new Running(process.User, process.ExePath, engine) { ProcessIds = { process.ProcessId } };
                 var result = _lane.Run(() => engine.StartProfile(process.ExePath, process.ProcessId));
-                _notes.Post(new(process.User, result.Succeeded ? ProfileNoteKind.Applied : ProfileNoteKind.Problem, "Profile applied", result.Message));
+                _notes.Post(new(process.User, result.Succeeded ? ProfileNoteKind.Applied : ProfileNoteKind.Problem, "Profile applied", result.Message)
+                {
+                    TweakId = result.OfferedTweakId,
+                });
             }
             catch (Exception ex)
             {

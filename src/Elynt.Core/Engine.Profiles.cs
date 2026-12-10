@@ -22,6 +22,8 @@ public sealed partial class Engine
 
     public ProfileResult SaveProfile(GameProfile profile)
     {
+        // A running on-off test stays as it is: only its own commands start or end it.
+        profile = profile with { OnOffTest = ProfileFor(profile.ExePath)?.OnOffTest };
         if (WhyNotInProfile(profile) is { } problem)
             return ProfileResult.Failed($"{problem} The profile wasn't saved.");
 
@@ -37,7 +39,14 @@ public sealed partial class Engine
         if (kept.Count == saved.Count)
             return ProfileResult.Failed("There is no profile for that game.");
         _profiles.Save(user, kept);
-        return new(true, "Deleted the profile.", null, []);
+        // Its on-off test ends with it, and the change goes back to the user's own setting.
+        if (saved.First(p => WinPath.Same(p.ExePath, exePath)).OnOffTest is not { } test)
+            return new(true, "Deleted the profile.", null, []);
+        var name = NameOfTweak(test.TweakId);
+        var problems = PutBack(test);
+        return problems.Count == 0
+            ? new(true, $"Deleted the profile and stopped its on-off test of {name}. {AsYouHadIt(test)}", null, [])
+            : new(false, $"Deleted the profile and stopped its on-off test. {string.Join(" ", problems)}", null, []);
     }
 
     /// <summary>The user's profile for this .exe, or null when there is none.</summary>
@@ -48,7 +57,7 @@ public sealed partial class Engine
     /// The game started: makes the profile's changes, each journaled as temporary before it is made. A change that
     /// fails is reported and the rest still go ahead.
     /// </summary>
-    /// <param name="processId">The game's process, for its priority.</param>
+    /// <param name="processId">The game's process: for its priority, Efficiency mode and cores, and to know what it started.</param>
     public ProfileRunResult StartProfile(string exePath, int processId)
     {
         if (ProfileFor(exePath) is not { } profile)
@@ -70,29 +79,35 @@ public sealed partial class Engine
             }
             Note(ApplyTweak(tweak, ApplyOptions.Default, temporary: true), problems);
         }
+        if (profile.OnOffTest is { } test)
+            DrawOnOff(profile, test, problems);
 
-        foreach (var app in profile.AppsToClose)
-            Note(ApplyTweak(CloseApp.Define(app, user), ApplyOptions.Default, temporary: true), problems);
+        var installed = TryGameOf(exePath);
+        CloseApps(profile, processId, installed, problems);
+        if (profile.LowerBackgroundPriority)
+            LowerBackgroundApps(profile.ExePath, processId, installed, problems);
+        if (profile.UploadCap is { } cap)
+            Note(ApplyTweak(CapUploads.Define(cap.App, cap.BitsPerSecond), ApplyOptions.Default, temporary: true), problems);
 
-        if (profile.Priority is { } priority)
-            Try(() => system.Processes.SetPriority(processId, priority), $"Couldn't set the game's priority to {priority}", problems);
+        var offer = ChangeGameProcess(profile, processId, installed, problems);
 
         if (profile.RaiseTimerResolution)
             Try(system.Timer.Raise, "Couldn't raise the timer resolution", problems);
 
         StartProfileTuning(profile, problems);
 
-        var game = GameName(exePath);
+        var game = installed?.Name ?? GameName(exePath);
         _log.LogInformation("Started the profile for {Game} for {User}: {Problems} problems", exePath, user, problems.Count);
         return problems.Count == 0
             ? new(true, $"Profile applied for {game}.", [])
-            : new(false, $"Profile applied for {game}, except: {string.Join(" ", problems)}", problems);
+            : new(false, $"Profile applied for {game}, except: {string.Join(" ", problems)}", problems) { OfferedTweakId = offer };
     }
 
     /// <summary>The game closed (and its grace period passed): undoes every temporary change and reopens closed apps.</summary>
     public ProfileRunResult StopProfile(string exePath)
     {
         var problems = new List<string>();
+        EndOnOffDraw(exePath);
         Try(system.Timer.Release, "Couldn't release the timer resolution", problems);
         StopProfileTuning(problems);
         problems.AddRange(UndoTemporaryChanges());
@@ -110,7 +125,7 @@ public sealed partial class Engine
     /// </summary>
     public ProfileRunResult RecoverTemporaryChanges()
     {
-        var open = History.Temporary().Count;
+        var open = History.Temporary().Count(entry => !HeldBySpotTest(entry));
         if (open == 0)
             return new(true, "No per-game profile changes were left behind.", []);
 
@@ -129,7 +144,7 @@ public sealed partial class Engine
         {
             // A newer change to the same tweak wins: undoing that is the user's to do. (A tweak the user turns on
             // while the profile already has it on takes over the profile's change; see ApplyTweak.)
-            if (!History.IsNewest(entry))
+            if (!History.IsNewest(entry) || HeldBySpotTest(entry))
                 continue;
             if (History.Resolve(entry.TweakId, entry) is not { } tweak)
             {
@@ -148,7 +163,7 @@ public sealed partial class Engine
     {
         try
         {
-            if (_games.List().FirstOrDefault(g => g.ExePath is { } known && WinPath.Same(known, profile.ExePath)) is not { } game)
+            if (GameOf(profile.ExePath) is not { } game)
                 return [];
             return profile.TweakIds
                 .Select(id => catalogue.TryGet(id, out var tweak) ? tweak : null)
@@ -184,18 +199,32 @@ public sealed partial class Engine
         }
     }
 
-    private string GameName(string exePath)
+    private string GameName(string exePath) =>
+        TryGameOf(exePath)?.Name ?? Path.GetFileNameWithoutExtension(WinPath.FileName(exePath));
+
+    /// <summary>The installed game an .exe starts, or null when no listed game has it or the games can't be listed.</summary>
+    private InstalledGame? TryGameOf(string exePath)
     {
         try
         {
-            if (_games.List().FirstOrDefault(g => g.ExePath is { } known && WinPath.Same(known, exePath)) is { } game)
-                return game.Name;
+            return GameOf(exePath);
         }
         catch (Exception ex)
         {
             _log.LogWarning(ex, "Couldn't list installed games");
+            return null;
         }
-        return Path.GetFileNameWithoutExtension(WinPath.FileName(exePath));
+    }
+
+    /// <summary>
+    /// The installed game an .exe starts: the game with that .exe, else a game whose launcher gave only its folder
+    /// (Steam, Battle.net) and whose folder holds the .exe. Null when no listed game has it.
+    /// </summary>
+    private InstalledGame? GameOf(string exePath)
+    {
+        var games = _games.List();
+        return games.FirstOrDefault(g => g.ExePath is { } known && WinPath.Same(known, exePath))
+            ?? games.FirstOrDefault(g => g.ExePath is null && WinPath.IsInside(exePath, g.InstallPath));
     }
 
     /// <summary>
@@ -207,6 +236,13 @@ public sealed partial class Engine
         if (!PerGameTweak.IsProgramPath(profile.ExePath))
             return $"'{profile.ExePath}' isn't a full path to a game's .exe.";
 
+        // The change an on-off test switches on and off can't also be on in every session, nor clash with the profile's own.
+        var test = profile.OnOffTest ?? ProfileFor(profile.ExePath)?.OnOffTest;
+        if (test is not null && profile.TweakIds.Contains(test.TweakId))
+            return $"'{NameOfTweak(test.TweakId)}' is in an on-off test in this game, which switches it on and off itself. Stop the test " +
+                "before adding it to the profile.";
+        IReadOnlyList<string> ids = test is null || !catalogue.TryGet(test.TweakId, out _) ? profile.TweakIds : [.. profile.TweakIds, test.TweakId];
+
         foreach (var id in profile.TweakIds)
         {
             if (!catalogue.TryGet(id, out var tweak))
@@ -215,26 +251,50 @@ public sealed partial class Engine
                 return problem;
         }
 
+        // Two options of one pick-one choice (two power plans) fight, and the second would win, so only one may go in.
+        foreach (var options in ids.Where(id => catalogue.ChoiceOf(id) is not null).GroupBy(id => catalogue.ChoiceOf(id)!))
+        {
+            if (options.Distinct().Take(2).ToList() is [var first, var second])
+                return $"A profile can set only one {char.ToLowerInvariant(options.Key.Name[0])}{options.Key.Name[1..]}: " +
+                    $"{options.Key.LabelOf(first)} or {options.Key.LabelOf(second)}, not both.";
+        }
+
+        // A power mode only exists on the Balanced plan, so a plan that hides it would leave the mode doing nothing.
+        var tweaks = ids.Select(id => catalogue.Get(id)).ToList();
+        if (tweaks.FirstOrDefault(t => t.Steps.Any(s => s is Power.PowerModeStep)) is { } mode &&
+            tweaks.FirstOrDefault(t => t.Steps.OfType<Power.PowerPlanStep>().Any(p => Power.PowerModes.PlansWithoutModes.Contains(p.Plan))) is { } plan)
+            return $"'{mode.Name}' only works on the Balanced power plan, and '{plan.Name}' switches away from it, so a profile can't have both.";
+
+        var game = profile.AppsToClose.Count > 0 ? TryGameOf(profile.ExePath) : null;
         foreach (var app in profile.AppsToClose)
         {
             if (!PerGameTweak.IsProgramPath(app))
                 return $"'{app}' isn't a full path to a program.";
             if (WinPath.Same(app, profile.ExePath))
                 return "A profile can't close its own game.";
+            if (HardRules.IsAntiCheat(app))
+                return $"'{WinPath.FileName(app)}' is anti-cheat, so a profile never closes it or lowers its priority.";
             if (HardRules.Violation(new ProcessTarget(app)) is not null)
                 return $"'{WinPath.FileName(app)}' is part of Windows, so a profile never closes it.";
+            if (IsLauncherNeededBy(game, app))
+                return $"{game!.Name} needs Battle.net running, so its profile never closes {WinPath.FileName(app)} or lowers its priority.";
         }
 
-        return WhyNotTuningInProfile(profile);
+        return WhyNotUploadCapInProfile(profile) ?? WhyNotCoresInProfile(profile) ?? WhyNotTuningInProfile(profile);
     }
 
-    private static string? WhyNotInProfile(TweakDefinition tweak)
+    private string? WhyNotInProfile(TweakDefinition tweak)
     {
+        // A driver setting is instant when its driver says a change reaches a running game: asked now, not when saved.
+        var live = ChangesLive(tweak) && !IsOneGames(tweak);
         if (tweak.Section == Sections.Security)
             return $"'{tweak.Name}' is in Security. Defender and other Security changes are never part of a profile, so security never switches on its own.";
         if (tweak.Risks.HasFlag(RiskFlags.NeedsReboot))
             return $"'{tweak.Name}' needs a reboot, so it can't be switched on and off with a game.";
-        if (tweak.PerGame || !tweak.ProfileEligible)
+        if (tweak.TakesEffect == TakesEffect.NextGameStart && !live)
+            return $"'{tweak.Name}' takes effect the next time a game starts, and a profile only comes on once its game is " +
+                   "running, so it can't be part of a profile. Set it for the game on the Gaming page instead.";
+        if (tweak.PerGame || !(tweak.ProfileEligible || live))
             return $"'{tweak.Name}' doesn't take effect instantly, so it can't be part of a profile.";
         return null;
     }

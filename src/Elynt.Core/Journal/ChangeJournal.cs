@@ -16,9 +16,15 @@ namespace Elynt.Core.Journal;
 [JsonDerivedType(typeof(Tweaks.AppDeprovisionRecord), "appDeprovision")]
 [JsonDerivedType(typeof(Tweaks.OptionalFeatureRecord), "optionalFeature")]
 [JsonDerivedType(typeof(Profiles.ClosedAppRecord), "closedApp")]
+[JsonDerivedType(typeof(Profiles.LoweredPriorityRecord), "loweredPriority")]
 [JsonDerivedType(typeof(Power.PowerSettingRecord), "powerSetting")]
 [JsonDerivedType(typeof(Devices.DeviceEnabledRecord), "deviceEnabled")]
 [JsonDerivedType(typeof(Security.ScanExclusionRecord), "scanExclusion")]
+[JsonDerivedType(typeof(Power.PowerModeRecord), "powerMode")]
+[JsonDerivedType(typeof(RegistryFlagRecord), "registryFlag")]
+[JsonDerivedType(typeof(Drivers.DriverSettingRecord), "driverSetting")]
+[JsonDerivedType(typeof(Qos.QosPolicyRecord), "qosPolicy")]
+[JsonDerivedType(typeof(Memory.MemoryCompressionRecord), "memoryCompression")]
 public abstract record StepRecord
 {
     /// <summary>
@@ -96,12 +102,19 @@ public sealed class ChangeJournal
     private readonly IJournalStore _store;
     private readonly List<JournalEntry> _entries;
     private readonly Lock _gate = new();
+    private long _version;
 
     public ChangeJournal(IJournalStore store)
     {
         _store = store;
         _entries = store.Load().ToList();
     }
+
+    /// <summary>
+    /// Goes up with every write to the journal, from any account's connection. A count of the tweaks that are on
+    /// (Home's) only needs redoing once this has moved, since every change the app makes is written here first.
+    /// </summary>
+    public long Version => Interlocked.Read(ref _version);
 
     /// <summary>Saves a new entry in the <see cref="EntryStatus.Applying"/> state. Call before changing anything.</summary>
     internal JournalEntry Open(string tweakId, string user, string osBuild, DateTimeOffset at, IReadOnlyList<StepRecord> steps, bool temporary = false)
@@ -119,6 +132,7 @@ public sealed class ChangeJournal
         };
         lock (_gate)
         {
+            Interlocked.Increment(ref _version);
             _entries.Add(entry);
             try
             {
@@ -180,6 +194,7 @@ public sealed class ChangeJournal
     {
         lock (_gate)
         {
+            Interlocked.Increment(ref _version);
             var before = entries.Select(e => (e.Status, e.ClosedAt, e.Temporary)).ToList();
             foreach (var entry in entries)
                 change(entry);

@@ -119,6 +119,19 @@ public class ProfileRunnerTests : IDisposable
     }
 
     [Fact]
+    public void A_game_that_refuses_its_priority_gets_a_problem_note_that_opens_the_registry_route()
+    {
+        Assert.True(EngineFor(User).SaveProfile(new GameProfile(Valorant) { Priority = GamePriority.High }).Succeeded);
+        _processes.Refuse(1);
+
+        Launch(Valorant, 1);
+
+        var note = Assert.Single(_notes.Take(User));
+        Assert.Equal((ProfileNoteKind.Problem, "gaming.high-priority-at-launch"), (note.Kind, note.TweakId));
+        Assert.Contains("\"Start a game at high priority\"", note.Message);
+    }
+
+    [Fact]
     public void A_second_game_started_during_the_first_one_s_grace_period_is_skipped_too()
     {
         Launch(Valorant, 1);
@@ -200,15 +213,4 @@ public class ProfileRunnerTests : IDisposable
         await launch.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         Assert.Equal(PowerPlans.HighPerformance, _power.Active);
     }
-}
-
-public sealed class FakeProcessEvents : IProcessEvents
-{
-    public event EventHandler<ProcessStarted>? Started;
-
-    public event EventHandler<int>? Exited;
-
-    public void Start(int pid, string exePath, string user) => Started?.Invoke(this, new ProcessStarted(pid, exePath, user));
-
-    public void Exit(int pid) => Exited?.Invoke(this, pid);
 }

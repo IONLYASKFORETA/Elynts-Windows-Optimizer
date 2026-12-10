@@ -1,12 +1,14 @@
+<!-- Overclocking's CPU tuning through PawnIO: undervolt and power limits that only ever go down; every change goes back
+     after 60 s unless kept. -->
 <UserControl x:Class="Elynt.App.Pages.CpuTuningPanel"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="clr-namespace:Elynt.App.ViewModels">
+             xmlns:vm="clr-namespace:Elynt.App.ViewModels"
+             xmlns:local="clr-namespace:Elynt.App.Pages">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="Visible" />
     </UserControl.Resources>
 
-    <!-- CPU tuning through PawnIO: undervolt and power limits that only ever go down; every change goes back after 60 s unless kept. -->
     <StackPanel Margin="0,0,0,22">
         <TextBlock Style="{StaticResource Text.Label}" Margin="0,0,0,6" Text="CPU TUNING" />
         <TextBlock Style="{StaticResource Text.Dim}" Text="{Binding Explainer, Mode=OneTime}" />
@@ -43,29 +45,12 @@
                         </CheckBox>
                     </StackPanel>
 
-                    <!-- A slider per setting: its name and range, the slider, and the value it is set to. -->
-                    <ItemsControl ItemsSource="{Binding Controls}" Margin="0,10,0,0" Focusable="False">
+                    <!-- A slider per setting: its name and range, the slider filling from the default, and a box for an exact
+                         value. The rows share their name and value columns, so the sliders line up. -->
+                    <ItemsControl ItemsSource="{Binding Controls}" Grid.IsSharedSizeScope="True" Margin="0,10,0,0" Focusable="False">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="{x:Type vm:TuningSliderViewModel}">
-                                <Grid Margin="0,6">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="180" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="90" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock FontSize="13.5" Foreground="{StaticResource Theme.Text}" TextWrapping="Wrap" Text="{Binding Name}" />
-                                        <TextBlock Style="{StaticResource Text.Dim}" FontSize="11.5" Margin="0,2,0,0" Text="{Binding RangeText}" />
-                                    </StackPanel>
-                                    <Slider Grid.Column="1" VerticalAlignment="Center" Margin="12,0"
-                                            Minimum="{Binding Min}" Maximum="{Binding Max}"
-                                            SmallChange="{Binding Step}" LargeChange="{Binding Step}"
-                                            TickFrequency="{Binding Step}" IsSnapToTickEnabled="True"
-                                            Value="{Binding Value, Mode=TwoWay}"
-                                            AutomationProperties.Name="{Binding Name}" />
-                                    <TextBlock Grid.Column="2" VerticalAlignment="Center" TextAlignment="Right" FontSize="13.5" FontWeight="SemiBold"
-                                               Foreground="{StaticResource Theme.Text}" Text="{Binding ValueText}" />
-                                </Grid>
+                                <local:TuningSliderRow />
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>

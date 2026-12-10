@@ -4,7 +4,10 @@ using Elynt.App.ViewModels;
 
 namespace Elynt.App.Pages;
 
-/// <summary>Per-game profiles, then the installed games. Its DataContext is the window's <see cref="MainViewModel"/>.</summary>
+/// <summary>
+/// The Per-game profiles page's list of games. Its DataContext is the window's <see cref="MainViewModel"/>; the list
+/// itself reads <see cref="MainViewModel.Profiles"/>.
+/// </summary>
 public partial class GamesPage : UserControl
 {
     public GamesPage() => InitializeComponent();
@@ -19,7 +22,7 @@ public partial class GamesPage : UserControl
 
     private async void RemoveGame(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: GamesPageViewModel.GameItem item })
-            await Model.RemoveGameAsync(item);
+        if (sender is FrameworkElement { DataContext: ProfilesPageViewModel.GameRow row })
+            await Model.RemoveGameAsync(row);
     }
 }

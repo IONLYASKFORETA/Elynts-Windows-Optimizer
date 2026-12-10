@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using Elynt.App.ViewModels;
 using Elynt.Core.Setup;
 using Elynt.Windows;
 using Serilog;
@@ -37,11 +38,21 @@ public static class ServiceBootstrap
         }
     }
 
-    public static bool NeedsSetup(ServiceSetupState state) =>
-        state is ServiceSetupState.NotInstalled or ServiceSetupState.Outdated or ServiceSetupState.Stopped;
-
     /// <summary>Runs the elevated helper and waits. False when the user declined the UAC prompt or setup failed.</summary>
     public static Task<bool> SetUpElevatedAsync() => Task.Run(() => RunSelfElevated(SetupArgument, TimeSpan.FromMinutes(2)));
+
+    /// <summary>
+    /// The window's check and setup of the real service. "Set up the service" runs the elevated helper, which copies
+    /// the service into Program Files, registers it to start with Windows and starts it.
+    /// </summary>
+    public static IServiceSetup Setup { get; } = new RealServiceSetup();
+
+    private sealed class RealServiceSetup : IServiceSetup
+    {
+        public Task<ServiceSetupState> CheckAsync() => Task.Run(Check);
+
+        public Task<bool> SetUpAsync() => SetUpElevatedAsync();
+    }
 
     /// <summary>The elevated helper's work for <see cref="SetupArgument"/>.</summary>
     public static int RunElevatedSetup()

@@ -2,6 +2,8 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Elynt.Core.Apps;
 using Elynt.Core.Bios;
+using Elynt.Core.Checks;
+using Elynt.Core.Connection;
 using Elynt.Core.Services;
 using Elynt.Core.Tweaks;
 using Elynt.Core.Startup;
@@ -17,6 +19,8 @@ using Elynt.Core.Tuning;
 using Elynt.Core.Tuning.Cpu;
 using Elynt.Core.Drift;
 using Elynt.Core.Overview;
+using Elynt.Core.Search;
+using Elynt.Core.Measuring;
 
 namespace Elynt.Core.Ipc;
 
@@ -71,11 +75,16 @@ namespace Elynt.Core.Ipc;
 [JsonDerivedType(typeof(ReapplyDriftRequest), "reapplyDrift")]
 [JsonDerivedType(typeof(GetDriftSettingsRequest), "getDriftSettings")]
 [JsonDerivedType(typeof(SetAutoReapplyRequest), "setAutoReapply")]
+[JsonDerivedType(typeof(DriverSettingsChangesRequest), "driverSettingsChanges")]
 [JsonDerivedType(typeof(ListProfilesRequest), "listProfiles")]
 [JsonDerivedType(typeof(SaveProfileRequest), "saveProfile")]
 [JsonDerivedType(typeof(CheckProfileRequest), "checkProfile")]
 [JsonDerivedType(typeof(DeleteProfileRequest), "deleteProfile")]
 [JsonDerivedType(typeof(TakeProfileNotesRequest), "takeProfileNotes")]
+[JsonDerivedType(typeof(ProfileCoreChoiceRequest), "profileCoreChoice")]
+[JsonDerivedType(typeof(StartOnOffTestRequest), "startOnOffTest")]
+[JsonDerivedType(typeof(StopOnOffTestRequest), "stopOnOffTest")]
+[JsonDerivedType(typeof(ListOnOffTestsRequest), "listOnOffTests")]
 [JsonDerivedType(typeof(AcceptGpuWarningRequest), "acceptGpuWarning")]
 [JsonDerivedType(typeof(GetPawnIoRequest), "getPawnIo")]
 [JsonDerivedType(typeof(InstallPawnIoRequest), "installPawnIo")]
@@ -89,6 +98,28 @@ namespace Elynt.Core.Ipc;
 [JsonDerivedType(typeof(RunCpuStressTestRequest), "runCpuStressTest")]
 [JsonDerivedType(typeof(SetCpuAutoApplyRequest), "setCpuAutoApply")]
 [JsonDerivedType(typeof(GetPcOverviewRequest), "getPcOverview")]
+[JsonDerivedType(typeof(ChooseRequest), "choose")]
+[JsonDerivedType(typeof(SearchRequest), "search")]
+[JsonDerivedType(typeof(ListAdviceRequest), "listAdvice")]
+[JsonDerivedType(typeof(ListResultsRequest), "listResults")]
+[JsonDerivedType(typeof(GetGameReportRequest), "getGameReport")]
+[JsonDerivedType(typeof(ListResultsByChangeRequest), "listResultsByChange")]
+[JsonDerivedType(typeof(GetThisPcReportRequest), "getThisPcReport")]
+[JsonDerivedType(typeof(SetMeasuringRequest), "setMeasuring")]
+[JsonDerivedType(typeof(ClearSessionsRequest), "clearSessions")]
+[JsonDerivedType(typeof(WatchLiveRequest), "watchLive")]
+[JsonDerivedType(typeof(ListSpotTestChangesRequest), "listSpotTestChanges")]
+[JsonDerivedType(typeof(StartSpotTestRequest), "startSpotTest")]
+[JsonDerivedType(typeof(RunSpotTestRequest), "runSpotTest")]
+[JsonDerivedType(typeof(RunSpotTestAgainRequest), "runSpotTestAgain")]
+[JsonDerivedType(typeof(EndSpotTestRequest), "endSpotTest")]
+[JsonDerivedType(typeof(ListChecksRequest), "listChecks")]
+[JsonDerivedType(typeof(DismissCheckRequest), "dismissCheck")]
+[JsonDerivedType(typeof(ShowCheckAgainRequest), "showCheckAgain")]
+[JsonDerivedType(typeof(RunConnectionTestRequest), "runConnectionTest")]
+[JsonDerivedType(typeof(RunBufferbloatTestRequest), "runBufferbloatTest")]
+[JsonDerivedType(typeof(RunDriverLatencyTestRequest), "runDriverLatencyTest")]
+[JsonDerivedType(typeof(SaveMousePollingRequest), "saveMousePolling")]
 public abstract record EngineRequest;
 
 public sealed record ListTweaksRequest : EngineRequest;
@@ -217,6 +248,9 @@ public sealed record SetCpuAutoApplyRequest(bool On) : EngineRequest;
 [JsonDerivedType(typeof(RepairProgressEvent), "repairProgress")]
 [JsonDerivedType(typeof(CleanupProgressEvent), "cleanupProgress")]
 [JsonDerivedType(typeof(DriverInstallProgressEvent), "driverInstallProgress")]
+[JsonDerivedType(typeof(LiveReadoutEvent), "liveReadout")]
+[JsonDerivedType(typeof(TestProgressEvent), "testProgress")]
+[JsonDerivedType(typeof(SpotRunEvent), "spotRun")]
 public abstract record EngineEvent;
 
 public sealed record InstallProgressEvent(InstallProgress Progress) : EngineEvent;
@@ -225,6 +259,15 @@ public sealed record RepairProgressEvent(RepairProgress Progress) : EngineEvent;
 
 public sealed record CleanupProgressEvent(CleanupProgress Progress) : EngineEvent;
 public sealed record DriverInstallProgressEvent(DriverInstallProgress Progress) : EngineEvent;
+
+/// <summary>A running game's newest live readout, streamed while the window watches it (<see cref="WatchLiveRequest"/>).</summary>
+public sealed record LiveReadoutEvent(LiveReadout Readout) : EngineEvent;
+
+/// <summary>How far a test the user started from PC checks has got. Every such test streams this one event.</summary>
+public sealed record TestProgressEvent(TestProgress Progress) : EngineEvent;
+
+/// <summary>A spot test run starting or ending, for the window's sounds (<see cref="RunSpotTestRequest"/>).</summary>
+public sealed record SpotRunEvent(SpotRunProgress Progress) : EngineEvent;
 
 /// <summary>
 /// One line from the service. <see cref="Error"/> is set only when the service itself failed. A line carrying
@@ -268,13 +311,32 @@ public sealed record EngineResponse(
     DriftReport? Drift = null,
     ReapplyResult? Reapply = null,
     DriftSettings? DriftSettings = null,
+    long? DriverSettingsChanges = null,
     IReadOnlyList<GameProfile>? Profiles = null,
     ProfileResult? ProfileResult = null,
     IReadOnlyList<ProfileNote>? ProfileNotes = null,
+    IReadOnlyList<OnOffTestView>? OnOffTests = null,
     CpuTuningReport? CpuTuning = null,
     CpuTuningResult? CpuResult = null,
     PcOverview? Overview = null,
-    string? Refused = null)
+    string? Refused = null,
+    ChoiceResult? Choice = null,
+    IReadOnlyList<SearchResult>? SearchResults = null,
+    IReadOnlyList<AdviceView>? Advice = null,
+    ResultsList? Results = null,
+    GameReport? GameReport = null,
+    IReadOnlyList<ChangeResult>? ResultsByChange = null,
+    ThisPcReport? ThisPc = null,
+    MeasuringResult? Measuring = null,
+    PcChecksReport? Checks = null,
+    CheckCommandResult? CheckResult = null,
+    ConnectionTestResult? ConnectionTest = null,
+    BufferbloatResult? BufferbloatTest = null,
+    DriverLatencyResult? DriverLatencyTest = null,
+    MousePollingResult? MousePolling = null,
+    Profiles.CoreChoice? CoreChoice = null,
+    SpotTestResult? SpotTest = null,
+    IReadOnlyList<SpotTestChange>? SpotTestChanges = null)
 {
     [JsonIgnore]
     public bool IsEvent => Event is not null;
@@ -359,11 +421,16 @@ public static class EngineProtocol
         ReapplyDriftRequest reapply => new(Reapply: engine.ReapplyDrift(reapply.TweakIds, reapply.ConfirmDestructive)),
         GetDriftSettingsRequest => new(DriftSettings: engine.GetDriftSettings()),
         SetAutoReapplyRequest auto => new(DriftSettings: engine.SetAutoReapply(auto.Enabled)),
+        DriverSettingsChangesRequest => new(DriverSettingsChanges: engine.DriverSettingsChanges()),
         ListProfilesRequest => new(Profiles: engine.ListProfiles()),
         SaveProfileRequest save => new(ProfileResult: engine.SaveProfile(save.Profile)),
         CheckProfileRequest check => new(ProfileResult: engine.CheckProfile(check.Profile)),
+        ProfileCoreChoiceRequest => new(CoreChoice: engine.ProfileCoreChoice()),
         DeleteProfileRequest delete => new(ProfileResult: engine.DeleteProfile(delete.ExePath)),
         TakeProfileNotesRequest => new(ProfileNotes: engine.TakeProfileNotes()),
+        StartOnOffTestRequest start => new(ProfileResult: engine.StartOnOffTest(start.ExePath, start.TweakId)),
+        StopOnOffTestRequest stop => new(ProfileResult: engine.StopOnOffTest(stop.ExePath)),
+        ListOnOffTestsRequest => new(OnOffTests: engine.ListOnOffTests()),
         AcceptGpuWarningRequest accept => new(Tuning: engine.AcceptGpuWarning(accept.DeviceId)),
         GetPawnIoRequest => new(PawnIo: engine.GetPawnIo()),
         InstallPawnIoRequest install => new(PawnIoResult: engine.InstallPawnIo(install.AcceptFaceitWarning)),
@@ -377,14 +444,54 @@ public static class EngineProtocol
         RunCpuStressTestRequest => new(CpuResult: engine.RunCpuStressTest(cancellation)),
         SetCpuAutoApplyRequest autoApply => new(CpuResult: engine.SetCpuAutoApply(autoApply.On)),
         GetPcOverviewRequest => new(Overview: engine.GetPcOverview()),
+        ChooseRequest choose => new(Choice: engine.Choose(choose.ChoiceId, choose.TweakId, choose.Options)),
+        SearchRequest search => new(SearchResults: engine.Search(search.Query)),
+        ListAdviceRequest => new(Advice: engine.ListAdvice()),
+        ListResultsRequest => new(Results: engine.ListResults()),
+        GetGameReportRequest report => new(GameReport: engine.GetGameReport(report.GameId)),
+        ListResultsByChangeRequest => new(ResultsByChange: engine.ListResultsByChange()),
+        GetThisPcReportRequest => new(ThisPc: engine.GetThisPcReport()),
+        SetMeasuringRequest set => new(Measuring: engine.SetMeasuring(set.GameId, set.On)),
+        ClearSessionsRequest clear => new(Measuring: engine.ClearSessions(clear.GameId)),
+        WatchLiveRequest watch => new(Measuring: await engine.WatchLiveAsync(
+            watch.GameId, Relay<LiveReadout>(r => new LiveReadoutEvent(r), sendEvent), cancellation)),
+        ListSpotTestChangesRequest list => new(SpotTestChanges: engine.ListSpotTestChanges(list.GameId)),
+        StartSpotTestRequest start => new(SpotTest: engine.StartSpotTest(start.GameId, start.TweakId)),
+        RunSpotTestRequest => new(SpotTest: await engine.RunSpotTestAsync(
+            Relay<SpotRunProgress>(p => new SpotRunEvent(p), sendEvent), cancellation)),
+        RunSpotTestAgainRequest again => new(SpotTest: engine.RunSpotTestAgain(again.GameId, again.Run)),
+        EndSpotTestRequest => new(SpotTest: engine.EndSpotTest()),
+        ListChecksRequest list => new(Checks: engine.ListChecks(list.Desktop)),
+        DismissCheckRequest dismiss => new(CheckResult: engine.DismissCheck(dismiss.Key)),
+        ShowCheckAgainRequest show => new(CheckResult: engine.ShowCheckAgain(show.Key)),
+        RunConnectionTestRequest => new(ConnectionTest: await engine.RunConnectionTestAsync(
+            Relay<TestProgress>(p => new TestProgressEvent(p), sendEvent), cancellation)),
+        RunBufferbloatTestRequest => new(BufferbloatTest: await engine.RunBufferbloatTestAsync(
+            Relay<TestProgress>(p => new TestProgressEvent(p), sendEvent), cancellation)),
+        RunDriverLatencyTestRequest => new(DriverLatencyTest: await engine.RunDriverLatencyTestAsync(
+            Relay<TestProgress>(p => new TestProgressEvent(p), sendEvent), cancellation)),
+        SaveMousePollingRequest save => new(MousePolling: engine.SaveMousePolling(save.Result)),
         _ => new(Error: $"Unknown command {request.GetType().Name}."),
     };
 
-    /// <summary>Whether the command can run for minutes, so it runs in its own lane and must not hold up other commands.</summary>
+    /// <summary>
+    /// Whether the command is a long job: it can run for minutes, so the service runs it in its own lane and the window
+    /// sends it over its long-job connection (<see cref="EnginePipeClient"/>), and neither holds up other commands. Each
+    /// long job this round adds (the driver latency test, Check my connection, the bufferbloat test, spot test runs)
+    /// goes on this list.
+    /// </summary>
     public static bool IsLongRunning(EngineRequest request) =>
         request is RunRepairRequest or InstallDriverRequest or ScanCleanupRequest or CleanRequest
             or InstallPawnIoRequest or UninstallPawnIoRequest or CleanDriversRequest or RestoreDriversRequest
-            or RunCpuStressTestRequest;
+            or RunCpuStressTestRequest or RunConnectionTestRequest or RunBufferbloatTestRequest or RunDriverLatencyTestRequest
+            or RunSpotTestRequest;
+
+    /// <summary>
+    /// Whether the command is a stream: it sends events for as long as something lasts (a game's live readout, until the
+    /// game closes) and changes nothing. It runs outside both lanes, so it never waits for a command or holds one up,
+    /// the window sends it over a connection of its own, and the service stops it once the window stops listening.
+    /// </summary>
+    public static bool IsStream(EngineRequest request) => request is WatchLiveRequest;
 
     /// <summary>Whether nothing else may run alongside the command, not even a long-running one (an app install, update or uninstall queue).</summary>
     public static bool IsExclusive(EngineRequest request) =>
