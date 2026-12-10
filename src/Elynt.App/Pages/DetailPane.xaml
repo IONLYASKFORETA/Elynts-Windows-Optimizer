@@ -397,6 +397,10 @@
                 <local:ResultsReport DataContext="{Binding Results}"
                                      Visibility="{Binding DataContext.HasResultSelection, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Visible}}" />
 
+                <!-- This PC's report, on Results. As above, Visibility reads the window's model. -->
+                <local:ThisPcDetail DataContext="{Binding Results}"
+                                    Visibility="{Binding DataContext.HasThisPcSelection, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Visible}}" />
+
                 <!-- The selected change's result in each game, on Results' By change tab. As above, Visibility reads the
                      window's model. -->
                 <local:ChangeDetail DataContext="{Binding Results}"

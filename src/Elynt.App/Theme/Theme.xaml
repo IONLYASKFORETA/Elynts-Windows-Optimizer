@@ -314,8 +314,19 @@
             </StackPanel>
         </Border>
     </DataTemplate>
+    <!-- The key over a list of range bars, as a ContentControl's template: grey for before, the accent wave for after.
+         A game's report and This PC's both head their bars with it. -->
+    <ControlTemplate x:Key="RangeKey" TargetType="ContentControl">
+        <StackPanel Orientation="Horizontal">
+            <TextBlock Style="{StaticResource Text.Label}" Margin="0" Text="BEFORE" />
+            <Border Width="14" Height="6" CornerRadius="3" Margin="6,0" VerticalAlignment="Center" Background="{StaticResource Theme.TextFaint}" />
+            <TextBlock Style="{StaticResource Text.Label}" Margin="0" Text="AND AFTER" />
+            <Border Width="14" Height="6" CornerRadius="3" Margin="6,0,0,0" VerticalAlignment="Center" Background="{DynamicResource Theme.AccentWave}" />
+        </StackPanel>
+    </ControlTemplate>
     <!-- One measure's range bar on Results (a RangeBar): its name, the likely range before (grey) and after (the accent
-         wave) on one scale, and "218 → 221 fps". The game's report and a change's result in each game both draw it. -->
+         wave) on one scale, and "218 → 221 fps". A game's report, a change's result in each game and This PC's report
+         draw it. -->
     <DataTemplate x:Key="RangeRow">
         <Grid Margin="0,3">
             <Grid.ColumnDefinitions>

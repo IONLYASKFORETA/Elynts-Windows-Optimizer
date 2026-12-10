@@ -317,12 +317,12 @@ public sealed class MainViewModel(
     public bool HasSelection => IsTweakPage && SelectedTweak is not null;
 
     /// <summary>
-    /// Shows the right-hand detail pane: only a tweak, a repair tool, a game's profile, a game's results, a change's
-    /// results or a PC check have details, so other pages get the width.
+    /// Shows the right-hand detail pane: only a tweak, a repair tool, a game's profile, a game's results, This PC's
+    /// results, a change's results or a PC check have details, so other pages get the width.
     /// </summary>
     public bool HasDetail =>
-        HasSelection || HasRepairSelection || HasGameSelection || HasResultSelection || HasChangeSelection || HasCheckSelection ||
-        HasTestSelection;
+        HasSelection || HasRepairSelection || HasGameSelection || HasResultSelection || HasThisPcSelection || HasChangeSelection ||
+        HasCheckSelection || HasTestSelection;
 
     /// <summary>A game is selected on Per-game profiles, so the detail pane shows its profile editor.</summary>
     public bool HasGameSelection => IsGamesPage && Profiles.HasGame;
@@ -376,8 +376,10 @@ public sealed class MainViewModel(
         {
             switch (e.PropertyName)
             {
-                case nameof(ResultsPageViewModel.HasGame) or nameof(ResultsPageViewModel.HasChange) or nameof(ResultsPageViewModel.ShowsByChange):
+                case nameof(ResultsPageViewModel.HasGame) or nameof(ResultsPageViewModel.HasThisPc) or nameof(ResultsPageViewModel.HasChange)
+                    or nameof(ResultsPageViewModel.ShowsByChange):
                     OnPropertyChanged(nameof(HasResultSelection));
+                    OnPropertyChanged(nameof(HasThisPcSelection));
                     OnPropertyChanged(nameof(HasChangeSelection));
                     OnPropertyChanged(nameof(HasDetail));
                     break;
@@ -404,6 +406,9 @@ public sealed class MainViewModel(
 
     /// <summary>A game is selected on Results' By game tab, so the detail pane shows its report.</summary>
     public bool HasResultSelection => IsResultsPage && !Results.ShowsByChange && Results.HasGame;
+
+    /// <summary>This PC is selected on Results' By game tab, so the detail pane shows its report.</summary>
+    public bool HasThisPcSelection => IsResultsPage && !Results.ShowsByChange && Results.HasThisPc;
 
     /// <summary>A change is selected on Results' By change tab, so the detail pane shows its result in each game.</summary>
     public bool HasChangeSelection => IsResultsPage && Results.ShowsByChange && Results.HasChange;
@@ -580,6 +585,7 @@ public sealed class MainViewModel(
                 OnPropertyChanged(nameof(HasGameSelection));
                 OnPropertyChanged(nameof(IsResultsPage));
                 OnPropertyChanged(nameof(HasResultSelection));
+                OnPropertyChanged(nameof(HasThisPcSelection));
                 OnPropertyChanged(nameof(HasChangeSelection));
                 OnPropertyChanged(nameof(IsPcChecksPage));
                 OnPropertyChanged(nameof(HasCheckSelection));
@@ -1037,6 +1043,7 @@ public sealed class MainViewModel(
         OnPropertyChanged(nameof(HasRepairSelection));
         OnPropertyChanged(nameof(HasGameSelection));
         OnPropertyChanged(nameof(HasResultSelection));
+        OnPropertyChanged(nameof(HasThisPcSelection));
         OnPropertyChanged(nameof(HasChangeSelection));
         OnPropertyChanged(nameof(HasCheckSelection));
         OnPropertyChanged(nameof(HasTestSelection));

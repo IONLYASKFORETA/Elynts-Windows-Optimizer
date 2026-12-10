@@ -322,6 +322,25 @@ public sealed class SamplePcTests : IDisposable
     }
 
     [Fact]
+    public void This_PC_compares_restarts_and_sign_ins_either_side_of_startup_services_and_debloat_changes_both_better()
+    {
+        var report = NewEngine().GetThisPcReport();
+
+        var boot = report.BootTime.Newest ?? throw new InvalidOperationException("This PC has no boot time before-and-after.");
+        Assert.Equal((Verdict.Better, 6, 6), (boot.Verdict, boot.Before, boot.After));
+        Assert.Equal(SamplePc.ChangedBetweenRestarts.Order(), boot.Changes.Select(c => c.TweakId!).Order());
+        var range = Assert.Single(boot.Ranges).Range;
+        Assert.Equal((41, 33), (Math.Round(range.Before), Math.Round(range.After)));
+        var background = report.BackgroundLoad.Newest ?? throw new InvalidOperationException("This PC has no background load before-and-after.");
+        Assert.Equal((Verdict.Better, 8, 7), (background.Verdict, background.Before, background.After));
+        Assert.Equal(
+            [(PcMeasure.Programs, 212d, 174d), (PcMeasure.MemoryInUse, 6.1, 4.9), (PcMeasure.IdleCpu, 2.1, 2.0)],
+            background.Ranges.Select(r => (r.Measure, Math.Round(r.Range.Before, 1), Math.Round(r.Range.After, 1))));
+        // A start from Fast Startup on each side and a restart that finished an update, left out of boot time.
+        Assert.Equal((2, 1, null), (report.FastStartups, report.UpdateRestarts, report.BootLogUnread));
+    }
+
+    [Fact]
     public void Results_by_change_lists_both_changes_made_between_sessions_with_a_verdict_in_three_games()
     {
         var changes = NewEngine().ListResultsByChange();

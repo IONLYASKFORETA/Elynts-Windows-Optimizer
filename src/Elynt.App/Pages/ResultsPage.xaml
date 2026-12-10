@@ -1,8 +1,9 @@
-<!-- Results, in two tabs. By game: every game with play sessions, newest played first (the game being played first of
-     all, "Playing now"), each with its newest verdict and why (or its last session's numbers, or why it couldn't be
-     measured) and its last session's pings, then the switches that measure every game and tell the tray about results;
-     selecting a game shows its report in the detail pane. By change: a table of each change, where it lives and its
-     verdict in each game; selecting a change shows its result in each game and "Undo this change" in the detail pane. -->
+<!-- Results, in two tabs. By game: This PC (boot time and the background load outside games), then every game with
+     play sessions, newest played first (the game being played first of all, "Playing now"), each with its newest
+     verdict and why (or its last session's numbers, or why it couldn't be measured) and its last session's pings, then
+     the switches that measure every game and tell the tray about results; selecting This PC or a game shows its report
+     in the detail pane. By change: a table of each change, where it lives and its verdict in each game; selecting a
+     change shows its result in each game and "Undo this change" in the detail pane. -->
 <UserControl x:Class="Elynt.App.Pages.ResultsPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -22,10 +23,38 @@
                     <StackPanel Margin="0,16,8,24">
                         <TextBlock Style="{StaticResource Text.Message}" Margin="0,0,0,8" Text="{Binding Message}" />
 
-                        <TextBlock Style="{StaticResource Text.Body}" Visibility="{Binding HasNoGames, Converter={StaticResource Visible}}"
+                        <!-- This PC first, as a card like a game's: boot time and the background load outside games, in one
+                             line, and their verdict. Selecting it shows its report in the detail pane in place of a game's. -->
+                        <ListBox Style="{StaticResource CardList}" ItemsSource="{Binding ThisPcRows}" SelectedItem="{Binding SelectedThisPc}"
+                                 Template="{StaticResource NoScroller}" AutomationProperties.Name="This PC">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:ThisPcRow}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"
+                                                       Foreground="{StaticResource Theme.Text}" />
+                                            <TextBlock Style="{StaticResource Text.Dim}" Margin="0,3,0,0" Text="{Binding Detail}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                                            <ContentControl VerticalAlignment="Center" Focusable="False" Content="{Binding Pill}"
+                                                            ContentTemplate="{StaticResource VerdictPillTemplate}"
+                                                            Visibility="{Binding HasPill, Converter={StaticResource Visible}}" />
+                                            <TextBlock Style="{StaticResource Text.Icon}" FontSize="12" Margin="10,0,0,0" Text="&#xE76C;"
+                                                       VerticalAlignment="Center" Foreground="{StaticResource Theme.TextDim}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+
+                        <TextBlock Style="{StaticResource Text.Body}" Margin="0,12,0,0" Visibility="{Binding HasNoGames, Converter={StaticResource Visible}}"
                                    Text="No play sessions yet. Play a game the app found on this PC, and its numbers show here once you close it." />
 
-                        <TextBlock Style="{StaticResource Text.Label}" Margin="0,0,0,6" Text="GAMES"
+                        <TextBlock Style="{StaticResource Text.Label}" Text="GAMES"
                                    Visibility="{Binding HasGames, Converter={StaticResource Visible}}" />
                         <!-- A card per game: its name and its verdict's reason (or its last session's numbers, or why it couldn't
                              be measured) over its last session's pings, then when it was played ("Playing now" while it runs) and its verdict pill, or whether

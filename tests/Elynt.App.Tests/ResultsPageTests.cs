@@ -435,6 +435,71 @@ public sealed class ResultsPageTests : IAsyncLifetime
     }
 
     [Fact(Timeout = 10_000)]
+    public async Task This_PC_is_the_first_row_with_its_verdict_its_boot_time_and_how_many_fewer_programs_run()
+    {
+        var page = await OpenAsync(TestContext.Current.CancellationToken);
+
+        var row = Assert.Single(page.ThisPcRows);
+        Assert.Equal(("This PC", PillLook.Better, "Better"), (row.Name, row.Pill!.Look, row.Pill.Text));
+        Assert.Equal("Boot time 41 s → 33 s · 38 fewer programs running at idle", row.Detail);
+        // The newest played game's report still opens first.
+        Assert.Equal((null, false, "VALORANT"), (page.SelectedThisPc, page.HasThisPc, page.Report?.Name));
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task Selecting_This_PC_shows_its_boot_time_and_background_load_each_with_its_verdict_ranges_and_last_reading()
+    {
+        var page = await OpenAsync(TestContext.Current.CancellationToken);
+
+        page.SelectedThisPc = page.ThisPcRows[0];
+
+        Assert.True(page.HasThisPc);
+        Assert.Equal((null, false), (page.SelectedGame, page.HasGame));
+        var report = page.ThisPcReport!;
+        var boot = report.BootTime;
+        Assert.Equal(("BOOT TIME", PillLook.Better), (boot.Title, boot.Pill!.Look));
+        Assert.Equal("Boot time down, over 12 restarts.", boot.Reason);
+        Assert.Equal(
+            "Stop these apps being installed for new accounts, Startup item: Discord, SysMain: start type, Stop Edge running in the background",
+            boot.ChangesCompared);
+        Assert.Equal([("Boot time", "41 → 33 s")], boot.Ranges.Select(r => (r.Label, r.Values)));
+        Assert.Equal("6 restarts compared from before the changes, 6 from after.", boot.Compared);
+        Assert.StartsWith("Bars show the likely range of the middle reading. A difference counts once its whole range is past the normal spread: the usual 10%", boot.RangeNote);
+        Assert.Matches("^Last restart: (Today|Yesterday), ", boot.LastWhen);
+        Assert.Equal([("Boot time", "32.6 s")], boot.Last.Select(r => (r.Label, r.Value)));
+
+        var background = report.BackgroundLoad;
+        Assert.Equal(("BACKGROUND LOAD", PillLook.Better), (background.Title, background.Pill!.Look));
+        Assert.Equal("Programs running down, memory in use down, idle CPU about the same, over 15 sign-ins.", background.Reason);
+        Assert.Equal(
+            [("Programs", "212 → 174 running"), ("Memory", "6.1 → 4.9 GB in use"), ("Idle CPU", "2.1 → 2.0%")],
+            background.Ranges.Select(r => (r.Label, r.Values)));
+        Assert.Equal("8 sign-ins compared from before the changes, 7 from after.", background.Compared);
+        Assert.Equal(
+            [("Programs running", "175"), ("Memory in use", "5.0 GB"), ("Idle CPU", "2.0%")],
+            background.Last.Select(r => (r.Label, r.Value)));
+
+        Assert.Equal(
+            "Left out of boot time: 2 starts from Fast Startup, which wakes a saved Windows rather than starting it afresh, and 1 restart that finished an update, which takes longer than usual.",
+            report.LeftOut);
+        Assert.False(report.HasBootLogUnread);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task Selecting_a_game_after_This_PC_shows_the_games_report_and_reading_again_keeps_This_PC_selected()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var page = await OpenAsync(ct);
+        page.SelectedThisPc = page.ThisPcRows[0];
+
+        await page.LoadAsync().WaitAsync(ct);
+
+        Assert.Equal((page.ThisPcRows[0], null), (page.SelectedThisPc, page.SelectedGame));
+        await page.SelectAsync(page.Games.Single(g => g.Name == "Fortnite")).WaitAsync(ct);
+        Assert.Equal((null, false, "Fortnite"), (page.SelectedThisPc, page.HasThisPc, page.Report?.Name));
+    }
+
+    [Fact(Timeout = 10_000)]
     public async Task The_newest_result_is_the_settled_verdict_of_the_game_played_last()
     {
         var page = await OpenAsync(TestContext.Current.CancellationToken);

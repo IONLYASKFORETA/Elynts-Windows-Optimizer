@@ -1,0 +1,83 @@
+<!-- This PC's report on Results, in the detail pane: boot time from real restarts, then the background load after each
+     sign-in, each with its newest verdict and why, the changes compared and how many readings were, range bars before
+     and after, and the last reading; the starts left out of boot time; and how each is read. Windows' log of each start
+     not being readable comes first. -->
+<UserControl x:Class="Elynt.App.Pages.ThisPcDetail"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Elynt.App.ViewModels">
+    <UserControl.Resources>
+        <!-- Boot time or the background load: its verdict and why, the changes compared, a range bar per number with the
+             key (grey before, the accent wave after), and the last reading. -->
+        <DataTemplate x:Key="PcPart" DataType="{x:Type vm:PcPartView}">
+            <StackPanel>
+                <TextBlock Style="{StaticResource Text.Label}" Text="{Binding Title}" />
+                <DockPanel>
+                    <ContentControl DockPanel.Dock="Left" Margin="0,0,10,0" VerticalAlignment="Top" Focusable="False" Content="{Binding Pill}"
+                                    ContentTemplate="{StaticResource VerdictPillTemplate}"
+                                    Visibility="{Binding HasPill, Converter={StaticResource Visible}}" />
+                    <TextBlock Style="{StaticResource Text.Body}" VerticalAlignment="Center" Text="{Binding Reason}" />
+                </DockPanel>
+
+                <StackPanel Visibility="{Binding HasComparison, Converter={StaticResource Visible}}">
+                    <TextBlock Style="{StaticResource Text.Body}" Margin="0,10,0,0">
+                        <Run Text="Changes compared:" Foreground="{StaticResource Theme.TextDim}" />
+                        <Run Text="{Binding ChangesCompared, Mode=OneWay}" Foreground="{StaticResource Theme.Text}" />
+                    </TextBlock>
+                    <TextBlock Style="{StaticResource Text.Dim}" Margin="0,4,0,0" Text="{Binding Compared}" />
+                </StackPanel>
+
+                <StackPanel Visibility="{Binding HasRanges, Converter={StaticResource Visible}}">
+                    <ContentControl Template="{StaticResource RangeKey}" Focusable="False" Margin="0,12,0,4" />
+                    <ItemsControl ItemsSource="{Binding Ranges}" ItemTemplate="{StaticResource RangeRow}" Focusable="False" />
+                    <TextBlock Style="{StaticResource Text.Dim}" Margin="0,6,0,0" Text="{Binding RangeNote}" />
+                </StackPanel>
+
+                <StackPanel Margin="0,12,0,0" Visibility="{Binding HasLast, Converter={StaticResource Visible}}">
+                    <TextBlock Style="{StaticResource Text.Dim}" Margin="0,0,0,2" Text="{Binding LastWhen}" />
+                    <ItemsControl ItemsSource="{Binding Last}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:Readout}">
+                                <Grid Margin="0,3">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="130" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Style="{StaticResource Text.Dim}" Text="{Binding Label}" />
+                                    <TextBlock Grid.Column="1" Style="{StaticResource Text.Body}" Foreground="{StaticResource Theme.Text}" Text="{Binding Value}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </StackPanel>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <!-- The report's parts read the report, which is null until the service has sent it. -->
+    <StackPanel DataContext="{Binding ThisPcReport}">
+        <TextBlock Style="{StaticResource Text.H2}" FontSize="19" Text="This PC" TextWrapping="Wrap" />
+        <TextBlock Style="{StaticResource Text.Dim}" Margin="0,4,0,0" Text="Boot time and the background load, outside games." />
+
+        <!-- Windows' log of each start couldn't be read just now: boot time shows the restarts read before. -->
+        <Border Style="{StaticResource WarningBox}" Margin="0,12,0,0" Visibility="{Binding HasBootLogUnread, Converter={StaticResource Visible}}">
+            <TextBlock Style="{StaticResource Text.Body}">
+                <Run Text="Couldn't read Windows' log of each start." FontWeight="SemiBold" Foreground="{StaticResource Theme.Text}" />
+                <Run Text="{Binding BootLogUnread, Mode=OneWay}" />
+            </TextBlock>
+        </Border>
+
+        <ContentControl Content="{Binding BootTime}" ContentTemplate="{StaticResource PcPart}" Focusable="False" />
+        <TextBlock Style="{StaticResource Text.Dim}" Margin="0,8,0,0" Text="{Binding LeftOut}"
+                   Visibility="{Binding HasLeftOut, Converter={StaticResource Visible}}" />
+        <TextBlock Style="{StaticResource Text.Dim}" Margin="0,8,0,0"
+                   Text="Boot time is Windows' own figure for each start, from its log, up to the desktop settling. Only real restarts and starts from a full shutdown count." />
+
+        <ContentControl Content="{Binding BackgroundLoad}" ContentTemplate="{StaticResource PcPart}" Focusable="False" />
+        <TextBlock Style="{StaticResource Text.Dim}" Margin="0,8,0,0"
+                   Text="Read 5 minutes after each sign-in, once startup programs have settled: the programs running, the memory in use and how busy the processor is, every 5 seconds for 2 minutes, keeping the middle of each. A sign-in is left out while a game is played." />
+
+        <TextBlock Style="{StaticResource Text.Dim}" Margin="0,14,0,0"
+                   Text="Verdicts compare the restarts and sign-ins before a change with those after it, by the same rules as games: better, worse, no clear difference, or not enough yet. A Windows or graphics driver update starts the comparison again." />
+    </StackPanel>
+</UserControl>

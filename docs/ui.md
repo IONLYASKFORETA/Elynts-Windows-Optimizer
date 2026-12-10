@@ -46,7 +46,7 @@ rather than to the page's resources (CI fails on a colour outside `Theme/`).
   verdict, as the template of a ContentControl showing a `VerdictPill`: "Better" in the accent wave's outline with an up
   arrow, "Worse" orange with a down arrow, "No clear difference" plain, "Not enough play yet" dim), `RangeRow` (a
   `RangeBar`'s likely range before and after, as the item template of its list: a game's report, a change's result in a
-  game), `WarningBox` (orange:
+  game, This PC's report), `RangeKey` (the key over those bars, as a ContentControl's template), `WarningBox` (orange:
   read this first), `DangerBox` (red: can't be undone), `CodeBox` (monospace), `GuideFold` (an Expander as a card that
   folds open: a BIOS guide, Gaming's advice).
 - **Lists:**

@@ -248,6 +248,21 @@ internal static partial class Tour
                 await ShootSpotTestAsync(window, folder, $"{name}-spot-test-pick", screen);
                 spot.CancelPick();
             }
+            // This PC, the first row on Results, so the pane draws its report: boot time and the background load, each
+            // with its verdict, the changes compared, range bars and the last reading, and the starts left out of boot
+            // time. Then the game selected before, as Results opens at the next size.
+            if (model.HasResultSelection)
+            {
+                var selected = model.Results.SelectedGame;
+                model.Results.SelectedThisPc = model.Results.ThisPcRows.FirstOrDefault()
+                    ?? throw new InvalidOperationException("Results has no This PC row.");
+                if (!model.HasThisPcSelection || model.Results.ThisPcReport is not
+                    { HasLeftOut: true, BootTime: { HasRanges: true, HasLast: true }, BackgroundLoad: { HasRanges: true, HasLast: true } })
+                    throw new InvalidOperationException("This PC's report has no range bars, last readings or starts left out to draw.");
+                await SettleAsync();
+                Shoot(window, folder, $"{name}-this-pc", screen);
+                await model.Results.SelectAsync(selected);
+            }
             // A dismissed finding and a check that can't tell, so the detail pane draws Show again and the plain state.
             if (model.HasCheckSelection)
             {
@@ -617,6 +632,9 @@ internal static partial class Tour
                 await model.Results.LoadAsync();
                 await model.Results.SelectAsync(model.Results.Games.FirstOrDefault(g => g.Pill?.Look == PillLook.Better)
                     ?? throw new InvalidOperationException("The sample PC's play sessions didn't load."));
+                // This PC's row above the games, with its verdict and what changed.
+                if (model.Results.ThisPcRows is not [{ HasPill: true }])
+                    throw new InvalidOperationException("Results has no This PC row with a verdict.");
                 if (model.Results.Report is not { HasRanges: true, HasChart: true, GpuBound: true, HasConnection: true })
                     throw new InvalidOperationException("The better game's report has no range bars, chart, GPU-bound note or connection check.");
                 // On By change, which the tab shots draw, the change with a result in the most games, so its detail draws
