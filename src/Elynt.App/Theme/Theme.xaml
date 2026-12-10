@@ -502,14 +502,15 @@
 
     <!-- A pick-one choice (the power plan): its options as segments of one box, the one in place in the button wave, so
          its white label stays readable. An ItemsControl of the row's Choices, each a Button with Segment, which reads
-         the choice's IsSelected. The segments wrap where the box is too narrow for them. -->
+         the choice's IsSelected. Where the box is too narrow for the segments side by side (the compact detail pane), they
+         go one under another, all as wide as the widest, rather than leave one alone on a second line. -->
     <Style x:Key="Segmented" TargetType="ItemsControl">
         <Setter Property="Focusable" Value="False" />
         <Setter Property="HorizontalAlignment" Value="Left" />
         <Setter Property="ItemsPanel">
             <Setter.Value>
                 <ItemsPanelTemplate>
-                    <WrapPanel />
+                    <theme:SegmentsPanel />
                 </ItemsPanelTemplate>
             </Setter.Value>
         </Setter>
