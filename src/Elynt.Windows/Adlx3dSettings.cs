@@ -75,7 +75,7 @@ public sealed partial class AdlxGpuTuning : IAdlx3dSettings
                 {
                     0 => null,
                     AdlxNotSupported => "This PC has no AMD graphics whose driver settings the app can change.",
-                    var code => $"AMD's driver settings can't be changed: AMD's driver didn't open them (ADLX code {code}).",
+                    var code => $"AMD's driver settings can't be changed: AMD's driver didn't open them (AMD's error code {code}).",
                 };
             }
             catch (EntryPointNotFoundException)
@@ -97,7 +97,7 @@ public sealed partial class AdlxGpuTuning : IAdlx3dSettings
             case AdlxNotSupported:
                 throw new InvalidOperationException($"AMD's driver on this PC doesn't support this: it couldn't {what}.");
             default:
-                throw new InvalidOperationException($"AMD's driver couldn't {what} (ADLX code {result}).");
+                throw new InvalidOperationException($"AMD's driver couldn't {what} (AMD's error code {result}).");
         }
     }
 

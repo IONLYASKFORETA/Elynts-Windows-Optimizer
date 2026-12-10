@@ -82,7 +82,7 @@ public sealed class SidebarSearchViewModel(Func<EnginePipeClient?> client, Actio
         catch (EngineServiceException ex)
         {
             Log.Error(ex, "The service couldn't search for {Query}", query);
-            Show([], $"The service couldn't search: {ex.Message}");
+            Show([], ServiceFailure.Read(ex, "Couldn't search"));
         }
         catch (Exception ex)
         {

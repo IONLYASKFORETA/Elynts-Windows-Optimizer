@@ -315,7 +315,7 @@ public sealed class ResultsPageViewModel(
         catch (Exception ex)
         {
             Log.Error(ex, "Loading the results failed");
-            Message = $"Couldn't read the play sessions: {ex.Message}";
+            Message = ServiceFailure.Read(ex, "Couldn't read the play sessions");
         }
     }
 
@@ -368,7 +368,7 @@ public sealed class ResultsPageViewModel(
         catch (Exception ex)
         {
             Log.Error(ex, "Undoing {Change} from Results failed", row.Name);
-            ChangeMessage = $"Couldn't undo it: {ex.Message} The Undo history shows where it stands.";
+            ChangeMessage = ServiceFailure.Words(ex, "Couldn't undo it", "The app can't tell whether it was undone: the Undo history shows where it stands.");
         }
     }
 
@@ -518,7 +518,7 @@ public sealed class ResultsPageViewModel(
         catch (Exception ex)
         {
             Log.Error(ex, "Loading the report of {Game} failed", row.Name);
-            ReportMessage = $"Couldn't read {row.Name}'s play sessions: {ex.Message}";
+            ReportMessage = ServiceFailure.Read(ex, $"Couldn't read {row.Name}'s play sessions");
         }
     }
 

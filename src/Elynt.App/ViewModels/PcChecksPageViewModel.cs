@@ -221,7 +221,7 @@ public sealed class PcChecksPageViewModel(
             catch (Exception ex)
             {
                 Log.Error(ex, "Running the PC checks failed");
-                Message = $"Couldn't run the PC checks: {ex.Message}";
+                Message = ServiceFailure.Read(ex, "Couldn't run the PC checks");
             }
         }
         while (_runAgain);
@@ -284,7 +284,7 @@ public sealed class PcChecksPageViewModel(
         catch (Exception ex)
         {
             Log.Error(ex, "{What} failed", what);
-            CheckMessage = $"Couldn't do this, so nothing was changed: {ex.Message}";
+            CheckMessage = ServiceFailure.Words(ex, "Couldn't do this", "Nothing was changed. Try again, and restart the PC if it keeps failing.");
         }
     }
 

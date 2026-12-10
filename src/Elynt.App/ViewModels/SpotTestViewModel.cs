@@ -187,7 +187,7 @@ public sealed class SpotTestViewModel(Func<EnginePipeClient?> client, ISpotTestH
         catch (Exception ex)
         {
             Log.Error(ex, "Listing the spot test's changes for {Game} failed", gameId);
-            Message = $"Couldn't list the changes to try: {ex.Message}";
+            Message = ServiceFailure.Read(ex, "Couldn't list the changes to try");
         }
     }
 
@@ -212,7 +212,10 @@ public sealed class SpotTestViewModel(Func<EnginePipeClient?> client, ISpotTestH
         catch (Exception ex)
         {
             Log.Error(ex, "Starting a spot test of {Tweak} in {Game} failed", change.TweakId, gameId);
-            Message = $"Couldn't start the spot test: {ex.Message} Nothing was changed.";
+            // Only a change that is on now is switched before the test is saved: switched off for the runs with it off.
+            Message = ServiceFailure.Words(ex, "Couldn't start the spot test", change.OnNow
+                ? "The app can't tell whether the change was switched off for the test: its own page shows whether it's on now."
+                : "Nothing was changed. Try again, and restart the PC if it keeps failing.");
         }
     }
 
@@ -248,7 +251,9 @@ public sealed class SpotTestViewModel(Func<EnginePipeClient?> client, ISpotTestH
         {
             Log.Error(ex, "A spot test run failed");
             hotkey.Play(SpotSound.NotCounted);
-            Message = $"Couldn't time the run: {ex.Message} Press the hotkey in the game to try again.";
+            Message = ServiceFailure.Words(ex, "Couldn't time the run",
+                "It wasn't counted, and the app can't tell whether the change was switched for it: its own page shows whether it's " +
+                "on now. Press the hotkey in the game to try again.");
         }
         finally
         {
@@ -364,6 +369,9 @@ public sealed class SpotChangeRow(SpotTestChange change)
     public string Where => change.Where;
 
     public bool NeedsRestart => change.NeedsRestart;
+
+    /// <summary>On now, so the test switches it off for the runs with it off.</summary>
+    public bool OnNow => change.OnNow;
 
     public string How => HowOf(NeedsRestart, change.OnNow);
 

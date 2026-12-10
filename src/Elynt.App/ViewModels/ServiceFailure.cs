@@ -20,4 +20,10 @@ public static class ServiceFailure
     public static string Words(Exception ex, string couldnt, string changed) => ex is ServiceConnectionLostException
         ? ex.Message
         : $"{couldnt}: the service ran into a problem. {changed}";
+
+    /// <summary>The words for a read that failed. A read changes nothing, however it failed.</summary>
+    /// <param name="couldnt">What couldn't be read, with no full stop: "Couldn't read the play sessions".</param>
+    public static string Read(Exception ex, string couldnt) => ex is ServiceConnectionLostException
+        ? $"{couldnt}: the connection to the service was lost. Nothing was changed. Close the app and open it again, then try once more."
+        : $"{couldnt}: the service ran into a problem. Nothing was changed. Try again, and restart the PC if it keeps failing.";
 }

@@ -112,6 +112,58 @@ public sealed class ServiceFailureTests : IAsyncLifetime
             spot.Message);
     }
 
+    [Fact(Timeout = 10_000)]
+    public async Task Clear_the_service_failed_in_reads_the_list_again_and_says_the_app_cant_tell_whether_any_were_cleared()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        PlayedValorant();
+        var page = await OpenAsync(ct);
+        Assert.Equal("VALORANT", page.Report?.Name);
+        _sessions.Failing = true;
+
+        await page.ClearAsync().WaitAsync(ct);
+
+        Assert.Equal("Couldn't clear VALORANT's play sessions: the service ran into a problem. The app can't tell whether any " +
+                     "were cleared: the list shows the games whose play sessions are still kept.", page.Message);
+        Assert.Equal(["VALORANT"], page.Games.Select(g => g.Name));
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task Starting_a_spot_test_of_a_change_that_is_off_the_service_failed_in_says_nothing_was_changed()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        PlayedValorant();
+        var spot = (await OpenAsync(ct)).Spot;
+        await spot.PickAsync().WaitAsync(ct);
+        spot.SelectedChange = spot.Changes.Single(c => c.TweakId == GameMode);
+        _sessions.Failing = true;
+
+        await spot.StartAsync().WaitAsync(ct);
+
+        Assert.Equal("Couldn't start the spot test: the service ran into a problem. Nothing was changed. Try again, and restart " +
+                     "the PC if it keeps failing.", spot.Message);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task A_read_with_the_connection_lost_says_what_it_couldnt_read_and_that_nothing_was_changed()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var page = new ResultsPageViewModel(() => _client, _clock, spotTest: new FakeSpotTestHotkey());
+        await _client.DisposeAsync();
+
+        await page.LoadAsync().WaitAsync(ct);
+
+        Assert.Equal("Couldn't read the play sessions: the connection to the service was lost. Nothing was changed. Close the " +
+                     "app and open it again, then try once more.", page.Message);
+    }
+
+    /// <summary>VALORANT was played once, so Results lists it and opens its report.</summary>
+    private void PlayedValorant()
+    {
+        var at = _clock.GetUtcNow().AddHours(-2);
+        _sessions.Save(User, SessionBook.Empty with { Sessions = [new PlaySession(Guid.NewGuid(), Valorant, "VALORANT", Valorant, at, at.AddHours(1))] });
+    }
+
     /// <summary>A pick-one row's failure (the window's own view model needs WPF, so its words are checked here).</summary>
     [Fact]
     public void A_choice_the_service_failed_in_says_what_didnt_happen_and_where_to_see_whether_anything_changed()
