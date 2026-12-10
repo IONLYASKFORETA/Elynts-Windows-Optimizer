@@ -680,6 +680,6 @@ public sealed class CheckCatalogue(IReadOnlyList<CheckDefinition> checks)
     public static CheckCatalogue Default { get; } = new(
     [
         RefreshRate, MonitorCable, VariableRefreshRate, ResizableBar, PcieSlot, PlayChecks.GpuThrottling, PlayChecks.CpuThrottling,
-        Memory, GameOnHardDrive, FreeSpace, PowerPlanCap, WifiOrCable, PlayChecks.BigTransfers,
+        Memory, GameOnHardDrive, FreeSpace, PowerPlanCap, PlayChecks.PowerSaving, WifiOrCable, PlayChecks.BigTransfers,
     ]);
 }

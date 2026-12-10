@@ -93,7 +93,7 @@ public sealed class SessionRecorder : IDisposable
                 var recording = new Recording(process, engine, game, _clock.GetUtcNow());
                 _active = recording;
                 // Before the capture, so the first frame knows how long into the game it came.
-                recording.Sampler = _play is null ? null : PlaySampler.Start(_play, _clock, _log);
+                recording.Sampler = _play is null ? null : PlaySampler.Start(_play, process.ProcessId, _clock, _log);
                 // Before the capture starts, so its first frames already reach the live readout.
                 recording.Live = _live?.Begin(process.User, game);
                 try

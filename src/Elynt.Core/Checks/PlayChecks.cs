@@ -12,7 +12,7 @@ namespace Elynt.Core.Checks;
 /// <see cref="DuringPlay"/>: its <see cref="CheckDefinition.JudgePlay"/> judges one game's readings, and the page
 /// shows what the last game found. A finding marks the game's play session, which before-and-after then leaves out.
 /// </summary>
-public static class PlayChecks
+public static partial class PlayChecks
 {
     /// <summary>A finding needs its cause in at least this share of the samples that count.</summary>
     public const double MeaningfulShare = 0.10;

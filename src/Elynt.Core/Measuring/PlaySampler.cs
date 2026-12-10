@@ -6,8 +6,9 @@ namespace Elynt.Core.Measuring;
 
 /// <summary>
 /// Samples the PC every few seconds while one game runs, beside its play session: v1's sensors (temperatures, clocks,
-/// loads) and each graphics card's speed and slowdown reasons. It only reads, keeps what it read for the checks that
-/// run during a game, and shows nothing until the game has closed. A source that fails is left out of that sample.
+/// loads), each graphics card's speed and slowdown reasons, which graphics chip the game runs on, the power source,
+/// memory, and the other programs' processor use. It only reads, keeps what it read for the checks that run during a
+/// game, and shows nothing until the game has closed. A source that fails is left out of that sample.
 /// </summary>
 public sealed class PlaySampler : IDisposable
 {
@@ -15,6 +16,7 @@ public sealed class PlaySampler : IDisposable
     public static readonly TimeSpan Every = TimeSpan.FromSeconds(5);
 
     private readonly PlayAdapters _adapters;
+    private readonly int _gameProcessId;
     private readonly ILogger _log;
     private readonly Lock _gate = new();
     private readonly List<PlaySample> _samples = [];
@@ -23,9 +25,10 @@ public sealed class PlaySampler : IDisposable
     private long _ticks;
     private bool _stopped;
 
-    private PlaySampler(PlayAdapters adapters, ILogger log)
+    private PlaySampler(PlayAdapters adapters, int gameProcessId, ILogger log)
     {
         _adapters = adapters;
+        _gameProcessId = gameProcessId;
         _log = log;
     }
 
@@ -35,10 +38,10 @@ public sealed class PlaySampler : IDisposable
     /// </summary>
     public TimeSpan Elapsed => Every * Interlocked.Read(ref _ticks);
 
-    /// <summary>Starts sampling now, once every <see cref="Every"/>.</summary>
-    public static PlaySampler Start(PlayAdapters adapters, TimeProvider clock, ILogger log)
+    /// <summary>Starts sampling now, once every <see cref="Every"/>, the game running as <paramref name="gameProcessId"/>.</summary>
+    public static PlaySampler Start(PlayAdapters adapters, int gameProcessId, TimeProvider clock, ILogger log)
     {
-        var sampler = new PlaySampler(adapters, log);
+        var sampler = new PlaySampler(adapters, gameProcessId, log);
         sampler._timer = clock.CreateTimer(_ => sampler.Tick(), null, Every, Every);
         return sampler;
     }
@@ -62,7 +65,12 @@ public sealed class PlaySampler : IDisposable
             }
         }
         lock (_gate)
-            return new PlayReadings(game, startedAt, endedAt, Every, [.. _samples]) { FirmwareLimits = limits, FirmwareLimitsUnread = unread };
+            return new PlayReadings(game, startedAt, endedAt, Every, [.. _samples])
+            {
+                FirmwareLimits = limits,
+                FirmwareLimitsUnread = unread,
+                GameProcessId = _gameProcessId,
+            };
     }
 
     public void Dispose()
@@ -84,12 +92,25 @@ public sealed class PlaySampler : IDisposable
         foreach (var source in _adapters.Sensors)
             sensors.AddRange(Read(source.Name, source.Read).Where(r => sensors.All(known => known.Id != r.Id)));
         var gpus = _adapters.Gpus.SelectMany(gpu => Read(gpu.GetType().Name, gpu.Read)).ToList();
+        var sample = new PlaySample(at, sensors, gpus)
+        {
+            GameGpus = _adapters.GpuUse is { } use ? ReadOne("GPU Engine counters", () => use.Read(_gameProcessId)) : null,
+            Power = _adapters.Power is { } power ? ReadOne("Power state", power.Read) : null,
+            Memory = _adapters.Memory is { } memory ? ReadOne("Memory counters", memory.Read) : null,
+            Programs = _adapters.Programs is { } programs
+                ? ReadOne("Programs' processor use", () => (IReadOnlyList<ProgramCpu>)[.. programs.Read().Where(p => p.Percent >= PlaySample.ProgramFloorPercent)])
+                : null,
+        };
         lock (_gate)
         {
             if (!_stopped)
-                _samples.Add(new PlaySample(at, sensors, gpus));
+                _samples.Add(sample);
         }
     }
+
+    /// <summary>One reader's value, or null when it fails, logged once a game.</summary>
+    private T? ReadOne<T>(string source, Func<T> read) where T : class =>
+        Read(source, () => (IReadOnlyList<T>)[read()]).FirstOrDefault();
 
     /// <summary>One source's values, or none when it fails: a failure is logged once a game, not every few seconds.</summary>
     private IReadOnlyList<T> Read<T>(string source, Func<IReadOnlyList<T>> read)

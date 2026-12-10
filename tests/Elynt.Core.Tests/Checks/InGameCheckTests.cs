@@ -18,7 +18,7 @@ namespace Elynt.Core.Tests.Checks;
 /// the game's play session, and what the PC checks, the Results report and the tray notes say once the game closes,
 /// read back through the Engine's commands.
 /// </summary>
-public sealed class InGameCheckTests : IDisposable
+public sealed partial class InGameCheckTests : IDisposable
 {
     private const string User = "S-1-5-21-test";
     private const string Cs2 = @"C:\Steam\steamapps\common\Counter-Strike Global Offensive\game\bin\win64\cs2.exe";
@@ -53,7 +53,13 @@ public sealed class InGameCheckTests : IDisposable
         _nvapi.Flags.Add(0);
         Busy(temperature: 70, clock: 1900);
         _recorder = new SessionRecorder(_events, _capture, _ => Engine, _clock,
-            play: new PlayAdapters([_gpuSensors, _windowsSensors], [new NvidiaGpuSpeed(_nvml, _nvapi), _otherGpus], _eventLog));
+            play: new PlayAdapters([_gpuSensors, _windowsSensors], [new NvidiaGpuSpeed(_nvml, _nvapi), _otherGpus], _eventLog)
+            {
+                GpuUse = _gpuUse,
+                Power = _power,
+                Memory = _memory,
+                Programs = _programs,
+            });
         Assert.True(Engine.AddGame(Cs2).Succeeded);
     }
 
