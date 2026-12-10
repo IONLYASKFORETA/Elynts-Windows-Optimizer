@@ -164,7 +164,10 @@ public sealed class SessionRecorder : IDisposable
     {
         var endedAt = _clock.GetUtcNow();
         var connection = recording.Connection?.Stop();
-        var play = recording.Sampler?.Stop(recording.Game.Name, recording.StartedAt, endedAt);
+        // What used the connection is judged with the rest of what was read while the game ran.
+        var play = recording.Sampler?.Stop(recording.Game.Name, recording.StartedAt, endedAt) is { } sampled
+            ? sampled with { GameExePath = recording.Process.ExePath, Transfers = connection?.Transfers }
+            : null;
         var failure = recording.CantStart;
         if (recording.Capture is { } capture)
         {

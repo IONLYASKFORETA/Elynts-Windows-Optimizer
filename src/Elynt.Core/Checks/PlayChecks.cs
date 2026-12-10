@@ -1,4 +1,6 @@
 using System.Globalization;
+using Elynt.Core.Connection;
+using Elynt.Core.Games;
 using Elynt.Core.Sensors;
 using Elynt.Core.Tweaks;
 
@@ -229,6 +231,143 @@ public static class PlayChecks
         yield return new("", CheckState.Ok, "No processor throttling in your last game",
             $"The processor kept its speed in {play.Game}.", read, "ok");
     }
+
+    /// <summary>
+    /// A program that moved at least this much one way during a match is a big transfer, and a finding: 100 MB, far more
+    /// than the few megabytes of web pages, chat and telemetry a match sees, and enough to fill a home line's upload for
+    /// a while.
+    /// </summary>
+    public const long BigTransfer = 100L << 20;
+
+    public static CheckDefinition BigTransfers { get; } = DuringPlay(new(
+        Id: "network.big-transfers",
+        Name: "Big transfers during play",
+        Area: CheckCatalogue.Areas.Network,
+        Reads: "Windows' kernel network events while a game runs: how much every other program sends and receives over the " +
+               "internet, by program.",
+        RunsIn: CheckRunsIn.DuringAGame,
+        Cost: new(
+            "Online games: a big upload or download fills the line, and the game's packets wait behind it at the router, " +
+            "which shows as lag and ping spikes. A download can also take processor and disk time from the game while it " +
+            "unpacks. No measured range fits every line, so no number is shown."),
+        Evidence:
+            "Counted from Windows' own kernel network events, the feed Resource Monitor's network view reads, while the game " +
+            "runs. The game's own traffic and traffic on the home network don't count. A program that moved 100 MB or more " +
+            "one way during the match is a finding: far more than the few megabytes of web pages, chat and telemetry a match " +
+            "sees. Home lines upload far slower than they download, so a big upload can fill the line on its own. Whether it " +
+            "caused lag in that match depends on the line: the connection check shows whether the line past the router was " +
+            "busy.",
+        Sources:
+        [
+            new("Microsoft: Delivery Optimization reference", "https://learn.microsoft.com/en-us/windows/deployment/do/waas-delivery-optimization-reference"),
+            new("Microsoft: Use OneDrive policies to control sync settings", "https://learn.microsoft.com/en-us/sharepoint/use-group-policy"),
+            new("Steam Support: Downloads settings", "https://help.steampowered.com/en/faqs/view/71AB-698D-57EB-178C"),
+            new("Epic Games: How to throttle downloads in the Epic Games Launcher", "https://www.epicgames.com/help/epic-games-store-c-202300000001639/a202300000015320"),
+            new("Blizzard: Battle.net download settings", "https://support.blizzard.com/en/article/43662"),
+        ],
+        Fix: new(CheckFixKind.Advice,
+            "Close the program while you play in the game's profile, or cap its uploads there; cap Windows Update or " +
+            "OneDrive on Gaming's Network group; or set your launcher to pause its downloads during games."),
+        Judge: _ => []), JudgeBigTransfers) with { LeavesSessionOut = false };
+
+    private static IEnumerable<CheckOutcome> JudgeBigTransfers(PlayReadings play)
+    {
+        if (play.Transfers is not { } transfers)
+        {
+            yield return new("", CheckState.CantTell, "Can't tell what used the connection in your last game",
+                $"Windows' network events couldn't be read while {play.Game} ran.",
+                $"Windows' kernel network events couldn't be read while {play.Game} ran, so nothing was counted.", "");
+            yield break;
+        }
+
+        var counted = $"Counted from Windows' network events while {play.Game} ran for {Length(play.EndedAt - play.StartedAt)}";
+        var big = transfers.Where(t => Math.Max(t.SentBytes, t.ReceivedBytes) >= BigTransfer).ToList();
+        if (big.Count == 0)
+        {
+            var moved = transfers.Count == 0 ? "no other program moved 10 MB or more." : $"{string.Join("; ", transfers.Select(t => t.Moved))}.";
+            yield return new("", CheckState.Ok, "No big transfers in your last game",
+                $"No other program moved 100 MB or more while {play.Game} ran.", $"{counted}: {moved}", "ok");
+            yield break;
+        }
+
+        foreach (var transfer in big)
+        {
+            var uploads = transfer.SentBytes >= BigTransfer;
+            var downloads = transfer.ReceivedBytes >= BigTransfer;
+            var where = transfer.ExePath is { } exe ? $" ({exe})" : "";
+            yield return new(transfer.Name, CheckState.Found, $"{transfer.Moved} during your last {play.Game} match",
+                uploads
+                    ? "Big uploads fill a home line's upload, so the game's packets wait behind them: lag and ping spikes."
+                    : "A big download fills the line, so the game's packets wait behind it: lag and ping spikes.",
+                $"{counted}: {transfer.Name}{where} sent {ConnectionUse.Size(transfer.SentBytes)} and received " +
+                $"{ConnectionUse.Size(transfer.ReceivedBytes)} over the internet.",
+                // A dismissal holds while the same program moves a lot the same way.
+                (uploads, downloads) switch { (true, true) => "uploads+downloads", (true, false) => "uploads", _ => "downloads" })
+            {
+                Fixes = [.. TransferFixes(transfer, uploads, play)],
+            };
+        }
+    }
+
+    /// <summary>
+    /// What fits the program, best first: Windows Update's download cap; for any other program not part of Windows,
+    /// closing it in the game's profile, capping its uploads there when it uploaded a lot, OneDrive's cap and a launcher's
+    /// own download setting. The Engine offers only those that fit (never closing the launcher a game needs).
+    /// </summary>
+    private static IEnumerable<CheckFix> TransferFixes(ProgramTransfer transfer, bool uploads, PlayReadings play)
+    {
+        if (transfer.Service is { } service && ConnectionUse.WindowsUpdateServices.Contains(service))
+        {
+            yield return new(CheckFixKind.Tweak,
+                "Cap Windows Update's background downloads on Gaming's Network group, so an update can't fill your line while you play.",
+                "Open the Windows Update cap", NetworkTweaks.WindowsUpdateDownloadCap.Id);
+            yield break;
+        }
+        if (transfer.ExePath is not { } exe)
+        {
+            yield return new(CheckFixKind.Advice,
+                "Windows didn't say which program this was. Resource Monitor's Network tab lists the programs using the " +
+                "connection: open it while you play to find this one, then close it or pause it before you play.");
+            yield break;
+        }
+        if (HardRules.IsInWindowsFolder(exe))
+        {
+            yield return new(CheckFixKind.Advice,
+                $"{transfer.Name} is part of Windows, so the app never closes it or caps it. It usually finishes on its own: " +
+                "let it finish before you play.");
+            yield break;
+        }
+
+        var name = transfer.Name;
+        if (play.GameExePath is { } game)
+        {
+            yield return new(CheckFixKind.CloseInProfile,
+                $"Close {name} while {play.Game} runs: the game's profile closes it when the game starts and opens it again once it closes.",
+                $"Close it in {play.Game}'s profile") { App = exe, Game = game };
+            if (uploads)
+                yield return new(CheckFixKind.CapUploadsInProfile,
+                    $"Keep {name} running but cap its uploads while {play.Game} runs, in the game's profile.",
+                    $"Cap its uploads in {play.Game}'s profile") { App = exe, Game = game };
+        }
+        if (string.Equals(WinPath.FileName(exe), "OneDrive.exe", StringComparison.OrdinalIgnoreCase))
+            yield return new(CheckFixKind.Tweak,
+                "Cap OneDrive's uploads and downloads at all times on Gaming's Network group; the cap applies once OneDrive restarts.",
+                "Open the OneDrive cap", NetworkTweaks.OneDriveBandwidthCap.Id);
+        if (LauncherAdvice(exe) is { } advice)
+            yield return new(CheckFixKind.Advice, advice);
+    }
+
+    /// <summary>A launcher's own setting for its downloads during games, which the app doesn't change; null for any other program.</summary>
+    private static string? LauncherAdvice(string exe) => WinPath.FileName(exe).ToLowerInvariant() switch
+    {
+        "steam.exe" or "steamwebhelper.exe" or "steamservice.exe" =>
+            "In Steam: Settings > Downloads, untick \"Allow downloads during gameplay\", so Steam pauses its downloads while a game runs.",
+        "epicgameslauncher.exe" or "epicwebhelper.exe" =>
+            "In the Epic Games Launcher: Settings, tick \"Throttle downloads\" and set a speed.",
+        _ when exe.Contains(@"\Battle.net\", StringComparison.OrdinalIgnoreCase) =>
+            "In Battle.net: Settings > Downloads, set a download bandwidth limit, and leave Battle.net running, because its games need it.",
+        _ => null,
+    };
 
     /// <summary>A cause lasted: in at least a tenth of the samples that count, and a minute in all.</summary>
     private static bool Meaningful(int count, int of, TimeSpan every) =>

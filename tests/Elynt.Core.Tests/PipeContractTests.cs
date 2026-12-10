@@ -1470,6 +1470,17 @@ public sealed class PipeContractTests : IAsyncLifetime
             {
                 Note = true,
             },
+            new("network.big-transfers:Microsoft OneDrive", "network.big-transfers", "Big transfers during play", "Network", CheckState.Found,
+                "Microsoft OneDrive uploaded 1.2 GB during your last VALORANT match", "Big uploads fill a home line's upload.",
+                "Counted from Windows' network events.", new CheckCost("Online games."), "Windows' kernel network events.", [],
+                new FixView(CheckFixKind.CloseInProfile, "Close Microsoft OneDrive while VALORANT runs.", "Close it in VALORANT's profile", null, null)
+                {
+                    App = @"C:\Users\aden\AppData\Local\Microsoft\OneDrive\OneDrive.exe",
+                    Game = @"C:\Riot Games\VALORANT\live\VALORANT.exe",
+                })
+            {
+                MoreFixes = [new FixView(CheckFixKind.Tweak, "Cap OneDrive on Gaming.", "Open the OneDrive cap", "gaming.network.onedrive-bandwidth-cap", Sections.Gaming)],
+            },
         ], new DateTimeOffset(2026, 12, 9, 18, 0, 0, TimeSpan.Zero));
 
         public PcChecksReport ListChecks(DesktopReadings desktop)

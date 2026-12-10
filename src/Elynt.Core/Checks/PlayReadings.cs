@@ -115,6 +115,15 @@ public sealed record PlayReadings(string Game, DateTimeOffset StartedAt, DateTim
     /// <summary>Why the firmware limits couldn't be read, or null when they were (or there was nothing to read them with).</summary>
     public string? FirmwareLimitsUnread { get; init; }
 
+    /// <summary>The game's .exe, whose profile a finding's fix goes in; null when it isn't known.</summary>
+    public string? GameExePath { get; init; }
+
+    /// <summary>
+    /// What the other programs sent and received over the internet while the game ran, the busiest first (those that
+    /// moved at least 10 MB one way); null when the PC's network events couldn't be read.
+    /// </summary>
+    public IReadOnlyList<Connection.ProgramTransfer>? Transfers { get; init; }
+
     /// <summary>
     /// The temperatures and clocks over a stretch of the game: the middle value of each across the samples taken in it,
     /// or none when no sample was.

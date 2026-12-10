@@ -1,3 +1,4 @@
+using Elynt.Core.Apps;
 using Elynt.Core.Checks;
 using Elynt.Core.Connection;
 using Elynt.Core.Games;
@@ -26,6 +27,9 @@ public sealed class ConnectionUseTests : IDisposable
     private const string SteamExe = @"C:\Program Files (x86)\Steam\steam.exe";
     private const int Steam = 301;
 
+    private const string ServiceHost = @"C:\Windows\System32\svchost.exe";
+    private const int DeliveryOptimization = 400;
+
     private const long MB = 1L << 20;
 
     private const string Router = "192.168.1.1";
@@ -36,6 +40,7 @@ public sealed class ConnectionUseTests : IDisposable
     private readonly InMemoryGameStore _gameStore = new();
     private readonly InMemorySessionStore _sessions = new();
     private readonly InMemoryPlayCheckStore _playChecks = new();
+    private readonly InMemoryDismissalStore _dismissals = new();
     private readonly ChangeJournal _journal = new(new InMemoryJournalStore());
     private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 12, 9, 19, 0, 0, TimeSpan.Zero));
     private readonly FakeProcessEvents _events = new();
@@ -43,7 +48,11 @@ public sealed class ConnectionUseTests : IDisposable
     private readonly LiveFeed _live = new();
     private readonly FakeNetworkEvents _packets = new FakeNetworkEvents()
         .Runs(OneDrive, OneDriveExe, "Microsoft OneDrive")
-        .Runs(Steam, SteamExe, "Steam");
+        .Runs(Steam, SteamExe, "Steam")
+        .Runs(DeliveryOptimization, ServiceHost, "Host Process for Windows Services", new HostedService("DoSvc", "Delivery Optimization"));
+
+    /// <summary>OneDrive is installed, so Gaming's Network group offers its cap.</summary>
+    private readonly FakeRemovableApps _apps = new();
     private readonly SessionRecorder _recorder;
     private DateTimeOffset _startedAt;
 
@@ -52,6 +61,7 @@ public sealed class ConnectionUseTests : IDisposable
         _recorder = new SessionRecorder(_events, _capture, _ => Engine, _clock, live: _live,
             network: new NetworkAdapters(_packets, new FakePinger().Answers(Router, 1), new FakeNetworkInterfaces(Router)),
             play: new PlayAdapters([], []));
+        _apps.Install(AppRemovalTweaks.OneDrive.PackageName);
         Assert.True(Engine.AddGame(Valorant).Succeeded);
     }
 
@@ -59,21 +69,22 @@ public sealed class ConnectionUseTests : IDisposable
 
     private Engine Engine => new(
         Catalogue.Default,
-        new SystemAdapters(new FakeRegistry(), new FakeSystemInfo(), Games: _pc),
+        new SystemAdapters(new FakeRegistry(), new FakeSystemInfo(), Games: _pc) { Apps = _apps },
         _journal,
         User,
         clock: _clock,
         gameStore: _gameStore,
         sessions: _sessions,
         live: _live,
-        playChecks: _playChecks);
+        playChecks: _playChecks,
+        checkDismissals: _dismissals);
 
-    /// <summary>VALORANT starts, and its frames play out over 3 minutes.</summary>
-    private void Start()
+    /// <summary>VALORANT (or another game) starts, and its frames play out over 3 minutes.</summary>
+    private void Start(string exe = Valorant)
     {
         _capture.Next(FakeFrameCapture.Steady(100, Minutes3));
         _startedAt = _clock.GetUtcNow();
-        _events.Start(Game, Valorant, User);
+        _events.Start(Game, exe, User);
     }
 
     /// <summary>A program moves this much one way from now on, a packet a millisecond.</summary>
@@ -89,6 +100,12 @@ public sealed class ConnectionUseTests : IDisposable
         _events.Exit(Game);
         return Engine.GetGameReport(Valorant).Sessions[0];
     }
+
+    /// <summary>The big-transfer rows on PC checks, as the page lists them now.</summary>
+    private IReadOnlyList<CheckView> Rows(Engine? engine = null) =>
+        [.. (engine ?? Engine).ListChecks(new DesktopReadings(null)).Checks.Where(row => row.CheckId == PlayChecks.BigTransfers.Id)];
+
+    private static IEnumerable<FixView> Fixes(CheckView row) => [row.Fix, .. row.MoreFixes];
 
     private static IEnumerable<(string Name, long Sent, long Received)> Totals(SessionView session) =>
         session.Transfers!.Select(t => (t.Name, t.SentBytes, t.ReceivedBytes));
@@ -193,6 +210,141 @@ public sealed class ConnectionUseTests : IDisposable
         Start();
 
         Assert.Null(Close().Transfers);
+    }
+
+    [Fact]
+    public void A_program_that_moved_100_MB_one_way_is_a_finding_on_PC_checks_once_the_game_closes_and_one_that_moved_less_isnt()
+    {
+        Start();
+        _packets.Play(Moves(OneDrive, PacketDirection.Sent, 1229 * MB), Moves(Steam, PacketDirection.Received, 60 * MB));
+        _clock.Advance(TimeSpan.FromSeconds(10));
+
+        var midGame = Rows();
+        var session = Close();
+        var rows = Rows();
+
+        Assert.Equal([CheckState.CantTell], midGame.Select(row => row.State));
+        Assert.Equal(
+            [(CheckState.Found, "Microsoft OneDrive uploaded 1.2 GB during your last VALORANT match",
+              "Big uploads fill a home line's upload, so the game's packets wait behind them: lag and ping spikes.")],
+            rows.Select(row => (row.State, row.Title, row.Line)));
+        Assert.Equal("network.big-transfers:Microsoft OneDrive", rows[0].Key);
+        // Frames aren't what it costs, so the session stays in before-and-after; its report names the transfer instead.
+        Assert.Empty(session.Marks);
+    }
+
+    [Fact]
+    public void A_match_where_nothing_else_moved_100_MB_is_ok_and_says_what_did_move()
+    {
+        Start();
+        _packets.Play(Moves(Steam, PacketDirection.Received, 60 * MB));
+
+        Close();
+        var row = Assert.Single(Rows());
+
+        Assert.Equal(
+            (CheckState.Ok, "No big transfers in your last game", "No other program moved 100 MB or more while VALORANT ran."),
+            (row.State, row.Title, row.Line));
+        Assert.Equal("Counted from Windows' network events while VALORANT ran for 3 minutes: Steam downloaded 60 MB.", row.WhatItRead);
+    }
+
+    [Fact]
+    public void OneDrive_can_be_closed_or_capped_in_the_games_profile_or_capped_on_Gaming()
+    {
+        Start();
+        _packets.Play(Moves(OneDrive, PacketDirection.Sent, 1229 * MB));
+
+        Close();
+        var row = Assert.Single(Rows());
+
+        Assert.Equal(
+            [
+                (CheckFixKind.CloseInProfile, "Close it in VALORANT's profile", OneDriveExe, Valorant, null),
+                (CheckFixKind.CapUploadsInProfile, "Cap its uploads in VALORANT's profile", OneDriveExe, Valorant, null),
+                (CheckFixKind.Tweak, "Open the OneDrive cap", null, null, NetworkTweaks.OneDriveBandwidthCap.Id),
+            ],
+            Fixes(row).Select(fix => (fix.Kind, fix.Button, fix.App, fix.Game, fix.TweakId)));
+    }
+
+    [Fact]
+    public void Windows_Update_gets_its_download_cap_a_launcher_its_own_download_setting_and_an_unnamed_program_advice()
+    {
+        Start();
+        _packets.Play(
+            Moves(DeliveryOptimization, PacketDirection.Received, 900 * MB), Moves(Steam, PacketDirection.Received, 2000 * MB),
+            Moves(999, PacketDirection.Sent, 150 * MB));
+
+        Close();
+        var rows = Rows().ToDictionary(row => row.Title);
+
+        Assert.Equal(
+            [(CheckFixKind.Tweak, "Open the Windows Update cap")],
+            Fixes(rows["Windows Update downloaded 900 MB during your last VALORANT match"]).Select(fix => (fix.Kind, fix.Button)));
+        var steam = rows["Steam downloaded 2 GB during your last VALORANT match"];
+        Assert.Equal([(CheckFixKind.CloseInProfile, "Close it in VALORANT's profile"), (CheckFixKind.Advice, null)], Fixes(steam).Select(fix => (fix.Kind, fix.Button)));
+        Assert.Contains("untick \"Allow downloads during gameplay\"", steam.Fix.HowTo + string.Join(" ", steam.MoreFixes.Select(f => f.HowTo)));
+        Assert.Equal(
+            [(CheckFixKind.Advice, null)],
+            Fixes(rows["An unnamed program uploaded 150 MB during your last VALORANT match"]).Select(fix => (fix.Kind, fix.Button)));
+    }
+
+    [Fact]
+    public void A_Battle_net_game_isnt_offered_closing_Battle_net_only_its_download_limit()
+    {
+        const string CallOfDuty = @"C:\Program Files (x86)\Call of Duty\cod.exe";
+        const string Agent = @"C:\ProgramData\Battle.net\Agent\Agent.9012\Agent.exe";
+        _pc.Key(@"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Call of Duty",
+                ("DisplayName", "Call of Duty"), ("InstallLocation", @"C:\Program Files (x86)\Call of Duty"),
+                ("UninstallString", @"""C:\ProgramData\Battle.net\Agent\Blizzard Uninstaller.exe"" --lang=enUS --uid=auks"))
+            .Directory(@"C:\Program Files (x86)\Call of Duty");
+        _packets.Runs(302, Agent, "Battle.net Update Agent");
+        Start(CallOfDuty);
+        _packets.Play(Moves(302, PacketDirection.Received, 3000 * MB));
+
+        _clock.Advance(Minutes3);
+        _events.Exit(Game);
+        var row = Assert.Single(Rows());
+
+        Assert.Equal("Battle.net Update Agent downloaded 2.9 GB during your last Call of Duty match", row.Title);
+        Assert.Equal([CheckFixKind.Advice], Fixes(row).Select(fix => fix.Kind));
+        Assert.Contains("leave Battle.net running", row.Fix.HowTo);
+    }
+
+    [Fact]
+    public void A_dismissed_transfer_stays_dismissed_while_the_same_program_moves_a_lot_the_same_way()
+    {
+        Start();
+        _packets.Play(Moves(OneDrive, PacketDirection.Sent, 1229 * MB));
+        Close();
+        var engine = Engine;
+        Assert.True(engine.DismissCheck(Assert.Single(Rows(engine)).Key).Succeeded);
+
+        _clock.Advance(TimeSpan.FromHours(1));
+        Start();
+        _packets.Play(Moves(OneDrive, PacketDirection.Sent, 400 * MB));
+        Close();
+        var again = Assert.Single(Rows());
+        _clock.Advance(TimeSpan.FromHours(1));
+        Start();
+        _packets.Play(Moves(OneDrive, PacketDirection.Received, 400 * MB));
+        Close();
+        var downloads = Assert.Single(Rows());
+
+        Assert.Equal((CheckState.Dismissed, CheckState.Found), (again.State, downloads.State));
+    }
+
+    [Fact]
+    public void A_match_whose_network_events_couldnt_be_read_cant_tell_what_used_the_connection()
+    {
+        _packets.FailNext("Access is denied.");
+        Start();
+
+        Close();
+        var row = Assert.Single(Rows());
+
+        Assert.Equal(
+            (CheckState.CantTell, "Can't tell what used the connection in your last game"),
+            (row.State, row.Title));
     }
 
     [Fact(Timeout = 10_000)]

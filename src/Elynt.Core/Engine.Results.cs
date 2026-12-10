@@ -76,8 +76,9 @@ public sealed partial class Engine
     {
         session = session with { Tags = session.Tags ?? TagsFor(session) };
         var found = play is null ? [] : Found(JudgePlay(play));
-        if (found.Count > 0)
-            session = session with { Marks = [.. session.Marks, .. found.Select(f => f.Outcome.Title)] };
+        var marks = found.Where(f => Checks.CheckCatalogue.Default.Checks.FirstOrDefault(c => c.Id == f.CheckId)?.LeavesSessionOut != false).ToList();
+        if (marks.Count > 0)
+            session = session with { Marks = [.. session.Marks, .. marks.Select(f => f.Outcome.Title)] };
         var book = _sessions.Load(user);
         var keepFrames = frameTimesMs.Count > 0;
         if (keepFrames)
@@ -103,10 +104,11 @@ public sealed partial class Engine
     }
 
     /// <summary>The findings among a game's results, each with the key of the PC checks row it shows as.</summary>
-    private static List<(string Key, Checks.CheckOutcome Outcome)> Found(Checks.PlayCheckResults results) =>
+    private static List<(string Key, string CheckId, Checks.CheckOutcome Outcome)> Found(Checks.PlayCheckResults results) =>
     [
         .. results.Outcomes
-            .SelectMany(check => check.Value.Select(outcome => (Key: outcome.Subject.Length == 0 ? check.Key : $"{check.Key}:{outcome.Subject}", Outcome: outcome)))
+            .SelectMany(check => check.Value.Select(outcome =>
+                (Key: outcome.Subject.Length == 0 ? check.Key : $"{check.Key}:{outcome.Subject}", CheckId: check.Key, Outcome: outcome)))
             .Where(found => found.Outcome.State == Checks.CheckState.Found),
     ];
 
@@ -114,11 +116,11 @@ public sealed partial class Engine
     /// A tray note for each urgent finding (a missing power cable, heavy heat throttling), posted once the game has closed
     /// and its session is kept; clicking it opens the finding on PC checks.
     /// </summary>
-    private void TellUrgent(IEnumerable<(string Key, Checks.CheckOutcome Outcome)> found)
+    private void TellUrgent(IEnumerable<(string Key, string CheckId, Checks.CheckOutcome Outcome)> found)
     {
         if (profileNotes is null)
             return;
-        foreach (var (key, outcome) in found.Where(f => f.Outcome.Urgent))
+        foreach (var (key, _, outcome) in found.Where(f => f.Outcome.Urgent))
             profileNotes.Post(new ProfileNote(user, ProfileNoteKind.Finding, outcome.Title, $"{outcome.Line} Click here to see what to do.")
             {
                 CheckKey = key,

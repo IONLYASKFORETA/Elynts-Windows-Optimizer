@@ -43,6 +43,16 @@ public enum CheckFixKind
     DisplaySettings,
     /// <summary>A BIOS guide, opened on the Overclocking page.</summary>
     BiosGuide,
+    /// <summary>
+    /// A program added to a game's profile, to close while the game runs: the game's profile opens in the editor with
+    /// it on the list, for the user to save.
+    /// </summary>
+    CloseInProfile,
+    /// <summary>
+    /// A program's uploads capped in a game's profile while the game runs: the game's profile opens in the editor with
+    /// the cap on it, for the user to save.
+    /// </summary>
+    CapUploadsInProfile,
 }
 
 /// <summary>
@@ -57,7 +67,14 @@ public sealed record CheckCost(string Affects, string? MeasuredRange = null, Sou
 /// <param name="Button">The fix button's words (on the row and in the detail pane), or null for advice alone.</param>
 /// <param name="TweakId">For a tweak fix: the tweak, or the pick-one option, the button opens.</param>
 /// <param name="GuideId">For a BIOS guide fix: the guide the button opens.</param>
-public sealed record CheckFix(CheckFixKind Kind, string HowTo, string? Button = null, string? TweakId = null, string? GuideId = null);
+public sealed record CheckFix(CheckFixKind Kind, string HowTo, string? Button = null, string? TweakId = null, string? GuideId = null)
+{
+    /// <summary>For a fix in a game's profile: the program to close or cap, by its .exe.</summary>
+    public string? App { get; init; }
+
+    /// <summary>For a fix in a game's profile: the game's .exe, whose profile it goes in.</summary>
+    public string? Game { get; init; }
+}
 
 /// <summary>Which PCs a check fits. A check that doesn't fit is skipped, so it lists nothing.</summary>
 /// <param name="DesktopsOnly">Laptops skip it (a laptop's built-in screen is meant to be on its integrated graphics).</param>
@@ -90,6 +107,12 @@ public sealed record CheckOutcome(string Subject, CheckState State, string Title
     /// Only a check that runs during a game sets it.
     /// </summary>
     public bool Urgent { get; init; }
+
+    /// <summary>
+    /// This one thing's own fixes, best first, where they differ from the check's own (a big transfer's depend on the
+    /// program). Only those that fit this PC are offered. Null for the check's own fix.
+    /// </summary>
+    public IReadOnlyList<CheckFix>? Fixes { get; init; }
 }
 
 /// <summary>A check's fix as the window shows it.</summary>
@@ -100,6 +123,12 @@ public sealed record FixView(CheckFixKind Kind, string HowTo, string? Button, st
 {
     /// <summary>For a BIOS guide fix, the guide to unfold on the Overclocking page.</summary>
     public string? GuideId { get; init; }
+
+    /// <summary>For a fix in a game's profile, the program to close or cap, by its .exe.</summary>
+    public string? App { get; init; }
+
+    /// <summary>For a fix in a game's profile, the game's .exe, whose profile opens.</summary>
+    public string? Game { get; init; }
 }
 
 /// <summary>One row of the PC checks page: one thing a check judged, with what it read, its cost, evidence and fix.</summary>
@@ -126,6 +155,12 @@ public sealed record CheckView(
 {
     /// <summary>A soft note rather than a loss, shown with a quieter mark.</summary>
     public bool Note { get; init; }
+
+    /// <summary>
+    /// Other fixes beside <see cref="Fix"/>, best first, each with its own button in the detail pane: a big transfer's
+    /// program can be closed or capped in the game's profile, or capped on Gaming. Empty for one fix.
+    /// </summary>
+    public IReadOnlyList<FixView> MoreFixes { get; init; } = [];
 }
 
 /// <summary>Every check that fits this PC, each thing it judged a row, in the catalogue's order.</summary>
