@@ -142,7 +142,7 @@ public sealed unsafe partial class WindowsDisplays : IDisplays
     /// Every working graphics chip by its adapter id. Software renderers are left out. Older Windows without DXCore
     /// gets no chips, so the cable check has nothing to judge rather than guessing.
     /// </summary>
-    private static Dictionary<long, GraphicsChip> ReadChips()
+    internal static Dictionary<long, GraphicsChip> ReadChips()
     {
         var chips = new Dictionary<long, GraphicsChip>();
         void* factory = null, list = null;

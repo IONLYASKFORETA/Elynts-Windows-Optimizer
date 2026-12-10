@@ -93,11 +93,21 @@ try
     builder.Services.AddSingleton(sp => new Elynt.Core.Connection.NetworkAdapters(
         new KernelNetworkEvents(sp.GetRequiredService<ILogger<KernelNetworkEvents>>()), new WindowsPinger(), new WindowsNetworkInterfaces()));
     // What is sampled beside every play session, for the checks that run during a game and each minute's temperatures
-    // and clocks: v1's sensor sources (best first), each GPU vendor's slowdown reasons, and Windows' event 37.
+    // and clocks: v1's sensor sources (best first), each GPU vendor's slowdown reasons and live PCIe link, Windows'
+    // event 37, which graphics chip the game runs on, the power source, memory, and the other programs' processor use.
+    // The counter readers are singletons so the host disposes their queries.
+    builder.Services.AddSingleton<WindowsGameGpuUse>();
+    builder.Services.AddSingleton<WindowsMemoryUse>();
     builder.Services.AddSingleton(sp => new Elynt.Core.Checks.PlayAdapters(
         [new NvmlSensors(sp.GetRequiredService<NvmlLibrary>()), new WindowsSensors()],
         [new Elynt.Core.Checks.NvidiaGpuSpeed(sp.GetRequiredService<NvmlLibrary>(), sp.GetRequiredService<NvapiDrs>())],
-        new WindowsCpuSpeedLimits()));
+        new WindowsCpuSpeedLimits())
+    {
+        GpuUse = sp.GetRequiredService<WindowsGameGpuUse>(),
+        Power = new WindowsPowerState(),
+        Memory = sp.GetRequiredService<WindowsMemoryUse>(),
+        Programs = new WindowsProgramCpu(),
+    });
     builder.Services.AddSingleton<Elynt.Core.Checks.IPlayCheckStore>(new Elynt.Core.Checks.JsonFilePlayCheckStore(ServicePaths.PlayChecks));
     // This PC's readings, whole-PC: the This PC host keeps them, and each window's Engine compares them.
     builder.Services.AddSingleton<Elynt.Core.Measuring.IThisPcStore>(new Elynt.Core.Measuring.JsonFileThisPcStore(ServicePaths.ThisPc));

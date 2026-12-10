@@ -36,9 +36,15 @@ internal sealed unsafe class PdhQuery : IDisposable
     }
 
     /// <summary>Each instance's value of a counter with a wildcard instance, at the last collection.</summary>
-    public static List<double> Many(nint counter)
+    public static List<double> Many(nint counter) => [.. Named(counter).Select(instance => instance.Value)];
+
+    /// <summary>
+    /// Each instance's name and value of a counter with a wildcard instance, at the last collection. The instances are
+    /// those there at that collection: a program that started since shows, one that closed doesn't.
+    /// </summary>
+    public static List<(string Name, double Value)> Named(nint counter)
     {
-        var values = new List<double>();
+        var values = new List<(string, double)>();
         if (counter == 0)
             return values;
         uint size = 0, count = 0;
@@ -52,7 +58,7 @@ internal sealed unsafe class PdhQuery : IDisposable
             var items = (PdhFmtCounterValueItem*)data;
             for (var i = 0; i < count; i++)
                 if (items[i].Value.CStatus == 0)
-                    values.Add(items[i].Value.DoubleValue);
+                    values.Add((Marshal.PtrToStringUni(items[i].Name) ?? "", items[i].Value.DoubleValue));
         }
         return values;
     }
