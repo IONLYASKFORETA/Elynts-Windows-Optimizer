@@ -112,7 +112,7 @@ sidebar folds to its icons and the detail pane narrows from 400 to 320.
   from `Widths`.
 - **No other page widths.** `WidthRuleTests` (App.Tests) fails on a MaxWidth of 600 px or more outside `Theme/`, and on
   a page the window shows that uses neither `PageColumn` nor `Widths`.
-- At 900 px every page is narrower than both widths, so the rule changes nothing there.
+- At 900 px every page is narrower than the rows width, so its rows and tables look as they did before the rule.
 
 ## Checking a change: the screenshot tour
 
