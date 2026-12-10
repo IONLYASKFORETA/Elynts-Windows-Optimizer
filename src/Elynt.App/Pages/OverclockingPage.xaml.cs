@@ -6,12 +6,19 @@ using Elynt.App.ViewModels;
 
 namespace Elynt.App.Pages;
 
-/// <summary>The Overclocking page: GPU and CPU tuning, sensors and BIOS guides. Its DataContext is the <see cref="ViewModels.MainViewModel"/>.</summary>
+/// <summary>
+/// The Overclocking page: GPU and CPU tuning, sensors and BIOS guides, in a second column on a wide page. Its
+/// DataContext is the <see cref="ViewModels.MainViewModel"/>.
+/// </summary>
 public partial class OverclockingPage : UserControl
 {
+    /// <summary>The page width from which two columns of the 760 px reading width fit side by side, with the gap between.</summary>
+    private const double TwoColumnsFrom = 2 * 760 + 24 + 8;
+
     public OverclockingPage()
     {
         InitializeComponent();
+        SizeChanged += (_, e) => FitColumns(e.NewSize.Width);
         DataContextChanged += (_, e) =>
         {
             if (e.OldValue is MainViewModel old)
@@ -31,6 +38,21 @@ public partial class OverclockingPage : UserControl
             if (GuideList.ItemContainerGenerator.ContainerFromItem(guide) is FrameworkElement fold)
                 fold.BringIntoView();
         });
+
+    /// <summary>
+    /// On a wide page, sensors and CPU tuning move into a second column beside GPU tuning, and the BIOS settings move up
+    /// under GPU tuning, rather than the page leaving most of a wide window empty.
+    /// </summary>
+    private void FitColumns(double width)
+    {
+        var twoColumns = width >= TwoColumnsFrom;
+        SecondColumn.Width = twoColumns ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        Grid.SetColumn(SensorsAndCpu, twoColumns ? 1 : 0);
+        Grid.SetRow(SensorsAndCpu, twoColumns ? 0 : 1);
+        Grid.SetRowSpan(SensorsAndCpu, twoColumns ? 2 : 1);
+        Grid.SetRow(BiosPanel, twoColumns ? 1 : 2);
+        SensorsAndCpu.Margin = twoColumns ? new Thickness(24, 0, 0, 0) : new Thickness(0);
+    }
 
     private void OpenLink(object sender, RequestNavigateEventArgs e) => Links.Open(e);
 }

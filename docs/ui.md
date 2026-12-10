@@ -68,7 +68,9 @@ rather than to the page's resources (CI fails on a colour outside `Theme/`).
   makes it `Button.Primary` while true (Drivers' Check until a newer driver is found, then Download and install).
   `SearchBox` (a TextBox with a search glyph) for every search and filter: its `AutomationProperties.Name` is also the
   hint text shown while it's empty, so give it one, and put the result count just under it ("12 apps"). `Meter` (thin
-  ProgressBar, Maximum 1). `NavItem` (sidebar). Plain TextBox, ComboBox, CheckBox, TabControl, ProgressBar, ScrollBar,
+  ProgressBar, Maximum 1). `Slider.FromDefault` (a setting's slider whose fill runs from its default point, marked on
+  the track, to its value; give it `theme:SliderFill.Origin="{Binding Default}"`); Overclocking's rows
+  (`Pages/TuningSliderRow`) pair it with a number box for an exact value. `NavItem` (sidebar). Plain TextBox, ComboBox, CheckBox, TabControl, ProgressBar, ScrollBar,
   ToolTip and ListView already match through FluentColors.xaml.
 - Dim text with `Text.Dim` or `Theme.TextDim`, never with Opacity.
 
@@ -81,6 +83,9 @@ sidebar folds to its icons and the detail pane narrows from 400 to 320.
 - Rows wrap their text; the switch or buttons on a row's right stay visible at 900 px, with no sideways scrolling.
 - Page content sits in the margin the window gives it (32,26,24,0). Row cards: Margin 0,0,0,6, Padding 16,12,
   CornerRadius 8.
+- Wide card pages use a second column rather than empty space: Home from a 1800 px page, Overclocking once two
+  760 px columns fit (sensors and CPU tuning beside GPU tuning and the BIOS settings). Both switch in code-behind
+  (`FitColumns`).
 
 ## Checking a change: the screenshot tour
 

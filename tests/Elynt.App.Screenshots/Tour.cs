@@ -14,6 +14,7 @@ using Elynt.Core.Cleanup;
 using Elynt.Core.Repair;
 using Elynt.Core.Search;
 using Elynt.Core.Tests;
+using Elynt.Core.Tuning;
 using Elynt.Core.Tweaks;
 
 namespace Elynt.App.Screenshots;
@@ -261,6 +262,27 @@ internal static partial class Tour
                 Shoot(window, folder, $"{name}-test-running", screen);
                 bufferbloat.Finish(last);
                 model.PcChecks.SelectedCheck = model.PcChecks.Checks[0];
+            }
+            // Sliders moved off their defaults (never applied), so each draws its fill from its default point: the GPU's
+            // core clock offset up from 0, a third of the way along; its clock cap down from its maximum; and a CPU limit
+            // down from its stock value. Then back, so the next size takes the same shots.
+            if (page == Sections.Overclocking)
+            {
+                var card = model.Gpu?.Gpus.FirstOrDefault() ?? throw new InvalidOperationException("The sample PC's GPU tuning didn't load.");
+                var offset = card.Controls.Single(s => s.Id == GpuControls.CoreClockOffset);
+                var cap = card.Controls.Single(s => s.Id == GpuControls.MaxClock);
+                var moved = new List<(TuningSliderViewModel Slider, int Was)> { (offset, offset.Value), (cap, cap.Value) };
+                offset.Value = offset.Default + 150;
+                cap.Value = cap.Max - (cap.Max - cap.Min) / 4;
+                if (model.Cpu?.Controls.FirstOrDefault(s => s.Default == s.Max && s.Max > s.Min) is { } limit)
+                {
+                    moved.Add((limit, limit.Value));
+                    limit.Value = limit.Max - (limit.Max - limit.Min) / 3;
+                }
+                await SettleAsync();
+                Shoot(window, folder, $"{name}-sliders-moved", screen);
+                foreach (var (slider, was) in moved)
+                    slider.Value = was;
             }
             // A clean part-way through, so the page draws its bar, from its steps alone: the tour never cleans (it would
             // empty the sample PC's list). Then scanned again, so the next size takes the same shots.

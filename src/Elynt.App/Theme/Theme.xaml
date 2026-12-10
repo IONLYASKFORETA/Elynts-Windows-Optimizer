@@ -667,6 +667,80 @@
         </Setter>
     </Style>
 
+    <!-- A setting's slider (Overclocking's tuning) whose fill runs from the setting's default to its value, with a mark at
+         the default, rather than from the left end: give the Slider theme:SliderFill.Origin="{Binding Default}". The
+         track is inset by half the thumb so the fill's ends meet the thumb's centre. -->
+    <Style x:Key="Slider.FromDefault" TargetType="Slider">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Slider">
+                    <Grid Height="22" Background="Transparent">
+                        <theme:SliderFill x:Name="Fill" Height="4" Margin="9,0" VerticalAlignment="Center"
+                                          Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" Value="{TemplateBinding Value}"
+                                          Origin="{Binding Path=(theme:SliderFill.Origin), RelativeSource={RelativeSource TemplatedParent}}"
+                                          Track="{StaticResource Theme.StrokeStrong}" Fill="{DynamicResource Theme.AccentWave}"
+                                          Mark="{StaticResource Theme.TextDim}" />
+                        <Track x:Name="PART_Track">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Command="{x:Static Slider.DecreaseLarge}" Focusable="False" IsTabStop="False" OverridesDefaultStyle="True">
+                                    <RepeatButton.Template>
+                                        <ControlTemplate TargetType="RepeatButton">
+                                            <Rectangle Fill="Transparent" />
+                                        </ControlTemplate>
+                                    </RepeatButton.Template>
+                                </RepeatButton>
+                            </Track.DecreaseRepeatButton>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton Command="{x:Static Slider.IncreaseLarge}" Focusable="False" IsTabStop="False" OverridesDefaultStyle="True">
+                                    <RepeatButton.Template>
+                                        <ControlTemplate TargetType="RepeatButton">
+                                            <Rectangle Fill="Transparent" />
+                                        </ControlTemplate>
+                                    </RepeatButton.Template>
+                                </RepeatButton>
+                            </Track.IncreaseRepeatButton>
+                            <Track.Thumb>
+                                <!-- A round thumb with an accent dot that grows under the mouse. -->
+                                <Thumb x:Name="Thumb" Width="18" Height="18" Focusable="False" OverridesDefaultStyle="True" Cursor="Hand"
+                                       Background="{StaticResource Theme.Surface2}" BorderBrush="{StaticResource Theme.StrokeStrong}">
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Grid>
+                                                <Ellipse Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1" />
+                                                <Ellipse x:Name="Dot" Width="10" Height="10" Fill="{DynamicResource Theme.AccentWave}" />
+                                            </Grid>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Dot" Property="Width" Value="12" />
+                                                    <Setter TargetName="Dot" Property="Height" Value="12" />
+                                                </Trigger>
+                                                <Trigger Property="IsDragging" Value="True">
+                                                    <Setter TargetName="Dot" Property="Width" Value="8" />
+                                                    <Setter TargetName="Dot" Property="Height" Value="8" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                        </Track>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Thumb" Property="BorderBrush" Value="{StaticResource Theme.Text}" />
+                        </Trigger>
+                        <!-- Locked until a warning is accepted (Intel): the fill and the thumb go grey. -->
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Fill" Property="Fill" Value="{StaticResource Theme.TextFaint}" />
+                            <Setter TargetName="Thumb" Property="Opacity" Value="0.5" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- A list row as a card (a tweak, an app, a startup item): a hover shade, and a red edge when selected. -->
     <Style x:Key="Row" TargetType="ListBoxItem">
         <Setter Property="Cursor" Value="Hand" />
