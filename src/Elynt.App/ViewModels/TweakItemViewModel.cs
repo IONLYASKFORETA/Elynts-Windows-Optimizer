@@ -199,24 +199,16 @@ public sealed class TweakItemViewModel(TweakView view, Func<TweakItemViewModel, 
     public bool HasSwitch => !View.PerGame && !IsChoice;
 
     /// <summary>
-    /// The state beside the detail pane's switch: "On", "Off", "Per game", "Not applicable". A pick-one row's choice
-    /// already shows which option is on, so it only says what that can't.
+    /// What the row says beside its labels and the detail pane beside its switch, or null for nothing. The switch (or a
+    /// pick-one row's choice) already shows on or off, so only what it can't: "Per game", "Not applicable" or
+    /// "Pending reboot".
     /// </summary>
-    public string StateText => View.PerGame ? "Per game" : !View.Applicable && View.State == TweakState.Off
-        ? "Not applicable"
-        : IsChoice ? (View.PendingReboot ? "Pending reboot" : "")
-        : (View.State == TweakState.On ? "On" : "Off") + (View.PendingReboot ? " · pending reboot" : "");
-
-    /// <summary>
-    /// What the row says beside its labels, or null for nothing. Its switch already shows on or off, so only what the
-    /// switch can't say.
-    /// </summary>
-    public string? RowStateText => View.PerGame ? "Per game"
+    public string? StateText => View.PerGame ? "Per game"
         : !View.Applicable && View.State == TweakState.Off ? "Not applicable"
         : View.PendingReboot ? "Pending reboot"
         : null;
 
-    public bool HasRowStateText => RowStateText is not null;
+    public bool HasStateText => StateText is not null;
 
     public bool PendingReboot => View.PendingReboot;
 

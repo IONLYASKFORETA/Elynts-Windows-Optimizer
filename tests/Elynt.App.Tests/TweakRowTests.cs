@@ -5,25 +5,25 @@ using Elynt.Core.Tweaks;
 namespace Elynt.App.Tests;
 
 /// <summary>
-/// A tweak's row in the tweak list: what it says beside its labels, and which header it sits under. The switch shows
-/// on or off, so the row doesn't say it again; the detail pane still does.
+/// A tweak's row in the tweak list: what it and the detail pane say beside its switch, and which header it sits under.
+/// The switch shows on or off, so neither says it again.
 /// </summary>
 public class TweakRowTests
 {
     [Fact]
-    public void A_row_that_is_on_says_nothing_beside_its_labels_while_the_detail_pane_says_on()
+    public void A_row_that_is_on_says_nothing_beside_its_switch_on_the_row_or_in_the_detail_pane()
     {
         var row = Row(Tweak(TweakState.On));
 
-        Assert.Equal((null, "On"), (row.RowStateText, row.StateText));
+        Assert.Equal((null, false), (row.StateText, row.HasStateText));
     }
 
     [Fact]
-    public void A_row_that_is_off_says_nothing_beside_its_labels_while_the_detail_pane_says_off()
+    public void A_row_that_is_off_says_nothing_beside_its_switch_on_the_row_or_in_the_detail_pane()
     {
         var row = Row(Tweak(TweakState.Off));
 
-        Assert.Equal((null, "Off"), (row.RowStateText, row.StateText));
+        Assert.Equal((null, false), (row.StateText, row.HasStateText));
     }
 
     [Fact]
@@ -31,7 +31,7 @@ public class TweakRowTests
     {
         var row = Row(Tweak(TweakState.On) with { PendingReboot = true });
 
-        Assert.Equal("Pending reboot", row.RowStateText);
+        Assert.Equal("Pending reboot", row.StateText);
     }
 
     [Fact]
@@ -39,7 +39,7 @@ public class TweakRowTests
     {
         var row = Row(Tweak(TweakState.Off) with { NotApplicableReason = "Needs an NVIDIA graphics card." });
 
-        Assert.Equal("Not applicable", row.RowStateText);
+        Assert.Equal("Not applicable", row.StateText);
     }
 
     [Fact]
@@ -47,7 +47,7 @@ public class TweakRowTests
     {
         var row = Row(Tweak(TweakState.Off) with { PerGame = true });
 
-        Assert.Equal("Per game", row.RowStateText);
+        Assert.Equal("Per game", row.StateText);
     }
 
     [Fact]
