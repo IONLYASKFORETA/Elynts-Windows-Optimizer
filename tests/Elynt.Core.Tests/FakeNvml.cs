@@ -101,6 +101,8 @@ public sealed class FakeNvml : INvml
 
     public NvmlPcieLinks PcieLinks(int card) => _cards[card].PcieLinks;
 
+    public (int Generation, int Width)? CurrentPcieLink(int card) => _cards[card].CurrentPcieLink;
+
     public NvmlBar1? Bar1(int card) => _cards[card].Bar1;
 
     public ulong? ClocksEventReasons(int card) => _cards[card].ClocksEventReasons;
@@ -144,6 +146,9 @@ public sealed class FakeNvml : INvml
 
         /// <summary>Its best PCIe links; none reported until set.</summary>
         public NvmlPcieLinks PcieLinks { get; set; } = new(null, null, null);
+
+        /// <summary>Its live PCIe link; not reported until set.</summary>
+        public (int Generation, int Width)? CurrentPcieLink { get; set; }
 
         /// <summary>Its BAR1 window and memory; not reported until set.</summary>
         public NvmlBar1? Bar1 { get; set; }

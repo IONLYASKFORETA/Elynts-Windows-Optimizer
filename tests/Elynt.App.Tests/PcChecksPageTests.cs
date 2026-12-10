@@ -62,7 +62,8 @@ public sealed class PcChecksPageTests : IAsyncLifetime
         Assert.Equal(
             [
                 "LG 27GL850 runs at 60 Hz", "Variable refresh rate is off", "The slot holds the card back to PCIe 3.0 x16",
-                "NVIDIA GeForce RTX 3080 throttled from heat in VALORANT", "The Witcher 3: Wild Hunt is on a hard drive",
+                "NVIDIA GeForce RTX 3080 throttled from heat in VALORANT", "iCUE.exe kept the processor busy in VALORANT",
+                "The Witcher 3: Wild Hunt is on a hard drive",
                 "Microsoft OneDrive uploaded 1.2 GB during your last VALORANT match",
             ],
             Titles(page, PcChecksPageViewModel.FoundSection));
@@ -155,13 +156,17 @@ public sealed class PcChecksPageTests : IAsyncLifetime
         Assert.Equal(
             [
                 (CheckFixKind.DisplaySettings, null), (CheckFixKind.Tweak, Sections.Gaming), (CheckFixKind.BiosGuide, Sections.Overclocking),
-                (CheckFixKind.CloseInProfile, null),
+                (CheckFixKind.CloseInProfile, null), (CheckFixKind.CloseInProfile, null),
             ],
             _fixes.Select(f => (f.Kind, f.Page)));
         Assert.Equal(GamingTweaks.VariableRefreshRateOn.Id, _fixes[1].TweakId);
         Assert.Equal(Elynt.Core.Bios.BiosGuideIds.PcieSlot, _fixes[2].GuideId);
-        Assert.Equal((@"C:\Users\aden\AppData\Local\Microsoft\OneDrive\OneDrive.exe", @"C:\Riot Games\VALORANT\live\VALORANT.exe"),
-            (_fixes[3].App, _fixes[3].Game));
+        Assert.Equal(
+            [
+                (@"C:\Program Files\Corsair\Corsair iCUE5 Software\iCUE.exe", @"C:\Riot Games\VALORANT\live\VALORANT.exe"),
+                (@"C:\Users\aden\AppData\Local\Microsoft\OneDrive\OneDrive.exe", @"C:\Riot Games\VALORANT\live\VALORANT.exe"),
+            ],
+            _fixes.Skip(3).Select(f => (f.App, f.Game)));
     }
 
     [Fact(Timeout = 10_000)]

@@ -20,6 +20,7 @@
 #include "SDK/Include/IGPUTuning.h"
 #include "SDK/Include/IGPUTuning1.h"
 #include "SDK/Include/ISmartAccessMemory.h"
+#include "SDK/Include/IPerformanceMonitoring.h"
 
 #include <windows.h>
 #include <atomic>
@@ -44,6 +45,10 @@ namespace
     // For the PC checks: whether the GPU is a graphics card, and its Smart Access Memory (AMD's Resizable BAR).
     // sam: 0 unknown (this driver's ADLX has no Smart Access Memory interface), 1 on, 2 off, 3 not supported.
     struct Links { int discrete; int sam; };
+
+    // For the checks during a game: the GPU's edge and hotspot temperatures in degrees C, the top of the range ADLX
+    // reports for each, its graphics clock in MHz and its usage in percent. Each is -1 when the driver doesn't report it.
+    struct Speed { double temperature; double hotspot; double temperatureMax; double hotspotMax; int clockMhz; double usage; };
 
     // The 3D graphics settings, numbered as the managed side numbers them (src/Elynt.Core/Drivers/AmdAdlxSettings.cs).
     enum Setting3dKind { AntiLag = 0, Chill = 1, Boost = 2, EnhancedSync = 3, WaitForVerticalRefresh = 4, FrameRateTargetControl = 5 };
@@ -426,6 +431,45 @@ extern "C"
         return ADLX_OK;
     }
 
+    // The GPU's temperatures, clock and usage from ADLX's performance monitoring, with the tops of its temperature ranges,
+    // for the checks during a game. ADLX gives no reason for a slowdown, so the service judges heat from these.
+    static ADLX_RESULT impl_elynt_adlx_gpu_speed(int index, Speed* out)
+    {
+        out->temperature = out->hotspot = out->temperatureMax = out->hotspotMax = out->usage = -1;
+        out->clockMhz = -1;
+        IADLXGPUPtr gpu;
+        ADLX_RESULT res = Gpu(index, gpu);
+        if (ADLX_FAILED(res)) return res;
+        IADLXPerformanceMonitoringServicesPtr perf;
+        res = g_adlx.GetSystemServices()->GetPerformanceMonitoringServices(&perf);
+        if (ADLX_FAILED(res)) return res;
+
+        IADLXGPUMetricsSupportPtr support;
+        if (ADLX_SUCCEEDED(perf->GetSupportedGPUMetrics(gpu, &support)) && support)
+        {
+            adlx_bool supported = false;
+            adlx_int min = 0, max = 0;
+            if (ADLX_SUCCEEDED(support->IsSupportedGPUTemperature(&supported)) && supported &&
+                ADLX_SUCCEEDED(support->GetGPUTemperatureRange(&min, &max)))
+                out->temperatureMax = max;
+            supported = false;
+            if (ADLX_SUCCEEDED(support->IsSupportedGPUHotspotTemperature(&supported)) && supported &&
+                ADLX_SUCCEEDED(support->GetGPUHotspotTemperatureRange(&min, &max)))
+                out->hotspotMax = max;
+        }
+
+        IADLXGPUMetricsPtr metrics;
+        res = perf->GetCurrentGPUMetrics(gpu, &metrics);
+        if (ADLX_FAILED(res)) return res;
+        adlx_double value = 0;
+        if (ADLX_SUCCEEDED(metrics->GPUTemperature(&value))) out->temperature = value;
+        if (ADLX_SUCCEEDED(metrics->GPUHotspotTemperature(&value))) out->hotspot = value;
+        if (ADLX_SUCCEEDED(metrics->GPUUsage(&value))) out->usage = value;
+        adlx_int clock = 0;
+        if (ADLX_SUCCEEDED(metrics->GPUClockSpeed(&clock))) out->clockMhz = clock;
+        return ADLX_OK;
+    }
+
     // The GPU's Plug and Play instance id, for reading its PCIe links from Windows.
     static ADLX_RESULT impl_elynt_adlx_gpu_pnp(int index, char* buffer, int length)
     {
@@ -606,6 +650,7 @@ extern "C"
     __declspec(dllexport) int elynt_adlx_auto(int index, int kind, int timeoutMs) { return Code(impl_elynt_adlx_auto(index, kind, timeoutMs)); }
     __declspec(dllexport) int elynt_adlx_gpu_links(int index, Links* out) { return Code(impl_elynt_adlx_gpu_links(index, out)); }
     __declspec(dllexport) int elynt_adlx_gpu_pnp(int index, char* buffer, int length) { return Code(impl_elynt_adlx_gpu_pnp(index, buffer, length)); }
+    __declspec(dllexport) int elynt_adlx_gpu_speed(int index, Speed* out) { return Code(impl_elynt_adlx_gpu_speed(index, out)); }
     __declspec(dllexport) int elynt_adlx_3d_get(int kind, Setting3d* out) { return Code(impl_elynt_adlx_3d_get(kind, out)); }
     __declspec(dllexport) int elynt_adlx_3d_set(int kind, int enabled, int value) { return Code(impl_elynt_adlx_3d_set(kind, enabled, value)); }
     __declspec(dllexport) int elynt_adlx_3d_changes(long long* count) { return Code(impl_elynt_adlx_3d_changes(count)); }

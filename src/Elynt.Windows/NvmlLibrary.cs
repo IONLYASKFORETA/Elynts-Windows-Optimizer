@@ -201,6 +201,18 @@ public sealed unsafe class NvmlLibrary : INvml, IDisposable
         }
     }
 
+    public (int Generation, int Width)? CurrentPcieLink(int card)
+    {
+        lock (_gate)
+        {
+            var device = Handle(card);
+            return Unsigned(device, "nvmlDeviceGetCurrPcieLinkGeneration") is { } generation &&
+                   Unsigned(device, "nvmlDeviceGetCurrPcieLinkWidth") is { } width
+                ? (generation, width)
+                : null;
+        }
+    }
+
     public NvmlBar1? Bar1(int card)
     {
         lock (_gate)

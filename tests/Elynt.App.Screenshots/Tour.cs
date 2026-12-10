@@ -359,13 +359,15 @@ internal static partial class Tour
                 }
                 // The graphics card's finding, so the pane draws a BIOS guide fix, a row with a measured cost
                 // (Resizable BAR on NVIDIA), so it draws the measured range and its source, a finding from the last game,
-                // and the last game's big transfer, so it draws a finding's other fix buttons.
+                // the last game's big transfer, so it draws a finding's other fix buttons, and the program that kept the
+                // processor busy in it, with what else it read.
                 foreach (var (shot, row) in new[]
                          {
                              ("bios-guide-fix", model.PcChecks.Checks.FirstOrDefault(c => c.IsFound && c.View.Fix.Kind == CheckFixKind.BiosGuide)),
                              ("measured-cost", model.PcChecks.Checks.FirstOrDefault(c => c.HasMeasuredCost)),
                              ("in-game-finding", model.PcChecks.Checks.FirstOrDefault(c => c.IsFound && c.View.CheckId == PlayChecks.GpuThrottling.Id)),
                              ("big-transfer", model.PcChecks.Checks.FirstOrDefault(c => c.IsFound && c.View.CheckId == PlayChecks.BigTransfers.Id && c.MoreFixes.Count > 0)),
+                             ("background-program", model.PcChecks.Checks.FirstOrDefault(c => c.IsFound && c.View.CheckId == PlayChecks.BackgroundCpu.Id)),
                          })
                 {
                     model.PcChecks.SelectedCheck = row ?? throw new InvalidOperationException($"The sample PC's PC checks have no row for {shot}.");

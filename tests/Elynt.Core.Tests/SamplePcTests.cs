@@ -306,19 +306,22 @@ public sealed class SamplePcTests : IDisposable
     }
 
     [Fact]
-    public void The_last_game_found_heat_throttling_and_the_processor_kept_its_speed()
+    public void The_last_game_found_heat_throttling_and_a_busy_background_program_and_the_rest_kept_up()
     {
         var engine = NewEngine();
 
         var checks = engine.ListChecks(SamplePc.Displays().Readings()).Checks;
-        Assert.Equal(
-            [(CheckState.Found, "NVIDIA GeForce RTX 3080 throttled from heat in VALORANT")],
-            checks.Where(c => c.CheckId == PlayChecks.GpuThrottling.Id).Select(c => (c.State, c.Title)));
-        Assert.Equal(
-            [(CheckState.Ok, "No processor throttling in your last game")],
-            checks.Where(c => c.CheckId == PlayChecks.CpuThrottling.Id).Select(c => (c.State, c.Title)));
+        (CheckState, string)[] Rows(CheckDefinition check) => [.. checks.Where(c => c.CheckId == check.Id).Select(c => (c.State, c.Title))];
+        Assert.Equal([(CheckState.Found, "NVIDIA GeForce RTX 3080 throttled from heat in VALORANT")], Rows(PlayChecks.GpuThrottling));
+        Assert.Equal([(CheckState.Found, "iCUE.exe kept the processor busy in VALORANT")], Rows(PlayChecks.BackgroundCpu));
+        Assert.Equal([(CheckState.Ok, "No processor throttling in your last game")], Rows(PlayChecks.CpuThrottling));
+        Assert.Equal([(CheckState.Ok, "NVIDIA GeForce RTX 3080 kept its full PCIe link while it worked")], Rows(PlayChecks.PcieUnderLoad));
+        Assert.Equal([(CheckState.Ok, "Full power in your last game")], Rows(PlayChecks.PowerSaving));
+        Assert.Equal([(CheckState.Ok, "Memory to spare in your last game")], Rows(PlayChecks.RunningOutOfMemory));
+        // Its hardware doesn't count two graphics chips, so the check doesn't fit it.
+        Assert.Empty(Rows(PlayChecks.IntegratedGpu));
         var valorant = engine.GetGameReport(engine.ListResults().Games.Single(g => g.Name == "VALORANT").GameId);
-        Assert.Equal(["NVIDIA GeForce RTX 3080 throttled from heat in VALORANT"], valorant.Sessions[0].Marks);
+        Assert.Equal(["NVIDIA GeForce RTX 3080 throttled from heat in VALORANT", "iCUE.exe kept the processor busy in VALORANT"], valorant.Sessions[0].Marks);
     }
 
     [Fact]

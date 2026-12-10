@@ -53,7 +53,12 @@ public sealed class NvidiaGpuSpeed(INvml nvml, INvidiaPerfDecrease? nvapi = null
             slowdowns |= GpuSlowdowns.PowerCable;
         if ((decrease & AcToBattery) != 0)
             slowdowns |= GpuSlowdowns.Battery;
+        var best = nvml.PcieLinks(card.Index);
         return new GpuSpeedReading($"nvidia:{card.Uuid}", card.Name, GpuVendor.Nvidia, slowdowns,
-            values.TemperatureC, ClockMHz: values.GraphicsClockMHz, LoadPercent: values.UtilizationPercent);
+            values.TemperatureC, ClockMHz: values.GraphicsClockMHz, LoadPercent: values.UtilizationPercent)
+        {
+            Link = nvml.CurrentPcieLink(card.Index) is var (generation, width) ? new PcieLink(generation, width) : null,
+            BestLink = best.MaxGeneration is { } reached ? new PcieLink(reached, best.MaxWidth) : null,
+        };
     }
 }
