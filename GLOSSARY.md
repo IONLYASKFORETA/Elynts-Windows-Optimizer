@@ -116,6 +116,4 @@ _Avoid_: score, boost, benchmark (for our own measurements)
 
 **Connection check**: the ping, jitter and loss the app measures to the router, the ISP and the game's server during a play session, with a plain-words diagnosis of where the problem is.
 
-**Pick-one choice**: a set of tweaks of which at most one is on, such as the power plan. It shows as one row, and choosing one undoes the app's change for the one before.
-
 **Long job**: a command that runs for minutes (a driver install, a stress test, a repair). It has its own connection to the service, the long-job connection, so the rest of the window keeps working, and its page shows a dot in the sidebar. The long jobs are driver installs, the CPU stress test, PawnIO installs and uninstalls, driver cleans and restores, repairs, and cleanup scans and cleans; the driver latency test, Check my connection, the bufferbloat test and spot test runs are long jobs too. If the connection is lost part-way, the page says the app can't tell whether anything was changed.
