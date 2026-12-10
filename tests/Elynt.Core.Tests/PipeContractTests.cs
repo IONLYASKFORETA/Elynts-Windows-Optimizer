@@ -24,7 +24,15 @@ using Elynt.Core.UpdateControl;
 
 namespace Elynt.Core.Tests;
 
+/// <summary>
+/// Runs the pipe contract tests on their own, after the rest. Each connection waits for the test server to listen
+/// again, which takes a free thread; on a small CI machine the other tests' work kept them all busy past the wait.
+/// </summary>
+[CollectionDefinition(nameof(PipeContractTests), DisableParallelization = true)]
+public sealed class PipeContractTestsRunAlone;
+
 /// <summary>The UI's client and the service's host carry every Engine command unchanged.</summary>
+[Collection(nameof(PipeContractTests))]
 public sealed class PipeContractTests : IAsyncLifetime
 {
     private readonly string _pipeName = $"elynt-test-{Guid.NewGuid():N}";
