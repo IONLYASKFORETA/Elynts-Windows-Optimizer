@@ -191,8 +191,9 @@ public sealed class PcChecksPageViewModel(
     }
 
     /// <summary>
-    /// Runs every check: when the window connects, and after a monitor, graphics or driver change. A run asked for
-    /// while one is going runs once more after it, so the last change is always the one shown.
+    /// Runs every check: when the window connects, after a monitor, graphics or driver change, and after a measured game
+    /// closes, whose in-game findings it then lists. A run asked for while one is going runs once more after it, so the
+    /// last change is always the one shown.
     /// </summary>
     public Task RunAsync()
     {
@@ -242,14 +243,26 @@ public sealed class PcChecksPageViewModel(
 
     /// <summary>
     /// Selects a row or a test's card by its key, e.g. a finding or a test not run opened from Home. A key the page
-    /// doesn't list leaves the selection.
+    /// doesn't list yet, such as a tray note's finding from the game that just closed, runs the checks again and is
+    /// selected once they list it; one they still don't list leaves the selection.
     /// </summary>
-    public void Select(string key)
+    public async Task SelectAsync(string key)
+    {
+        if (TrySelect(key))
+            return;
+        await RunAsync();
+        TrySelect(key);
+    }
+
+    private bool TrySelect(string key)
     {
         if (Checks.FirstOrDefault(c => c.Key == key) is { } row)
             SelectedCheck = row;
         else if (Tests.FirstOrDefault(t => t.Key == key) is { } test)
             SelectedTest = test;
+        else
+            return false;
+        return true;
     }
 
     /// <summary>"This is on purpose": the finding moves under Dismissed until its reading changes.</summary>

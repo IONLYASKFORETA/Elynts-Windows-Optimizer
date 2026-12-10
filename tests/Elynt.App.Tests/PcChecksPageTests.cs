@@ -108,7 +108,7 @@ public sealed class PcChecksPageTests : IAsyncLifetime
         var witcher = page.Checks.Single(c => c.Title.Contains("Witcher"));
         Assert.Contains(findings, f => f.Opens == new PageTarget(PcChecksPageViewModel.Page, witcher.Key));
 
-        page.Select(witcher.Key);
+        await page.SelectAsync(witcher.Key).WaitAsync(TestContext.Current.CancellationToken);
         Assert.Same(witcher, page.SelectedCheck);
     }
 
@@ -186,6 +186,23 @@ public sealed class PcChecksPageTests : IAsyncLifetime
     }
 
     [Fact(Timeout = 10_000)]
+    public async Task Opening_a_finding_the_list_doesnt_have_yet_runs_the_checks_again_and_selects_it()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var key = (await RunAsync(ct)).Checks.Single(c => c.Title == "LG 27GL850 runs at 60 Hz").Key;
+        var displays = SamplePc.Displays();
+        displays.Fails = new InvalidOperationException("Windows wouldn't list the monitors.");
+        var page = await RunAsync(ct, displays);
+        Assert.DoesNotContain(page.Checks, c => c.Key == key);
+        // Found since the list was read, as a tray note's finding from the game that just closed is.
+        displays.Fails = null;
+
+        await page.SelectAsync(key).WaitAsync(ct);
+
+        Assert.Equal(key, page.SelectedCheck?.Key);
+    }
+
+    [Fact(Timeout = 10_000)]
     public async Task Monitors_the_window_cant_read_make_the_display_checks_cant_tell_and_the_rest_still_run()
     {
         var displays = SamplePc.Displays();
@@ -220,7 +237,7 @@ public sealed class PcChecksPageTests : IAsyncLifetime
         var page = await RunAsync(TestContext.Current.CancellationToken);
         var bufferbloat = page.Tests.Single(test => test.Id == TestIds.Bufferbloat);
 
-        page.Select(bufferbloat.Key);
+        await page.SelectAsync(bufferbloat.Key).WaitAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal((bufferbloat, null), (page.SelectedTest, page.SelectedCheck));
         var result = Assert.IsType<TestOutcome>(bufferbloat.Result);

@@ -183,12 +183,27 @@ public sealed partial class InGameCheckTests : IDisposable
         Close();
 
         var row = Row(PlayChecks.GpuThrottling);
-        var note = Assert.Single(_notes.Take(User));
+        var note = Assert.Single(_notes.Take(User), n => n.Kind == ProfileNoteKind.Finding);
 
         Assert.Empty(midGame);
         Assert.Equal((CheckState.Found, $"{Rtx} is missing a power cable"), (row.State, row.Title));
         Assert.Equal((ProfileNoteKind.Finding, $"{Rtx} is missing a power cable", row.Key), (note.Kind, note.Title, note.CheckKey));
         Assert.Empty(_notes.Take(User));
+    }
+
+    [Fact]
+    public void Once_the_game_closes_the_window_is_told_to_run_its_PC_checks_again_with_nothing_to_show()
+    {
+        Start(Minutes(10));
+        Playing(Minutes(10));
+        var midGame = _notes.Take(User);
+        Close();
+
+        var note = Assert.Single(_notes.Take(User));
+
+        Assert.Empty(midGame);
+        // Its findings, if any, are on PC checks now: a window left open, or in the tray, lists them once it reads them again.
+        Assert.Equal((ProfileNoteKind.PlayChecked, "cs2"), (note.Kind, note.Title));
     }
 
     [Theory]

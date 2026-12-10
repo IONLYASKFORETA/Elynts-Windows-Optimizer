@@ -18,6 +18,11 @@ public enum ProfileNoteKind
     /// game closed. It reaches the tray behind its own switch; clicking it opens the finding on PC checks.
     /// </summary>
     Finding,
+    /// <summary>
+    /// A measured game closed and the checks that run during a game judged it. Nothing is shown: the window runs its PC
+    /// checks again, so a window left open or in the tray lists what they found.
+    /// </summary>
+    PlayChecked,
 }
 
 /// <summary>A quiet tray note about a per-game profile or a game's result, for one user.</summary>

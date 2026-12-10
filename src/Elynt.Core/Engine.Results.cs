@@ -104,6 +104,8 @@ public sealed partial class Engine
             session.Game, user, session.Totals?.Minutes ?? 0, session.Failure is null ? "" : $", failed: {session.Failure}");
         TellVerdict(session.GameId);
         TellUrgent(found);
+        if (play is not null)
+            profileNotes?.Post(new ProfileNote(user, ProfileNoteKind.PlayChecked, session.Game, ""));
         FinishOnOffTest(session);
     }
 

@@ -82,7 +82,7 @@ public sealed class TestCardTests : IAsyncLifetime
         Assert.All(page.TestsNotRun, item => Assert.Equal((WorthALookKind.NotRun, "Open in PC checks"), (item.Kind, item.Button)));
         Assert.All(page.Tests, test => Assert.Equal(("Not run yet", true), (test.Line, test.NotRun)));
 
-        page.Select(page.TestsNotRun[1].Opens.RowId!);
+        await page.SelectAsync(page.TestsNotRun[1].Opens.RowId!).WaitAsync(TestContext.Current.CancellationToken);
 
         Assert.Same(page.Tests[1], page.SelectedTest);
         Assert.Null(page.SelectedCheck);

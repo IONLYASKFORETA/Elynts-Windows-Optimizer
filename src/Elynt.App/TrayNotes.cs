@@ -14,7 +14,8 @@ namespace Elynt.App;
 /// and, when there are any, shows a note; clicking the note turns them off (reversibly, like Task Manager). Every few
 /// seconds it collects the service's notes about per-game profiles, games' results and urgent findings from the last
 /// game; clicking a result's note opens the game on Results, a finding's opens it on PC checks, and a profile problem
-/// that offers a tweak instead (a game's priority from its next launch) opens that tweak on Gaming.
+/// that offers a tweak instead (a game's priority from its next launch) opens that tweak on Gaming. Word that a measured
+/// game closed shows nothing: the PC checks run again, so they list its in-game findings.
 /// </summary>
 public sealed class TrayNotes : IDisposable
 {
@@ -30,16 +31,19 @@ public sealed class TrayNotes : IDisposable
     private readonly DispatcherTimer _profileTimer;
     private readonly Func<EnginePipeClient?> _client;
     private readonly Action<PageTarget> _open;
+    private readonly Func<Task> _gameClosed;
     private IReadOnlyList<StartupItemView> _shown = [];
     // What clicking the note last shown opens (the Undo history's drift, a game on Results), or null for nothing.
     private Action? _clicked;
 
     /// <param name="open">Shows the window with a page open and its row selected.</param>
-    public TrayNotes(StartupPageViewModel startup, Action showWindow, Func<EnginePipeClient?> client, Action<PageTarget> open)
+    /// <param name="gameClosed">Runs the PC checks again after a measured game closed.</param>
+    public TrayNotes(StartupPageViewModel startup, Action showWindow, Func<EnginePipeClient?> client, Action<PageTarget> open, Func<Task> gameClosed)
     {
         _startup = startup;
         _client = client;
         _open = open;
+        _gameClosed = gameClosed;
         _icon = new Forms.NotifyIcon
         {
             Icon = AppIcon(),
@@ -88,7 +92,10 @@ public sealed class TrayNotes : IDisposable
 
         var results = notes.Where(n => n.Kind == ProfileNoteKind.Verdict).ToList();
         var findings = notes.Where(n => n.Kind == ProfileNoteKind.Finding).ToList();
-        var shown = notes.Except(results).Except(findings)
+        var closed = notes.Where(n => n.Kind == ProfileNoteKind.PlayChecked).ToList();
+        if (closed.Count > 0)
+            _ = _gameClosed();
+        var shown = notes.Except(results).Except(findings).Except(closed)
             .Where(n => TrayNoteSettings.Current.Profiles.IsOn || n.Kind == ProfileNoteKind.Problem).ToList();
         if (shown.Count > 0)
         {

@@ -82,7 +82,7 @@ public partial class MainWindow : Window
         Loaded += async (_, _) =>
         {
             await _model.ConnectAsync();
-            _tray = new TrayNotes(_model.Startup, ShowFromTray, () => _model.Client, OpenFromTray);
+            _tray = new TrayNotes(_model.Startup, ShowFromTray, () => _model.Client, OpenFromTray, _model.RecheckAsync);
             // The first look after connecting takes note of what is already there.
             await _tray.CheckAsync();
             // The first look at the graphics drivers' changes only takes note: the drift check just after covers those.
