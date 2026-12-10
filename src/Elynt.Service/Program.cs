@@ -100,7 +100,11 @@ try
     builder.Services.AddSingleton<WindowsMemoryUse>();
     builder.Services.AddSingleton(sp => new Elynt.Core.Checks.PlayAdapters(
         [new NvmlSensors(sp.GetRequiredService<NvmlLibrary>()), new WindowsSensors()],
-        [new Elynt.Core.Checks.NvidiaGpuSpeed(sp.GetRequiredService<NvmlLibrary>(), sp.GetRequiredService<NvapiDrs>())],
+        [
+            new Elynt.Core.Checks.NvidiaGpuSpeed(sp.GetRequiredService<NvmlLibrary>(), sp.GetRequiredService<NvapiDrs>()),
+            sp.GetRequiredService<IgclGpuTuning>(),
+            sp.GetRequiredService<AdlxGpuTuning>(),
+        ],
         new WindowsCpuSpeedLimits())
     {
         GpuUse = sp.GetRequiredService<WindowsGameGpuUse>(),

@@ -49,6 +49,16 @@ namespace
         int width;
     };
 
+    // For the checks during a game: the GPU's actual clock in MHz (-1 when the driver doesn't say), IGCL's throttle
+    // reasons for that clock (ctl_freq_throttle_reason_flags_t, 0 when none or unknown), and the GPU's temperature in
+    // degrees C (-1000 when the driver doesn't say).
+    struct Speed
+    {
+        double actualMhz;
+        unsigned int throttleReasons;
+        double temperatureC;
+    };
+
     // For the driver settings: one 3D feature as the driver reports it. carried is 1 when its value fits the one
     // whole number elynt_igcl_3d_get and elynt_igcl_3d_set carry.
     struct Feature3d
@@ -391,6 +401,55 @@ extern "C"
         out->barEnabled = props.resizable_bar_enabled ? 1 : 0;
         out->gen = props.maxSpeed.gen;
         out->width = props.maxSpeed.width;
+        return 0;
+    }
+
+    // Only reads, for the checks during a game: the GPU frequency domain's state and the GPU temperature sensor.
+    __declspec(dllexport) int elynt_igcl_speed(int index, Speed* out)
+    {
+        auto gpu = Gpu(index);
+        if (!gpu || !out) return CTL_RESULT_ERROR_INVALID_ARGUMENT;
+        out->actualMhz = -1;
+        out->throttleReasons = 0;
+        out->temperatureC = -1000;
+
+        uint32_t count = 0;
+        ctl_result_t res = ctlEnumFrequencyDomains(gpu, &count, nullptr);
+        if (res != CTL_RESULT_SUCCESS) return Code(res);
+        std::vector<ctl_freq_handle_t> domains(count);
+        res = ctlEnumFrequencyDomains(gpu, &count, domains.data());
+        if (res != CTL_RESULT_SUCCESS) return Code(res);
+        for (uint32_t i = 0; i < count; i++)
+        {
+            ctl_freq_properties_t props;
+            std::memset(&props, 0, sizeof(props));
+            props.Size = sizeof(props);
+            if (ctlFrequencyGetProperties(domains[i], &props) != CTL_RESULT_SUCCESS || props.type != CTL_FREQ_DOMAIN_GPU) continue;
+            ctl_freq_state_t state;
+            std::memset(&state, 0, sizeof(state));
+            state.Size = sizeof(state);
+            res = ctlFrequencyGetState(domains[i], &state);
+            if (res != CTL_RESULT_SUCCESS) return Code(res);
+            out->actualMhz = state.actual;
+            out->throttleReasons = static_cast<unsigned int>(state.throttleReasons);
+            break;
+        }
+
+        // The temperature is a bonus: a driver without a GPU sensor still gives the throttle reasons.
+        count = 0;
+        if (ctlEnumTemperatureSensors(gpu, &count, nullptr) != CTL_RESULT_SUCCESS || count == 0) return 0;
+        std::vector<ctl_temp_handle_t> sensors(count);
+        if (ctlEnumTemperatureSensors(gpu, &count, sensors.data()) != CTL_RESULT_SUCCESS) return 0;
+        for (uint32_t i = 0; i < count; i++)
+        {
+            ctl_temp_properties_t props;
+            std::memset(&props, 0, sizeof(props));
+            props.Size = sizeof(props);
+            if (ctlTemperatureGetProperties(sensors[i], &props) != CTL_RESULT_SUCCESS || props.type != CTL_TEMP_SENSORS_GPU) continue;
+            double temperature = 0;
+            if (ctlTemperatureGetState(sensors[i], &temperature) == CTL_RESULT_SUCCESS) out->temperatureC = temperature;
+            break;
+        }
         return 0;
     }
 
