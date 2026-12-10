@@ -665,6 +665,18 @@ public sealed class PipeContractTests : IAsyncLifetime
     }
 
     [Fact(Timeout = 10_000)]
+    public async Task GetThisPcReport_arrives_unchanged()
+    {
+        var report = await _client.GetThisPcReportAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal("GetThisPcReport", _engine.LastCall);
+        AssertSameJson(_engine.GetThisPcReport(), report);
+        Assert.Equal((Verdict.Better, PcMeasure.BootTime, 33.0),
+            (report.BootTime.Newest?.Verdict, report.BootTime.Newest?.Ranges[0].Measure, report.BootTime.Newest?.Ranges[0].Range.After));
+        Assert.Equal(("Game update to 2.31.0.0", 2, 2), (report.BackgroundLoad.StartedAgain?.What, report.BackgroundLoad.Comparisons[0].More, report.FastStartups));
+    }
+
+    [Fact(Timeout = 10_000)]
     public async Task ListResultsByChange_arrives_unchanged()
     {
         var changes = await _client.ListResultsByChangeAsync(TestContext.Current.CancellationToken);
@@ -1214,15 +1226,16 @@ public sealed class PipeContractTests : IAsyncLifetime
     public void Every_engine_command_has_a_client_method()
     {
         // Commands only the service's own hosts call (weekly cleaning; the profile run commands come from
-        // IProfileEngine, and the session recorder's from IRecordingEngine): a user must not be able to trigger them
-        // over the pipe.
+        // IProfileEngine, the session recorder's from IRecordingEngine, and This PC's readings from IThisPcRecording): a
+        // user must not be able to trigger them over the pipe.
         string[] serviceOnly = [nameof(IEngine.RunWeeklyCleanupIfDueAsync)];
         var commands = typeof(IEngine).GetMethods().Select(m => m.Name.EndsWith("Async") ? m.Name : m.Name + "Async").Except(serviceOnly);
         var clientMethods = typeof(EnginePipeClient).GetMethods().Select(m => m.Name);
 
         Assert.Empty(commands.Except(clientMethods));
         Assert.DoesNotContain(clientMethods, m => serviceOnly.Contains(m) ||
-            m is "StartProfileAsync" or "StopProfileAsync" or "RecoverTemporaryChangesAsync" or "MeasuredGameForAsync" or "SavePlaySessionAsync");
+            m is "StartProfileAsync" or "StopProfileAsync" or "RecoverTemporaryChangesAsync" or "MeasuredGameForAsync" or "SavePlaySessionAsync"
+                or "RecordBackgroundLoadAsync" or "RecordBootsAsync");
     }
 
     private sealed class SyncProgress(Action<InstallProgress> report) : IProgress<InstallProgress>
@@ -1464,6 +1477,34 @@ public sealed class PipeContractTests : IAsyncLifetime
                 StartedAgain = Update,
                 WithoutBefore = [new("gaming.game-mode-on", "Keep Game Mode on")],
                 SpotTest = SpotTested.Test,
+            };
+        }
+
+        public ThisPcReport GetThisPcReport()
+        {
+            LastCall = "GetThisPcReport";
+            return new ThisPcReport(
+                new PcPart(12,
+                [
+                    new PcComparison(Verdict.Better, "Boot time down", [new("debloat.edge-background-off", "Stop Edge running in the background")],
+                        Update.At, 6, 6)
+                    {
+                        Ranges = [new(PcMeasure.BootTime, new MeasureRange(40.5, 39.5, 41.5, 33, 32.5, 34, -8.5, -6.5, 4.05, Verdict.Better))],
+                    },
+                ])
+                {
+                    LastAt = Update.At,
+                    Last = [new(PcMeasure.BootTime, 33.2)],
+                },
+                new PcPart(3, [new PcComparison(Verdict.NotEnoughPlay, "About 2 more sign-ins after the change", [], Update.At, 1, 3) { More = 2 }])
+                {
+                    StartedAgain = Update,
+                    Last = [new(PcMeasure.Programs, 174), new(PcMeasure.MemoryInUse, 4.9), new(PcMeasure.IdleCpu, 1.4)],
+                })
+            {
+                FastStartups = 2,
+                UpdateRestarts = 1,
+                BootLogUnread = "The event log service isn't running.",
             };
         }
 
@@ -1729,6 +1770,11 @@ public sealed class PipeContractTests : IAsyncLifetime
 
         public void SavePlaySession(PlaySession session, IReadOnlyList<float> frameTimesMs, PlayReadings? play = null) =>
             throw new NotSupportedException("The recorder's command never goes over the pipe.");
+
+        public Task<SignInReading?> RecordBackgroundLoadAsync(DateTimeOffset signedInAt, CancellationToken cancellation = default) =>
+            throw new NotSupportedException("This PC's readings are the service's own: they never go over the pipe.");
+
+        public void RecordBoots() => throw new NotSupportedException("This PC's readings are the service's own: they never go over the pipe.");
 
         public IReadOnlyList<SearchResult> Search(string query)
         {

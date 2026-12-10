@@ -83,7 +83,7 @@ internal static class BeforeAndAfter
     /// The Undo history's changes made between two stretches, each tweak once: a change made again with another value
     /// undoes the one before it.
     /// </summary>
-    private static List<SessionChange> Made(SessionTags before, SessionTags after)
+    internal static List<SessionChange> Made(SessionTags before, SessionTags after)
     {
         var wasOn = before.Changes.Select(c => c.Id).ToHashSet();
         return after.Changes.Where(c => !wasOn.Contains(c.Id)).DistinctBy(c => c.TweakId).ToList();
@@ -125,12 +125,12 @@ internal static class BeforeAndAfter
         return stretches;
     }
 
-    private static bool SameChanges(SessionTags a, SessionTags b) =>
+    internal static bool SameChanges(SessionTags a, SessionTags b) =>
         a.Profile == b.Profile && a.Tuning == b.Tuning &&
         a.Changes.Select(c => c.Id).ToHashSet().SetEquals(b.Changes.Select(c => c.Id));
 
     /// <summary>The changes made between two stretches: those made, those undone, and the per-game profile's edits.</summary>
-    private static List<ComparedChange> ChangesBetween(SessionTags before, SessionTags after, Func<SessionChange, string> nameOf, string game)
+    internal static List<ComparedChange> ChangesBetween(SessionTags before, SessionTags after, Func<SessionChange, string> nameOf, string game)
     {
         var isOn = after.Changes.Select(c => c.Id).ToHashSet();
         var made = Made(before, after);
@@ -201,7 +201,7 @@ internal static class BeforeAndAfter
             };
         }
 
-        var ranges = Ranges(before, after, new Random(seed ^ Seed(beforeSessions.Concat(afterSessions))));
+        var ranges = Ranges(before, after, new Random(seed ^ Seed(beforeSessions.Concat(afterSessions).Select(s => s.StartedAt))));
         var spread = Spread(before);
         var enough = Enough(play.Before) && Enough(play.After);
         var fps = Judged(ranges[0]!, spread?.Fps ?? DefaultFpsSpread, enough);
@@ -383,13 +383,13 @@ internal static class BeforeAndAfter
     }
 
     /// <summary>
-    /// The game's verdict: worse if either measure is worse, better if one is better and neither is worse, no clear
-    /// difference if both are, otherwise not enough play yet.
+    /// The game's verdict, and This PC's: worse if any measure is worse, better if one is better and none is worse, no
+    /// clear difference if all are, otherwise not enough play yet.
     /// </summary>
-    internal static Verdict Combine(Verdict fps, Verdict lows) =>
-        fps == Verdict.Worse || lows == Verdict.Worse ? Verdict.Worse
-        : fps == Verdict.Better || lows == Verdict.Better ? Verdict.Better
-        : fps == Verdict.NoClearDifference && lows == Verdict.NoClearDifference ? Verdict.NoClearDifference
+    internal static Verdict Combine(params IReadOnlyList<Verdict> measures) =>
+        measures.Contains(Verdict.Worse) ? Verdict.Worse
+        : measures.Contains(Verdict.Better) ? Verdict.Better
+        : measures.All(m => m == Verdict.NoClearDifference) ? Verdict.NoClearDifference
         : Verdict.NotEnoughPlay;
 
     /// <summary>"1% lows up, average FPS about the same": what moved first.</summary>
@@ -423,7 +423,16 @@ internal static class BeforeAndAfter
     /// normal spread. The difference's range is about as wide as each side's put together, and only the side after the
     /// change narrows with more play, as one over the square root of its sessions. It assumes the middle stays put.
     /// </summary>
-    private static (string Reason, int? MoreSessions) TooCloseToCall(IEnumerable<MeasureRange> unsettled, ComparedPlay after, string subject)
+    private static (string Reason, int? MoreSessions) TooCloseToCall(IEnumerable<MeasureRange> unsettled, ComparedPlay after, string subject) =>
+        MoreToSettle(unsettled, after.Sessions) is { } more
+            ? (MorePlay(more, subject), more)
+            : ("Too close to call from normal play: an on-off test or a spot test can settle it", null);
+
+    /// <summary>
+    /// About how many more sessions (or readings) after the change would settle these measures, or null when it is
+    /// more than is worth asking for.
+    /// </summary>
+    internal static int? MoreToSettle(IEnumerable<MeasureRange> unsettled, int after)
     {
         var more = 1;
         foreach (var range in unsettled)
@@ -434,18 +443,18 @@ internal static class BeforeAndAfter
             var beforeWidth = (range.BeforeHigh - range.BeforeLow) / 2;
             var afterWidth = (range.AfterHigh - range.AfterLow) / 2;
             var room = target * target - beforeWidth * beforeWidth;
-            var needed = room <= 0 ? double.PositiveInfinity : Math.Ceiling(afterWidth * afterWidth * after.Sessions / room) - after.Sessions;
+            var needed = room <= 0 ? double.PositiveInfinity : Math.Ceiling(afterWidth * afterWidth * after / room) - after;
             if (needed > MostMoreSessions)
-                return ("Too close to call from normal play: an on-off test or a spot test can settle it", null);
+                return null;
             more = Math.Max(more, (int)needed);
         }
-        return (MorePlay(more, subject), more);
+        return more;
     }
 
     private static string MorePlay(int sessions, string subject) =>
         $"About {sessions} more play session{(sessions == 1 ? "" : "s")} after {subject}";
 
-    private static double Median(double[] values)
+    internal static double Median(double[] values)
     {
         var sorted = values.Order().ToArray();
         var middle = sorted.Length / 2;
@@ -453,7 +462,7 @@ internal static class BeforeAndAfter
     }
 
     /// <summary>The value at <paramref name="share"/> of the sorted values, between the two nearest.</summary>
-    private static double Percentile(double[] sorted, double share)
+    internal static double Percentile(double[] sorted, double share)
     {
         if (sorted.Length == 0)
             return double.NaN;
@@ -464,12 +473,12 @@ internal static class BeforeAndAfter
     }
 
     /// <summary>A seed from the compared sessions' start times (FNV-1a), the same on every run and every PC.</summary>
-    private static int Seed(IEnumerable<PlaySession> sessions)
+    internal static int Seed(IEnumerable<DateTimeOffset> times)
     {
         var hash = 2166136261u;
-        foreach (var session in sessions)
+        foreach (var time in times)
         {
-            var ticks = session.StartedAt.UtcTicks;
+            var ticks = time.UtcTicks;
             for (var i = 0; i < 8; i++, ticks >>= 8)
                 hash = (hash ^ (byte)ticks) * 16777619u;
         }
@@ -491,7 +500,7 @@ internal static class BeforeAndAfter
     }
 
     /// <summary>The newest known Windows build, graphics driver and game version.</summary>
-    private sealed record Versions(string? Os, string? Gpu, string? Game)
+    internal sealed record Versions(string? Os, string? Gpu, string? Game)
     {
         public Versions With(SessionTags tags) => new(tags.OsBuild ?? Os, tags.GpuDriver ?? Gpu, tags.GameVersion ?? Game);
 

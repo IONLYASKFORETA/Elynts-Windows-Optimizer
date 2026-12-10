@@ -401,7 +401,8 @@ public sealed partial class Engine(
     Random? random = null,
     Measuring.LiveFeed? live = null,
     Checks.IPlayCheckStore? playChecks = null,
-    Checks.ITestResultStore? testResults = null) : IEngine
+    Checks.ITestResultStore? testResults = null,
+    Measuring.IThisPcStore? thisPc = null) : IEngine
 {
     private readonly TimeProvider _clock = clock ?? system.Clock;
     private readonly ILogger _log = logger ?? NullLogger<Engine>.Instance;

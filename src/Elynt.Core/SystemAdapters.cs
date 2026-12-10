@@ -114,6 +114,17 @@ public sealed record SystemAdapters(
     public IReadOnlyList<Checks.IGpuLinks> GpuLinks { get; init; } = [];
 
     /// <summary>
+    /// Windows' log of each start, for This PC's boot time. Without it, This PC lists no restarts.
+    /// </summary>
+    public Measuring.IBootEvents? BootEvents { get; init; }
+
+    /// <summary>
+    /// Windows' performance readings (programs running, memory in use, CPU), for This PC's background load after each
+    /// sign-in. Without it, no background load is read.
+    /// </summary>
+    public Measuring.IBackgroundLoad? BackgroundLoad { get; init; }
+
+    /// <summary>
     /// The PC's clock, for steps whose value depends on today (the update pause's end date). The Engine uses it too
     /// unless it is given its own.
     /// </summary>
