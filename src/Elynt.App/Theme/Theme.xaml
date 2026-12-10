@@ -115,6 +115,12 @@
             </Trigger>
         </Style.Triggers>
     </Style>
+    <!-- A row's own status on its right ("Installing… 40%" on an app, "Running… step 2 of 3" on a repair tool). -->
+    <Style x:Key="RowStatus" TargetType="TextBlock" BasedOn="{StaticResource Text.Dim}">
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="TextAlignment" Value="Right" />
+        <Setter Property="Margin" Value="16,0,0,0" />
+    </Style>
     <!-- A big number: a Home tile's count, the live readout's FPS. In the accent wave; a plain one sets Theme.Text. -->
     <Style x:Key="BigNumber" TargetType="TextBlock">
         <Setter Property="FontSize" Value="30" />

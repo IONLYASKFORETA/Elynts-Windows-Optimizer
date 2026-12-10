@@ -95,4 +95,8 @@ public sealed record RepairToolDefinition(
     IReadOnlyList<RepairStep> Steps,
     string? Confirmation = null,
     bool IsFollowUp = false,
-    FolderRequirement? Requires = null);
+    FolderRequirement? Requires = null)
+{
+    /// <summary>How long the tool usually takes, in short words for its row ("10–30 min", "Under a minute").</summary>
+    public string? RunTime { get; init; }
+}

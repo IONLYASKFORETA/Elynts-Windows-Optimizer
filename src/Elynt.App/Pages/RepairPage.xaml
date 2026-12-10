@@ -1,4 +1,5 @@
-<!-- Repair: one card per tool, each saying up front whether it needs a restart. -->
+<!-- Repair: one card per tool, each saying up front whether it needs a restart and how long it takes, and how its last
+     run is going or went. -->
 <UserControl x:Class="Elynt.App.Pages.RepairPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -14,43 +15,66 @@
         <!-- Pixel scrolling, so a tall card at the smallest window scrolls smoothly rather than a whole card at a time. -->
         <ListBox Style="{StaticResource CardList}" ItemsSource="{Binding RepairTools}" SelectedItem="{Binding SelectedRepairTool}"
                  ScrollViewer.CanContentScroll="False" SelectionChanged="ShowSelected">
-            <!-- A row: the name, then the restart need and the opt-in mark as labels, then why it can't run here, if so. -->
+            <!-- A row: the name, then the restart need, the run time and the opt-in mark as labels, then why it can't run
+                 here, if so; on the right, its run ("Running… step 2 of 3", "Done", or "Failed" in orange). -->
             <ListBox.ItemTemplate>
                 <DataTemplate DataType="{x:Type vm:RepairToolItemViewModel}">
-                    <StackPanel>
-                        <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap">
+                                <TextBlock.Style>
+                                    <!-- A tool that can't run on this PC is greyed out, as a tweak that doesn't fit is. -->
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{StaticResource Theme.Text}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding View.Available}" Value="False">
+                                                <Setter Property="Foreground" Value="{StaticResource Theme.TextDim}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <WrapPanel Margin="0,8,0,-6">
+                                <Border Style="{StaticResource RestartPill}">
+                                    <TextBlock Style="{StaticResource RestartPillText}" Text="{Binding RestartBadge}" />
+                                </Border>
+                                <Border Style="{StaticResource Pill}" Visibility="{Binding HasRunTime, Converter={StaticResource Visible}}">
+                                    <TextBlock Foreground="{StaticResource Theme.Text}">
+                                        <Run Text="&#xE823;" FontFamily="{StaticResource Theme.IconFont}" /> <Run Text="{Binding RunTime, Mode=OneWay}" />
+                                    </TextBlock>
+                                </Border>
+                                <Border Style="{StaticResource Pill.Warning}" Visibility="{Binding IsOptIn, Converter={StaticResource Visible}}">
+                                    <TextBlock Text="Opt-in" />
+                                </Border>
+                            </WrapPanel>
+                            <TextBlock Text="{Binding View.NotAvailableReason}" Margin="0,8,0,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Dim}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding View.NotAvailableReason}" Value="{x:Null}">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                        <TextBlock Grid.Column="1" MaxWidth="200" Text="{Binding RowStatus}">
                             <TextBlock.Style>
-                                <!-- A tool that can't run on this PC is greyed out, as a tweak that doesn't fit is. -->
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="Foreground" Value="{StaticResource Theme.Text}" />
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource RowStatus}">
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding View.Available}" Value="False">
-                                            <Setter Property="Foreground" Value="{StaticResource Theme.TextDim}" />
+                                        <DataTrigger Binding="{Binding HasFailed}" Value="True">
+                                            <Setter Property="Foreground" Value="{StaticResource Theme.Orange}" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
-                        <WrapPanel Margin="0,8,0,-6">
-                            <Border Style="{StaticResource RestartPill}">
-                                <TextBlock Style="{StaticResource RestartPillText}" Text="{Binding RestartBadge}" />
-                            </Border>
-                            <Border Style="{StaticResource Pill.Warning}" Visibility="{Binding IsOptIn, Converter={StaticResource Visible}}">
-                                <TextBlock Text="Opt-in" />
-                            </Border>
-                        </WrapPanel>
-                        <TextBlock Text="{Binding View.NotAvailableReason}" Margin="0,8,0,0">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Dim}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding View.NotAvailableReason}" Value="{x:Null}">
-                                            <Setter Property="Visibility" Value="Collapsed" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                    </StackPanel>
+                    </Grid>
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>

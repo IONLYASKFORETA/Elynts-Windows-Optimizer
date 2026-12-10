@@ -1946,7 +1946,7 @@ public sealed class PipeContractTests : IAsyncLifetime
         public IReadOnlyList<RepairToolView> ListRepairTools() =>
         [
             new("some.repair", Sections.Repair, "Some repair", "Repairs a thing.", ["Run thing.exe /fix"], RestartNeed.Restart,
-                "Needs a restart.", "Are you sure?", IsFollowUp: false, Available: false, "Not on this PC."),
+                "Needs a restart.", "Are you sure?", IsFollowUp: false, Available: false, "Not on this PC.") { RunTime = "1–5 min" },
         ];
 
         public static readonly IReadOnlyList<CleanupProgress> CleanupSteps =

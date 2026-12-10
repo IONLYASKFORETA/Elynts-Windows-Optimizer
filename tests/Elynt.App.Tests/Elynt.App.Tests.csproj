@@ -30,6 +30,7 @@
     <Compile Include="..\..\src\Elynt.App\ViewModels\TweakItemViewModel.cs" Link="App\ViewModels\TweakItemViewModel.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\ChoiceOptionViewModel.cs" Link="App\ViewModels\ChoiceOptionViewModel.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\CleanupPageViewModel.cs" Link="App\ViewModels\CleanupPageViewModel.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\RepairToolItemViewModel.cs" Link="App\ViewModels\RepairToolItemViewModel.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\AppItemViewModel.cs" Link="App\ViewModels\AppItemViewModel.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\AppCatalogueViewModel.cs" Link="App\ViewModels\AppCatalogueViewModel.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\ProfilesPageViewModel.cs" Link="App\ViewModels\ProfilesPageViewModel.cs" />

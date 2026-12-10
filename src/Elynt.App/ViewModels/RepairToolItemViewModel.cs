@@ -3,7 +3,10 @@ using Elynt.Core.Repair;
 
 namespace Elynt.App.ViewModels;
 
-/// <summary>One repair tool: its description and restart need up front, then live progress, the summary and the log.</summary>
+/// <summary>
+/// One repair tool: its description, restart need and run time up front, then live progress, the summary and the log,
+/// and on its row how the run is going or went.
+/// </summary>
 public sealed class RepairToolItemViewModel(RepairToolView view) : ObservableObject
 {
     private const int MaxOutputLines = 200;
@@ -11,6 +14,7 @@ public sealed class RepairToolItemViewModel(RepairToolView view) : ObservableObj
     private bool _isRunning;
     private double? _percent;
     private string? _stepText;
+    private (int Step, int Count)? _step;
     private RepairResult? _result;
 
     public RepairToolView View { get; } = view;
@@ -26,6 +30,23 @@ public sealed class RepairToolItemViewModel(RepairToolView view) : ObservableObj
 
     public bool IsOptIn => View.Confirmation is not null;
 
+    /// <summary>How long the tool usually takes ("10–30 min"), or null when the service doesn't say.</summary>
+    public string? RunTime => View.RunTime;
+
+    public bool HasRunTime => RunTime is not null;
+
+    /// <summary>
+    /// The run on the tool's row: "Running… step 2 of 3" while it runs, then "Done" or "Failed" until it runs again;
+    /// null before it has run.
+    /// </summary>
+    public string? RowStatus =>
+        IsRunning ? _step is var (step, count) ? $"Running… step {step} of {count}" : "Running…"
+        : Result is { } result ? result.Succeeded ? "Done" : "Failed"
+        : null;
+
+    /// <summary>The last run failed, so its row's status shows as a warning.</summary>
+    public bool HasFailed => !IsRunning && Result is { Succeeded: false };
+
     /// <summary>The latest output lines, newest last.</summary>
     public ObservableCollection<string> Output { get; } = [];
 
@@ -35,7 +56,10 @@ public sealed class RepairToolItemViewModel(RepairToolView view) : ObservableObj
         set
         {
             if (Set(ref _isRunning, value))
+            {
                 OnPropertyChanged(nameof(CanRun));
+                OnStatusChanged();
+            }
         }
     }
 
@@ -61,6 +85,7 @@ public sealed class RepairToolItemViewModel(RepairToolView view) : ObservableObj
                 OnPropertyChanged(nameof(HasResult));
                 OnPropertyChanged(nameof(HasLog));
                 OnPropertyChanged(nameof(HasFollowUp));
+                OnStatusChanged();
             }
         }
     }
@@ -76,17 +101,23 @@ public sealed class RepairToolItemViewModel(RepairToolView view) : ObservableObj
         Output.Clear();
         Result = null;
         _percent = null;
+        _step = null;
         StepText = "Starting…";
         IsRunning = true;
         OnProgressChanged();
     }
 
+    /// <summary>A step has started, or a step wrote a line. Ignored once the run has finished.</summary>
     public void Report(RepairProgress progress)
     {
+        if (!IsRunning)
+            return;
         if (progress.Line is null)
         {
             _percent = null;
+            _step = (progress.Step, progress.StepCount);
             StepText = $"Step {progress.Step} of {progress.StepCount}: {progress.StepName}";
+            OnStatusChanged();
         }
         else
         {
@@ -105,6 +136,12 @@ public sealed class RepairToolItemViewModel(RepairToolView view) : ObservableObj
         IsRunning = false;
         StepText = null;
         OnProgressChanged();
+    }
+
+    private void OnStatusChanged()
+    {
+        OnPropertyChanged(nameof(RowStatus));
+        OnPropertyChanged(nameof(HasFailed));
     }
 
     private void OnProgressChanged()

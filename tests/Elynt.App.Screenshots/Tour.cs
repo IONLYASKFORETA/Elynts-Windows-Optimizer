@@ -11,6 +11,7 @@ using Elynt.App.Theme;
 using Elynt.App.ViewModels;
 using Elynt.Core.Checks;
 using Elynt.Core.Cleanup;
+using Elynt.Core.Repair;
 using Elynt.Core.Search;
 using Elynt.Core.Tests;
 using Elynt.Core.Tweaks;
@@ -280,6 +281,31 @@ internal static partial class Tour
                 model.SelectedRepairTool = model.RepairTools.MaxBy(t => t.View.WhatItDoes.Length + t.View.ExactCommands.Sum(c => c.Length));
                 await SettleAsync();
                 Shoot(window, folder, $"{name}-fullest-repair-tool", screen);
+
+                // System file repair part-way through SFC, so its row and the pane draw the step and the bar, beside a
+                // tool that finished and one that failed, so the rows draw "Done" and "Failed". From their steps alone:
+                // the tour never runs a tool. Then none has run again, so the next size takes the same shots.
+                var running = model.RepairTools.Single(t => t.View.Id == RepairToolIds.SystemFiles);
+                var others = model.RepairTools.Where(t => t != running && t.View.Available).Take(2).ToList();
+                if (others.Count < 2)
+                    throw new InvalidOperationException("The sample PC has too few repair tools to show one done and one failed.");
+                foreach (var (tool, succeeded) in new[] { (others[0], true), (others[1], false) })
+                {
+                    tool.Start();
+                    tool.Finish(new RepairResult(tool.View.Id, succeeded, succeeded ? "Done." : "Didn't finish.", false, null, null, ""));
+                }
+                model.SelectedRepairTool = running;
+                running.Start();
+                running.Report(new RepairProgress(running.View.Id, 2, 2, "SFC system file check", null, null));
+                running.Report(new RepairProgress(running.View.Id, 2, 2, "SFC system file check", 45, "Verification 45% complete."));
+                await SettleAsync();
+                Shoot(window, folder, $"{name}-repair-running", screen);
+                running.Finish(new RepairResult(running.View.Id, true, "Done.", false, null, null, ""));
+                foreach (var tool in others.Append(running))
+                {
+                    tool.Result = null;
+                    tool.Output.Clear();
+                }
             }
         }
     }

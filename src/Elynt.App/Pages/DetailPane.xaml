@@ -12,17 +12,23 @@
     <Border Background="{StaticResource Theme.Surface}" BorderBrush="{StaticResource Theme.Stroke}" BorderThickness="1,0,0,0">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <Grid Margin="24,24,24,28">
-                <!-- Repair detail, in the tweak detail's style: the name, the restart need, any warning, then what it does and
-                     exactly what it runs, the Run button, live progress, the summary and the log.
+                <!-- Repair detail, in the tweak detail's style: the name, the restart need and run time, any warning, then the
+                     Run button, live progress, the summary and the log, then what it does, the exact commands (folded) and
+                     the run's output.
                      Visibility reads the window's model: this panel's own DataContext is the selected tool. -->
                 <StackPanel Visibility="{Binding DataContext.HasRepairSelection, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Visible}}"
                             DataContext="{Binding SelectedRepairTool}">
                     <TextBlock Style="{StaticResource Text.H2}" FontSize="19" Text="{Binding Name}" />
 
-                    <!-- Labels, as on the tool's row: the restart need, then the opt-in mark. -->
+                    <!-- Labels, as on the tool's row: the restart need, the run time, then the opt-in mark. -->
                     <WrapPanel Margin="0,12,0,0">
                         <Border Style="{StaticResource RestartPill}">
                             <TextBlock Style="{StaticResource RestartPillText}" Text="{Binding RestartBadge}" />
+                        </Border>
+                        <Border Style="{StaticResource Pill}" Visibility="{Binding HasRunTime, Converter={StaticResource Visible}}">
+                            <TextBlock Foreground="{StaticResource Theme.Text}">
+                                <Run Text="&#xE823;" FontFamily="{StaticResource Theme.IconFont}" /> <Run Text="{Binding RunTime, Mode=OneWay}" />
+                            </TextBlock>
                         </Border>
                         <Border Style="{StaticResource Pill.Warning}" Visibility="{Binding IsOptIn, Converter={StaticResource Visible}}">
                             <TextBlock Text="Opt-in" />
@@ -56,22 +62,8 @@
                         </Border>
                     </StackPanel>
 
-                    <TextBlock Style="{StaticResource Text.Label}" Text="WHAT IT DOES" />
-                    <TextBlock Style="{StaticResource Text.Body}" Text="{Binding View.WhatItDoes}" />
-
-                    <TextBlock Style="{StaticResource Text.Label}" Text="EXACTLY WHAT IT RUNS" />
-                    <Border Style="{StaticResource CodeBox}">
-                        <ItemsControl ItemsSource="{Binding View.ExactCommands}" Focusable="False">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2" />
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </Border>
-
                     <Button Style="{StaticResource Button.Primary}" Content="Run" Click="RunRepair" IsEnabled="{Binding CanRun}"
-                            HorizontalAlignment="Left" Padding="28,8" Margin="0,20,0,0" />
+                            HorizontalAlignment="Left" Padding="28,8" Margin="0,16,0,0" />
 
                     <!-- Live progress: the step under way and its meter, while the tool runs. -->
                     <TextBlock Text="{Binding StepText}" Margin="0,14,0,0">
@@ -117,6 +109,22 @@
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
+
+                    <TextBlock Style="{StaticResource Text.Label}" Text="WHAT IT DOES" />
+                    <TextBlock Style="{StaticResource Text.Body}" Text="{Binding View.WhatItDoes}" />
+
+                    <!-- Every command and file change, folded: Run comes first, so the list doesn't push it off the pane. -->
+                    <Expander Style="{StaticResource GuideFold}" Header="Show the exact commands" Margin="0,16,0,0">
+                        <Border Style="{StaticResource CodeBox}">
+                            <ItemsControl ItemsSource="{Binding View.ExactCommands}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Border>
+                    </Expander>
 
                     <!-- The run's output, once there is some. -->
                     <StackPanel>
