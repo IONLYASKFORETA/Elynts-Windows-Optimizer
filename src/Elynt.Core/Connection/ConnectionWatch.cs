@@ -9,7 +9,8 @@ namespace Elynt.Core.Connection;
 /// because it changes between matches. A traceroute toward it finds the ISP's first router and the last router that
 /// answers, and then the router, the ISP and the server each get one ICMP echo a second. Only echoes are ever sent:
 /// never a packet to a game's port. A server that doesn't answer ping falls back to the last router before it, and if
-/// that doesn't answer either, to timing the gaps between the game's own incoming packets.
+/// that doesn't answer either, to timing the gaps between the game's own incoming packets. Beside it, the same packets
+/// count what every other program sends and receives (<see cref="ConnectionUse"/>): what used the connection.
 /// </summary>
 public sealed class ConnectionWatch : IDisposable
 {
@@ -60,6 +61,8 @@ public sealed class ConnectionWatch : IDisposable
     private readonly NetworkAdapters _network;
     private readonly ILogger _log;
     private readonly Action<ConnectionCheck>? _live;
+    private readonly Action<IReadOnlyList<ProgramRate>>? _liveUse;
+    private readonly ConnectionUse _use;
     private readonly Lock _gate = new();
     private readonly CancellationTokenSource _stopping = new();
     private readonly Dictionary<IPAddress, Window> _window = [];
@@ -76,25 +79,31 @@ public sealed class ConnectionWatch : IDisposable
     private PingSeries? _lastRouter;
     private bool _stopped;
     private bool _pingFailed;
+    private IReadOnlyList<ProgramRate> _rates = [];
 
-    private ConnectionWatch(int processId, bool relay, NetworkAdapters network, ILogger log, Action<ConnectionCheck>? live)
+    private ConnectionWatch(
+        int processId, bool relay, NetworkAdapters network, ILogger log, Action<ConnectionCheck>? live, Action<IReadOnlyList<ProgramRate>>? liveUse)
     {
         _processId = processId;
         _relay = relay;
         _network = network;
         _log = log;
         _live = live;
+        _liveUse = liveUse;
+        _use = new ConnectionUse(processId, network.Events, log);
     }
 
     /// <summary>
     /// Starts checking the connection of the game running as <paramref name="processId"/> from
-    /// <paramref name="exePath"/>. <paramref name="live"/> gets the check each second once the server is found. Throws
-    /// when the network capture can't start.
+    /// <paramref name="exePath"/>. <paramref name="live"/> gets the check each second once the server is found, and
+    /// <paramref name="liveUse"/> the other programs moving a lot now, each second they change. Throws when the network
+    /// capture can't start.
     /// </summary>
     public static ConnectionWatch Start(
-        int processId, string exePath, NetworkAdapters network, TimeProvider clock, ILogger log, Action<ConnectionCheck>? live = null)
+        int processId, string exePath, NetworkAdapters network, TimeProvider clock, ILogger log, Action<ConnectionCheck>? live = null,
+        Action<IReadOnlyList<ProgramRate>>? liveUse = null)
     {
-        var watch = new ConnectionWatch(processId, SteamDatagramRelay.Plays(exePath), network, log, live);
+        var watch = new ConnectionWatch(processId, SteamDatagramRelay.Plays(exePath), network, log, live, liveUse);
         if (network.Interfaces.DefaultGateway() is { } gateway)
             watch._router = new PingSeries(gateway);
         watch._capture = network.Events.Start(watch.OnPacket);
@@ -103,9 +112,10 @@ public sealed class ConnectionWatch : IDisposable
     }
 
     /// <summary>
-    /// Stops the check and gives it as it stands: null when the game talked to no server, so there was nothing to check.
+    /// Stops the check and gives it as it stands, with what the other programs moved meanwhile; null when it was stopped
+    /// already.
     /// </summary>
-    public ConnectionCheck? Stop()
+    public ConnectionWatched? Stop()
     {
         lock (_gate)
         {
@@ -115,8 +125,9 @@ public sealed class ConnectionWatch : IDisposable
         }
         // Outside the lock: stopping the capture waits for its last packets, which take the lock.
         Dispose();
+        var transfers = _use.Totals();
         lock (_gate)
-            return Check();
+            return new ConnectionWatched(Check(), transfers);
     }
 
     public void Dispose()
@@ -134,6 +145,7 @@ public sealed class ConnectionWatch : IDisposable
     /// </summary>
     private void OnPacket(NetworkPacket packet)
     {
+        _use.Add(packet);
         if (packet.ProcessId != _processId)
             return;
         var remote = Plain(packet.Remote);
@@ -165,6 +177,7 @@ public sealed class ConnectionWatch : IDisposable
         }
         if (found is not null)
             _ = TraceAsync(found);
+        ShowUse();
 
         PingSeries[] targets;
         lock (_gate)
@@ -180,6 +193,21 @@ public sealed class ConnectionWatch : IDisposable
             check = _stopped ? null : Check();
         if (check is not null)
             _live?.Invoke(check);
+    }
+
+    /// <summary>The other programs moving a lot now, to the live readout when they change. On the timer, outside the lock.</summary>
+    private void ShowUse()
+    {
+        var rates = _use.Tick();
+        if (rates.SequenceEqual(_rates))
+            return;
+        _rates = rates;
+        lock (_gate)
+        {
+            if (_stopped)
+                return;
+        }
+        _liveUse?.Invoke(rates);
     }
 
     /// <summary>
@@ -367,3 +395,11 @@ public sealed class ConnectionWatch : IDisposable
         public List<DateTimeOffset> Received { get; } = [];
     }
 }
+
+/// <summary>What a play session's connection check found once its game closed.</summary>
+/// <param name="Check">The check as it stood, or null when the game talked to no server, so there was nothing to check.</param>
+/// <param name="Transfers">
+/// What the other programs sent and received over the internet while the game ran: those that moved at least
+/// <see cref="ConnectionUse.NamedFrom"/> one way, the busiest first.
+/// </param>
+public sealed record ConnectionWatched(ConnectionCheck? Check, IReadOnlyList<ProgramTransfer> Transfers);

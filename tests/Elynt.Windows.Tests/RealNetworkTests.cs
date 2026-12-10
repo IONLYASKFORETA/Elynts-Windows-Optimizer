@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Management;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Principal;
@@ -86,5 +88,41 @@ public sealed class RealNetworkTests
         using (events.Start(_ => { }))
         {
         }
+    }
+
+    [Fact]
+    public void A_running_program_is_named_from_its_exe_and_one_that_has_closed_isnt()
+    {
+        var events = new KernelNetworkEvents();
+        int closed;
+        using (var child = Process.Start(new ProcessStartInfo("cmd.exe", "/c exit") { CreateNoWindow = true, UseShellExecute = false })!)
+        {
+            child.WaitForExit();
+            closed = child.Id;
+        }
+
+        var self = events.ProgramOf(Environment.ProcessId);
+        var system = events.ProgramOf(4);
+
+        Assert.Equal(Environment.ProcessPath, self?.ExePath, ignoreCase: true);
+        Assert.Empty(self!.Services);
+        Assert.Equal((null, "Windows"), (system?.ExePath, system?.Description));
+        Assert.Null(events.ProgramOf(closed));
+    }
+
+    [Fact]
+    public void A_service_host_is_named_with_the_services_windows_lists_in_it()
+    {
+        Assert.SkipUnless(new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator),
+            "Reading a service's process needs admin rights, as the service has.");
+        // The Windows Event Log always runs, in a Service Host of its own or shared.
+        using var searcher = new ManagementObjectSearcher("SELECT ProcessId FROM Win32_Service WHERE Name = 'EventLog'");
+        using var found = searcher.Get();
+        var host = Convert.ToInt32(found.Cast<ManagementObject>().Single()["ProcessId"], System.Globalization.CultureInfo.InvariantCulture);
+
+        var program = new KernelNetworkEvents().ProgramOf(host);
+
+        Assert.Equal("svchost.exe", Path.GetFileName(program?.ExePath), ignoreCase: true);
+        Assert.Contains(program!.Services, service => service.Name.Equals("EventLog", StringComparison.OrdinalIgnoreCase) && service.DisplayName.Length > 0);
     }
 }

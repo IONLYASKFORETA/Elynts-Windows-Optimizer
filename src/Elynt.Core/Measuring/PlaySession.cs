@@ -41,6 +41,12 @@ public sealed record PlaySession(Guid Id, string GameId, string Game, string Exe
     /// has no network to check).
     /// </summary>
     public Connection.ConnectionCheck? Connection { get; init; }
+
+    /// <summary>
+    /// What the other programs sent and received over the internet while the game ran, the busiest first: those that
+    /// moved at least 10 MB one way. Null when the PC's network events couldn't be read.
+    /// </summary>
+    public IReadOnlyList<Connection.ProgramTransfer>? Transfers { get; init; }
 }
 
 /// <summary>One measured minute of a play session.</summary>

@@ -23,7 +23,28 @@ public interface INetworkEvents
     /// capture couldn't start, and its message says why in plain words.
     /// </summary>
     INetworkCapture Start(Action<NetworkPacket> packet);
+
+    /// <summary>
+    /// The program running as <paramref name="processId"/>, as Windows names it, so a packet's process can be named
+    /// while it still runs; null once it has closed, or when Windows won't say. Never on the capture's thread: it reads
+    /// the .exe and, for a Service Host, the services in it.
+    /// </summary>
+    NetworkProgram? ProgramOf(int processId);
 }
+
+/// <summary>A program that sent or received packets, as Windows names it.</summary>
+/// <param name="ExePath">Its .exe, or null for Windows' own System process, which has none.</param>
+/// <param name="Description">The .exe's own description ("Microsoft OneDrive"), or null when it has none.</param>
+/// <param name="Services">
+/// The Windows services it runs: a Service Host (svchost.exe) runs one or a few, so its traffic is theirs. Empty for
+/// any other program.
+/// </param>
+public sealed record NetworkProgram(string? ExePath, string? Description, IReadOnlyList<HostedService> Services);
+
+/// <summary>A Windows service running in a Service Host.</summary>
+/// <param name="Name">Its short name, e.g. "DoSvc".</param>
+/// <param name="DisplayName">Its name in Windows' Services list, e.g. "Delivery Optimization".</param>
+public sealed record HostedService(string Name, string DisplayName);
 
 /// <summary>A network capture under way. Disposing it stops it.</summary>
 public interface INetworkCapture : IDisposable;

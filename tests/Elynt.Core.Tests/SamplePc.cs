@@ -101,6 +101,10 @@ public static class SamplePc
     private const string Steam = @"C:\Program Files (x86)\Steam\steam.exe";
     private const string OneDrive = @"C:\Users\aden\AppData\Local\Microsoft\OneDrive\OneDrive.exe";
 
+    /// <summary>The processes OneDrive and Steam run as, beside the games.</summary>
+    private const int OneDrivePid = 3001;
+    private const int SteamPid = 3002;
+
     /// <summary>
     /// Records the sample PC's play sessions now, which the first <see cref="NewEngine"/> of a test run would otherwise
     /// do, so a test project can do it before any test's timeout starts.
@@ -436,12 +440,12 @@ public static class SamplePc
     /// with the RTX 3080 running slower and hotter after the changes, so its report shows possible throttling),
     /// VALORANT has one session since ("Not enough play yet"), and The Witcher 3 updated with the changes ("Started again
     /// after an update"). Then Fortnite yesterday, GPU-bound, and VALORANT today, a capture that stopped early while the
-    /// RTX 3080 throttled from heat (an in-game finding, with a tray note had anyone been asking). Every game is sampled
-    /// as it runs, so each measured minute keeps its temperatures and clocks. Times are
-    /// from now, so the window says "Yesterday" and "Today". VALORANT is running again now, "Playing now" with one second
-    /// of play and the connection check's first quarter-minute in its live readout, which holds still so the shots stay
-    /// the same. Each online game's sessions have their connection check (The Witcher 3 plays offline), from scripted
-    /// network events and pings.
+    /// RTX 3080 throttled from heat and OneDrive uploaded 1.2 GB (two in-game findings, with a tray note for the heat had
+    /// anyone been asking). Every game is sampled as it runs, so each measured minute keeps its temperatures and clocks.
+    /// Times are from now, so the window says "Yesterday" and "Today". VALORANT is running again now, "Playing now" with
+    /// one second of play and the connection check's first quarter-minute in its live readout, while Steam downloads at
+    /// 12 MB a second, which holds still so the shots stay the same. Each online game's sessions have their connection
+    /// check (The Witcher 3 plays offline), from scripted network events and pings.
     ///
     /// Cutting a million scripted frames into minutes takes most of a second, the same every time, and many tests build
     /// a sample PC. So the first build in a test run keeps the sessions the recorder saved, and later builds save copies
@@ -480,7 +484,8 @@ public static class SamplePc
             new SensorReading(SensorIds.CpuClock, "CPU clock", SensorKind.Clock, 4950, "MHz"));
         var sampled = new PlayAdapters([gpuSensors, cpuSensors], [new NvidiaGpuSpeed(nvml)], new FakeCpuSpeedLimits());
         var capture = new FakeFrameCapture();
-        var packets = new FakeNetworkEvents();
+        // OneDrive and Steam run beside the games, named as Windows names them.
+        var packets = new FakeNetworkEvents().Runs(OneDrivePid, OneDrive, "Microsoft OneDrive").Runs(SteamPid, Steam, "Steam");
         var pings = Pings();
         var now = DateTimeOffset.Now;
         // Its timers run the connection check's pings as the clock moves on.
@@ -530,7 +535,9 @@ public static class SamplePc
             Slow(i % 700 == 350 ? 40 : i % 50 == 25 ? 9.5 : null,
                 f with { GpuBusyMs = f.FrameTimeMs * 0.97, CpuBusyMs = 4.1, InputLagMs = i % 60 == 0 ? 25 : null }))], TimeSpan.FromHours(26));
         Gpu(86, 1650, NvmlClocksEvent.SwPowerCap | NvmlClocksEvent.SwThermalSlowdown);
-        Play(Valorant, [.. FakeFrameCapture.Steady(25, TimeSpan.FromMinutes(2)), .. FakeFrameCapture.Steady(240, TimeSpan.FromMinutes(1))], TimeSpan.Zero, StoppedCapture);
+        // OneDrive uploaded 1.2 GB during it: its report names the upload and PC checks finds it.
+        Play(Valorant, [.. FakeFrameCapture.Steady(25, TimeSpan.FromMinutes(2)), .. FakeFrameCapture.Steady(240, TimeSpan.FromMinutes(1))], TimeSpan.Zero, StoppedCapture,
+            during: () => packets.Play(FakeNetworkEvents.Transfer(OneDrivePid, PacketDirection.Sent, 1229L << 20, clock.GetUtcNow(), TimeSpan.FromMilliseconds(1))));
         card.Readings = idle;
         card.ClocksEventReasons = null;
 
@@ -543,7 +550,12 @@ public static class SamplePc
         SpikyServer(pings);
         events.Start(++pid, Valorant, User);
         Online(Valorant);
-        clock.Advance(TimeSpan.FromSeconds(15));
+        // Steam downloads an update at 12 MB a second all the while, so the live readout names it.
+        for (var second = 0; second < 15; second++)
+        {
+            packets.Play(FakeNetworkEvents.Transfer(SteamPid, PacketDirection.Received, 12L << 20, clock.GetUtcNow(), TimeSpan.FromMilliseconds(1)));
+            clock.Advance(TimeSpan.FromSeconds(1));
+        }
 
         // Minutes of play: the CPU the limit, now and then a stutter, and clicks for the input lag.
         static IEnumerable<FrameRow> Played(double fps, double lows, int minutes = 5) => FakeFrameCapture.Session(fps, lows, TimeSpan.FromMinutes(minutes), (i, f) =>
@@ -562,7 +574,8 @@ public static class SamplePc
             ];
         }
 
-        void Play(string exe, IEnumerable<FrameRow> frames, TimeSpan? breakAfter = null, string? stopsEarly = null)
+        // During: what else happens on the PC while the game runs.
+        void Play(string exe, IEnumerable<FrameRow> frames, TimeSpan? breakAfter = null, string? stopsEarly = null, Action? during = null)
         {
             played++;
             if (recorded is not null)
@@ -577,6 +590,7 @@ public static class SamplePc
             capture.Next(rows, stopsEarly);
             events.Start(++pid, exe, User);
             Online(exe);
+            during?.Invoke();
             clock.Advance(TimeSpan.FromMilliseconds(rows.Sum(f => f.FrameTimeMs)));
             events.Exit(pid);
             clock.Advance(breakAfter ?? TimeSpan.FromHours(4));

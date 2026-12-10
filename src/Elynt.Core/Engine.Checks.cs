@@ -123,22 +123,45 @@ public sealed partial class Engine
         };
     }
 
-    private CheckView View(CheckDefinition check, CheckOutcome outcome) => new(
-        outcome.Subject.Length == 0 ? check.Id : $"{check.Id}:{outcome.Subject}",
-        check.Id,
-        check.Name,
-        check.Area,
-        outcome.State,
-        outcome.Title,
-        outcome.Line,
-        outcome.Reading,
-        outcome.Cost ?? check.Cost,
-        check.Evidence,
-        check.Sources,
-        FixOf(check.Fix))
+    private CheckView View(CheckDefinition check, CheckOutcome outcome)
     {
-        Note = outcome.Note,
-    };
+        // An outcome's own fixes are offered as far as they fit; with none that fits, the check's own fix stands.
+        var fixes = outcome.Fixes?.Select(Offered).OfType<FixView>().ToList() ?? [];
+        return new(
+            outcome.Subject.Length == 0 ? check.Id : $"{check.Id}:{outcome.Subject}",
+            check.Id,
+            check.Name,
+            check.Area,
+            outcome.State,
+            outcome.Title,
+            outcome.Line,
+            outcome.Reading,
+            outcome.Cost ?? check.Cost,
+            check.Evidence,
+            check.Sources,
+            fixes.FirstOrDefault() ?? FixOf(check.Fix))
+        {
+            Note = outcome.Note,
+            MoreFixes = [.. fixes.Skip(1)],
+        };
+    }
+
+    /// <summary>
+    /// One of an outcome's own fixes as the window shows it, or null when it doesn't fit: a profile never closes or caps
+    /// what it would refuse to save (anti-cheat, Windows itself, the launcher the game needs).
+    /// </summary>
+    private FixView? Offered(CheckFix fix)
+    {
+        if (fix.Kind is not (CheckFixKind.CloseInProfile or CheckFixKind.CapUploadsInProfile))
+            return FixOf(fix);
+        if (fix is not { App: { } app, Game: { } game })
+            return null;
+        // Only the program is judged, so any speed above 0 stands in for the one the user picks.
+        var profile = fix.Kind == CheckFixKind.CloseInProfile
+            ? new Profiles.GameProfile(game) { AppsToClose = [app] }
+            : new Profiles.GameProfile(game) { UploadCap = new Profiles.UploadCap(app, 1_000_000) };
+        return WhyNotInProfile(profile) is null ? new(fix.Kind, fix.HowTo, fix.Button, null, null) { App = app, Game = game } : null;
+    }
 
     /// <summary>
     /// A check's fix as the window shows it: a tweak's fix opens its row, and only while its page lists it; a BIOS

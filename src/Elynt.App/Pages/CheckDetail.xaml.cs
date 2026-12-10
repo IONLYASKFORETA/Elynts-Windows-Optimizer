@@ -20,6 +20,13 @@ public partial class CheckDetail : UserControl
             await Model.FixAsync(row);
     }
 
+    /// <summary>One of the row's other fixes: the button's own fix.</summary>
+    private async void FixWith(object sender, RoutedEventArgs e)
+    {
+        if (Model.SelectedCheck is { } row && sender is FrameworkElement { DataContext: Elynt.Core.Checks.FixView fix })
+            await Model.FixAsync(row, fix);
+    }
+
     private async void Dismiss(object sender, RoutedEventArgs e)
     {
         if (Model.SelectedCheck is { } row)

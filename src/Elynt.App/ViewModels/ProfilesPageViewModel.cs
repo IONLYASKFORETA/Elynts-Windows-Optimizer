@@ -39,6 +39,9 @@ public sealed class ProfilesPageViewModel(Func<EnginePipeClient?> client) : Obse
     private UploadRateChoice _uploadRate = UploadRateChoice.Default;
     private string? _warnings;
 
+    /// <summary>How many loads have started, so only the newest shows when two overlap.</summary>
+    private int _loads;
+
     /// <summary>
     /// Every game found on this PC, by name, marked when it has a profile; then any profile whose game is no longer
     /// found, so it can still be edited or deleted.
@@ -261,22 +264,30 @@ public sealed class ProfilesPageViewModel(Func<EnginePipeClient?> client) : Obse
     {
         if (client() is not { } engine)
             return;
+        var load = Interlocked.Increment(ref _loads);
         try
         {
-            var eligible = (await engine.ListTweaksAsync()).Where(t => t.ProfileEligible && !t.PerGame && t.Applicable).ToList();
+            var tweaks = await engine.ListTweaksAsync();
+            var cores = await engine.ProfileCoreChoiceAsync();
+            var saved = await engine.ListProfilesAsync();
+            var games = await engine.ListGamesAsync();
+            // A load started since (a PC checks fix's, while the page's own was under way) shows in its place.
+            if (load != Volatile.Read(ref _loads))
+                return;
+
+            var eligible = tweaks.Where(t => t.ProfileEligible && !t.PerGame && t.Applicable).ToList();
             Choices.Clear();
             foreach (var group in eligible.Where(t => t.Choice is not null).GroupBy(t => t.Choice!.Id))
                 Choices.Add(new ProfileChoice(group.First().Choice!, group.Select(t => t.Id).ToList()));
             Tweaks.Clear();
             foreach (var tweak in eligible.Where(t => t.Choice is null))
                 Tweaks.Add(new ProfileTweakChoice(tweak.Id, tweak.Name, tweak.WhatItDoes));
-            _coreChoice = await engine.ProfileCoreChoiceAsync();
+            _coreChoice = cores;
             OnPropertyChanged(nameof(HasCoreOption));
             OnPropertyChanged(nameof(CoreOptionLabel));
             OnPropertyChanged(nameof(CoreOptionNote));
 
-            _saved = await engine.ListProfilesAsync();
-            var games = await engine.ListGamesAsync();
+            _saved = saved;
             var selected = SelectedGame;
             Games.Clear();
             foreach (var row in GameRow.All(games, _saved))
@@ -296,6 +307,42 @@ public sealed class ProfilesPageViewModel(Func<EnginePipeClient?> client) : Obse
             Log.Error(ex, "Loading per-game profiles failed");
             Message = $"Couldn't read the profiles: {ex.Message}";
         }
+    }
+
+    /// <summary>
+    /// A PC checks fix for a big transfer: opens the game's profile with the program on its list of apps to close, or
+    /// with its uploads capped, for the user to look over and save. Nothing is saved until they press Save.
+    /// </summary>
+    /// <param name="gameExe">The game's .exe, as it ran.</param>
+    /// <param name="app">The program's .exe.</param>
+    public async Task ShowFixAsync(string gameExe, string app, bool capUploads)
+    {
+        await LoadAsync();
+        // A game its launcher gave no .exe for (Steam, Battle.net) is found by its folder, and takes the .exe that ran.
+        var row = Games.FirstOrDefault(g => g.ExePath is { } exe && WinPathSame(exe, gameExe))
+            ?? Games.FirstOrDefault(g => g.Game is { } game && IsInside(gameExe, game.InstallPath));
+        if (row is null)
+        {
+            Message = $"{FileName(gameExe)} isn't among your games any more, so it has no profile to change. Nothing was changed.";
+            return;
+        }
+        SelectedGame = row;
+        if (ExePath is null)
+        {
+            _chosenExe = gameExe;
+            ExeChanged();
+        }
+        var name = AppName(app);
+        if (capUploads)
+        {
+            UploadCapApp = app;
+            _ = RefreshWarningsAsync();
+            Message = $"{name}'s uploads are capped while {row.Name} runs. Pick the speed, then press Save to keep it.";
+            return;
+        }
+        if (!AppsToClose.Any(a => WinPathSame(a.Path, app)))
+            AppsToClose.Add(new AppToClose(app));
+        Message = $"{name} is on the list of apps to close while {row.Name} runs. Press Save to keep it.";
     }
 
     /// <summary>

@@ -57,6 +57,7 @@ internal static partial class Tour
 
         await CheckWorthALookOpensItsRowAsync(window, model, Path.Combine(output, Sizes[0].Name));
         await CheckBiosGuideFixOpensItsGuideAsync(window, model, Path.Combine(output, Sizes[0].Name));
+        await CheckCloseInProfileFixOpensTheProfileAsync(window, model, Path.Combine(output, Sizes[0].Name));
         await ShootConfirmationAsync(window, model, output);
         await CheckWaveHoldsStillAsync(window, model);
         // Last: the window has nothing else to show once refused.
@@ -156,26 +157,29 @@ internal static partial class Tour
                 Shoot(window, folder, $"{name}-game-without-exe", screen);
             }
             // The game being played, so the report draws its live readout at the top, mid-game, with its connection
-            // check. A game that's played keeps the window out of its way: it must never be set to stay on top.
+            // check and the download using the connection now. A game that's played keeps the window out of its way: it
+            // must never be set to stay on top.
             if (model.HasResultSelection)
             {
                 await model.Results.SelectAsync(model.Results.Games.FirstOrDefault(g => g.Playing)
                     ?? throw new InvalidOperationException("The sample PC has no game being played."));
-                await WaitUntilAsync(() => model.Results.Live is { HasFrames: true, HasConnection: true }, TimeSpan.FromSeconds(30),
-                    () => "the live readout of the game being played, with its connection check");
+                await WaitUntilAsync(() => model.Results.Live is { HasFrames: true, HasConnection: true, HasTransfers: true }, TimeSpan.FromSeconds(30),
+                    () => "the live readout of the game being played, with its connection check and what is using the connection");
                 if (window.Topmost)
                     throw new InvalidOperationException("The window is set to stay on top, so it would sit over the game being played.");
                 await SettleAsync();
                 Shoot(window, folder, $"{name}-playing-now", screen);
             }
             // A game whose newest session couldn't be measured, so the report draws why under its "Not enough play yet"
-            // (and a connection that spikes at the server); one a change made worse, played through a Valve relay that
-            // doesn't answer ping; and one an update started again, played offline with no connection check, so every
-            // verdict pill draws in the report too.
+            // (and a connection that spikes at the server, and the upload that used it); one a change made worse, played
+            // through a Valve relay that doesn't answer ping; and one an update started again, played offline with no
+            // connection check, so every verdict pill draws in the report too.
             if (model.HasResultSelection)
             {
                 await model.Results.SelectAsync(model.Results.Games.FirstOrDefault(g => g.LastFailed)
                     ?? throw new InvalidOperationException("The sample PC has no game whose newest session failed."));
+                if (model.Results.Report is not { HasTransfers: true })
+                    throw new InvalidOperationException("The failed game's report names nothing else that used the connection.");
                 await SettleAsync();
                 Shoot(window, folder, $"{name}-failed-session", screen);
                 await model.Results.SelectAsync(model.Results.Games.FirstOrDefault(g => g.Pill?.Look == PillLook.Worse)
@@ -202,12 +206,14 @@ internal static partial class Tour
                     Shoot(window, folder, $"{name}-{Slug(section)}", screen);
                 }
                 // The graphics card's finding, so the pane draws a BIOS guide fix, a row with a measured cost
-                // (Resizable BAR on NVIDIA), so it draws the measured range and its source, and a finding from the last game.
+                // (Resizable BAR on NVIDIA), so it draws the measured range and its source, a finding from the last game,
+                // and the last game's big transfer, so it draws a finding's other fix buttons.
                 foreach (var (shot, row) in new[]
                          {
                              ("bios-guide-fix", model.PcChecks.Checks.FirstOrDefault(c => c.IsFound && c.View.Fix.Kind == CheckFixKind.BiosGuide)),
                              ("measured-cost", model.PcChecks.Checks.FirstOrDefault(c => c.HasMeasuredCost)),
                              ("in-game-finding", model.PcChecks.Checks.FirstOrDefault(c => c.IsFound && c.View.CheckId == PlayChecks.GpuThrottling.Id)),
+                             ("big-transfer", model.PcChecks.Checks.FirstOrDefault(c => c.IsFound && c.View.CheckId == PlayChecks.BigTransfers.Id && c.MoreFixes.Count > 0)),
                          })
                 {
                     model.PcChecks.SelectedCheck = row ?? throw new InvalidOperationException($"The sample PC's PC checks have no row for {shot}.");
@@ -387,6 +393,26 @@ internal static partial class Tour
         Shoot(window, folder, "pc-checks-bios-guide-opened", screen: false);
         guide.IsExpanded = false;
         await SettleAsync();
+    }
+
+    /// <summary>
+    /// A big transfer's "Close it in VALORANT's profile" must open Per-game profiles with the game selected and the
+    /// program on its list of apps to close, for the user to save. Nothing is saved, so the pages after stay the same.
+    /// </summary>
+    private static async Task CheckCloseInProfileFixOpensTheProfileAsync(MainWindow window, MainViewModel model, string folder)
+    {
+        model.SelectedPage = MainViewModel.PcChecksPage;
+        await SettleAsync();
+        var finding = model.PcChecks.Checks.FirstOrDefault(c => c.ShowsFixOnRow && c.View.Fix.Kind == CheckFixKind.CloseInProfile)
+            ?? throw new InvalidOperationException("The sample PC's PC checks have no finding to close in a game's profile.");
+
+        await model.PcChecks.FixAsync(finding);
+        await SettleAsync();
+
+        if (model.SelectedPage != MainViewModel.PerGameProfiles || model.Profiles.ExePath != finding.View.Fix.Game ||
+            !model.Profiles.AppsToClose.Any(a => a.Path == finding.View.Fix.App))
+            throw new InvalidOperationException($"\"{finding.FixButton}\" for {finding.Title} showed {model.SelectedPage} without the program on the game's list.");
+        Shoot(window, folder, "pc-checks-close-in-profile-opened", screen: false);
     }
 
     private static async Task SearchForAsync(MainViewModel model, string query)

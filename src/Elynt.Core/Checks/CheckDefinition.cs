@@ -36,6 +36,13 @@ public sealed record CheckDefinition(
     /// closes. Its <see cref="Judge"/> then shows what this found in the last game. Null for every other check.
     /// </summary>
     public Func<PlayReadings, IEnumerable<CheckOutcome>>? JudgePlay { get; init; }
+
+    /// <summary>
+    /// For a check that runs during a game: whether its finding leaves the game's play session out of before-and-after,
+    /// as throttling does, since it changed the frames. A big transfer costs the connection rather than frames, so its
+    /// session stays in, and its report names the transfer instead.
+    /// </summary>
+    public bool LeavesSessionOut { get; init; } = true;
 }
 
 /// <summary>

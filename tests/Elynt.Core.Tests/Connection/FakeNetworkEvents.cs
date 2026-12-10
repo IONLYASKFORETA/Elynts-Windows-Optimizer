@@ -4,13 +4,39 @@ using Elynt.Core.Connection;
 namespace Elynt.Core.Tests.Connection;
 
 /// <summary>
-/// Kernel network events that play scripted packets, as Windows would report them, to the capture running now. It can
-/// also fail to start, with a reason.
+/// Kernel network events that play scripted packets, as Windows would report them, to the capture running now, and the
+/// programs running as each process, as Windows names them, while they run. It can also fail to start, with a reason.
 /// </summary>
 public sealed class FakeNetworkEvents : INetworkEvents
 {
+    private readonly Lock _gate = new();
+    private readonly Dictionary<int, NetworkProgram> _programs = [];
     private Action<NetworkPacket>? _running;
     private string? _failNext;
+
+    /// <summary>
+    /// The program <paramref name="exePath"/> runs as process <paramref name="processId"/>, its .exe described as
+    /// <paramref name="description"/>, hosting <paramref name="services"/> (a Service Host's).
+    /// </summary>
+    public FakeNetworkEvents Runs(int processId, string? exePath, string? description = null, params HostedService[] services)
+    {
+        lock (_gate)
+            _programs[processId] = new NetworkProgram(exePath, description, services);
+        return this;
+    }
+
+    /// <summary>The process has closed, so Windows can no longer name it.</summary>
+    public void Closes(int processId)
+    {
+        lock (_gate)
+            _programs.Remove(processId);
+    }
+
+    public NetworkProgram? ProgramOf(int processId)
+    {
+        lock (_gate)
+            return _programs.GetValueOrDefault(processId);
+    }
 
     /// <summary>How many captures were started.</summary>
     public int Starts { get; private set; }
@@ -51,6 +77,20 @@ public sealed class FakeNetworkEvents : INetworkEvents
         var address = IPAddress.Parse(remote);
         for (var i = 0; i < count; i++)
             yield return new NetworkPacket(processId, address, port, bytes, direction, protocol, from + every * i);
+    }
+
+    /// <summary>The bytes in a scripted packet of a big transfer: 64 KB, the most Windows hands the network card at once.</summary>
+    public const int TransferPacket = 64 * 1024;
+
+    /// <summary>
+    /// A program moving <paramref name="bytes"/> to or from one internet address over TCP, in 64 KB packets
+    /// <paramref name="every"/> apart from <paramref name="from"/>, as an upload or a download does.
+    /// </summary>
+    public static IEnumerable<NetworkPacket> Transfer(
+        int processId, PacketDirection direction, long bytes, DateTimeOffset from, TimeSpan every, string remote = "203.0.113.80")
+    {
+        var count = (int)Math.Ceiling(bytes / (double)TransferPacket);
+        return Traffic(processId, remote, count, from, every, direction, PacketProtocol.Tcp, port: 443, bytes: TransferPacket);
     }
 
     private sealed class Capture(FakeNetworkEvents events, Action<NetworkPacket> packet) : INetworkCapture
