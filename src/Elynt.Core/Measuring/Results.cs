@@ -36,6 +36,49 @@ public sealed record ChangeResult(Guid ChangeId, string TweakId, string Name, st
 {
     /// <summary>It is still in place and can be undone: the newest change to its tweak, and not a destructive one.</summary>
     public bool CanUndo { get; init; }
+
+    /// <summary>Its tweak is an instant change, so an on-off test in one of its games can check it alone.</summary>
+    public bool CanTestOnOff { get; init; }
+}
+
+/// <summary>
+/// An on-off test as the profile editor and Results show it: the change under test, how much play each side has, and
+/// once it has ended, its verdict.
+/// </summary>
+/// <param name="ExePath">The game's .exe, which names its per-game profile.</param>
+/// <param name="Game">The game's name.</param>
+/// <param name="TweakId">The change under test.</param>
+/// <param name="Name">What the change is called.</param>
+/// <param name="Off">The play compared with the change off: sessions with compared minutes, and those minutes.</param>
+/// <param name="On">The play compared with the change on.</param>
+public sealed record OnOffTestView(
+    Guid Id,
+    string ExePath,
+    string Game,
+    string TweakId,
+    string Name,
+    DateTimeOffset StartedAt,
+    ComparedPlay Off,
+    ComparedPlay On)
+{
+    /// <summary>It is still running in the game's profile.</summary>
+    public bool Running { get; init; }
+
+    /// <summary>
+    /// While it runs, about how many play sessions it needs in all, those so far included: each side needs 3 sessions
+    /// and 20 compared minutes, and about half of the sessions land on each side.
+    /// </summary>
+    public int AboutSessions { get; init; }
+
+    /// <summary>
+    /// Once it has ended, its verdict by the before-and-after rules, with the change off as "before" and on as "after";
+    /// null while it runs.
+    /// </summary>
+    public Comparison? Result { get; init; }
+
+    /// <summary>The play sessions that count so far, on either side.</summary>
+    [JsonIgnore]
+    public int Sessions => Off.Sessions + On.Sessions;
 }
 
 /// <summary>
@@ -100,6 +143,9 @@ public sealed record GameReport(string GameId, string Name, bool Measured, bool 
     /// with an update. Only an on-off test or a spot test can check them.
     /// </summary>
     public IReadOnlyList<ComparedChange> WithoutBefore { get; init; } = [];
+
+    /// <summary>The game's on-off tests: the running one first, then those that have ended, the newest first.</summary>
+    public IReadOnlyList<OnOffTestView> OnOffTests { get; init; } = [];
 
     /// <summary>The newest before-and-after since the last update, the one the report leads with, or null when there is none.</summary>
     [JsonIgnore]

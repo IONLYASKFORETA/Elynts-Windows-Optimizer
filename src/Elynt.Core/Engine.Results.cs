@@ -101,6 +101,7 @@ public sealed partial class Engine
             session.Game, user, session.Totals?.Minutes ?? 0, session.Failure is null ? "" : $", failed: {session.Failure}");
         TellVerdict(session.GameId);
         TellUrgent(found);
+        FinishOnOffTest(session);
     }
 
     /// <summary>The findings among a game's results, each with the key of the PC checks row it shows as.</summary>
@@ -218,6 +219,7 @@ public sealed partial class Engine
             Comparisons = compared.Comparisons,
             StartedAgain = compared.StartedAgain,
             WithoutBefore = compared.WithoutBefore,
+            OnOffTests = OnOffTestsOf(book, gameId),
         };
     }
 
@@ -258,6 +260,7 @@ public sealed partial class Engine
                     WhereItLives(row.Change.TweakId), row.Games)
                 {
                     CanUndo = entry is not null && History.IsNewest(entry) && !History.IsDestructive(entry),
+                    CanTestOnOff = CanTestOnOff(row.Change.TweakId),
                 };
             })
             .ToList();
@@ -305,7 +308,10 @@ public sealed partial class Engine
             .ToList();
         var profile = ProfileFor(session.ExePath);
         return new SessionTags(changes, ProfileKey(profile), TuningKey(profile), Read(() => system.System.OsBuild), Read(GpuDriver),
-            Read(() => (system.Games ?? NoGameSources.Instance).FileVersion(session.ExePath)));
+            Read(() => (system.Games ?? NoGameSources.Instance).FileVersion(session.ExePath)))
+        {
+            OnOff = OnOffTagFor(session, profile),
+        };
 
         string? Read(Func<string?> read)
         {

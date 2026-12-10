@@ -127,7 +127,23 @@ public sealed record SessionTags(
     string? Tuning,
     string? OsBuild,
     string? GpuDriver,
-    string? GameVersion);
+    string? GameVersion)
+{
+    /// <summary>
+    /// The on-off test running in the game when the session was played, or null when none was. Such a session is left
+    /// out of before-and-after, since the change under test was on in some sessions and off in others.
+    /// </summary>
+    public OnOffTag? OnOff { get; init; }
+}
+
+/// <summary>A play session played while an on-off test ran in its game.</summary>
+/// <param name="TestId">The test, as <see cref="Profiles.OnOffTest.Id"/> names it.</param>
+/// <param name="TweakId">The change under test.</param>
+/// <param name="On">
+/// Whether the change was on, or null when the session doesn't count for the test: another game's profile was in
+/// charge, so the test's profile never ran.
+/// </param>
+public sealed record OnOffTag(Guid TestId, string TweakId, bool? On);
 
 /// <summary>A change that was on during a play session: its Undo history entry and what it changed.</summary>
 public sealed record SessionChange(Guid Id, string TweakId);

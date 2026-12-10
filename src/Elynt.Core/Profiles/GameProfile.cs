@@ -54,14 +54,21 @@ public sealed record GameProfile(string ExePath)
     /// <summary>One app whose uploads are limited while the game runs, or null to leave every app's uploads alone.</summary>
     public UploadCap? UploadCap { get; init; }
 
+    /// <summary>
+    /// The on-off test running in this game, or null when none is. Saving the profile from the editor keeps it as it
+    /// is: only the on-off test commands start or end it.
+    /// </summary>
+    public OnOffTest? OnOffTest { get; init; }
+
     public bool Equals(GameProfile? other) =>
         other is not null && WinPath.Same(ExePath, other.ExePath) && TweakIds.SequenceEqual(other.TweakIds) &&
         AppsToClose.SequenceEqual(other.AppsToClose) && Priority == other.Priority && RaiseTimerResolution == other.RaiseTimerResolution &&
         GpuTuning.SequenceEqual(other.GpuTuning) && CpuTuning == other.CpuTuning && LowerBackgroundPriority == other.LowerBackgroundPriority &&
-        KeepOutOfEfficiencyMode == other.KeepOutOfEfficiencyMode && Cores == other.Cores && UploadCap == other.UploadCap;
+        KeepOutOfEfficiencyMode == other.KeepOutOfEfficiencyMode && Cores == other.Cores && UploadCap == other.UploadCap &&
+        OnOffTest == other.OnOffTest;
 
     public override int GetHashCode() =>
-        HashCode.Combine(ExePath.ToUpperInvariant(), Priority, RaiseTimerResolution, LowerBackgroundPriority, KeepOutOfEfficiencyMode, Cores, UploadCap);
+        HashCode.Combine(ExePath.ToUpperInvariant(), Priority, RaiseTimerResolution, LowerBackgroundPriority, KeepOutOfEfficiencyMode, Cores, UploadCap, OnOffTest);
 }
 
 /// <summary>
