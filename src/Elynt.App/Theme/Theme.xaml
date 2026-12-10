@@ -711,7 +711,7 @@
     <DataTemplate x:Key="JobBar">
         <ProgressBar x:Name="Bar" Height="4" Margin="0,8,0,0" Maximum="1" Visibility="Collapsed"
                      Value="{Binding Value, Mode=OneWay}" IsIndeterminate="{Binding IsIndeterminate, Mode=OneWay}"
-                     AutomationProperties.Name="{Binding Text, Mode=OneWay}" />
+                     AutomationProperties.Name="{Binding Text, Mode=OneWay, TargetNullValue=''}" />
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding IsRunning}" Value="True">
                 <Setter TargetName="Bar" Property="Visibility" Value="Visible" />
