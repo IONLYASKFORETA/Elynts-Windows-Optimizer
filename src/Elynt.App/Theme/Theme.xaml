@@ -860,7 +860,8 @@
         <ItemsPresenter />
     </ControlTemplate>
     <!-- A fold of rows under a list (Possible placebo, Home's other proven tweaks): a header with a chevron, and the folded
-         rows underneath once opened. Give the Expander an AutomationProperties.Name, which its header takes. -->
+         rows underneath once opened. Give the Expander an AutomationProperties.Name, which its header takes. A header
+         with no colour of its own is in Theme.Text, so plain header text reads as clearly as the rows under it. -->
     <Style x:Key="Fold" TargetType="Expander">
         <Setter Property="Template">
             <Setter.Value>
@@ -868,6 +869,7 @@
                     <StackPanel>
                         <ToggleButton IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
                                       Content="{TemplateBinding Header}" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                                      Foreground="{StaticResource Theme.Text}"
                                       HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                       AutomationProperties.Name="{Binding (AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}">
                             <ToggleButton.Template>
