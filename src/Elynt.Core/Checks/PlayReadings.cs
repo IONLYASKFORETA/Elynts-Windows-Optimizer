@@ -177,8 +177,8 @@ public sealed record PlaySample(TimeSpan At, IReadOnlyList<SensorReading> Sensor
     public MemoryReading? Memory { get; init; }
 
     /// <summary>
-    /// The running programs that used at least <see cref="ProgramFloorPercent"/> of the processor since the sample
-    /// before, the game's own included, or null when that wasn't read.
+    /// The other running programs that used at least <see cref="ProgramFloorPercent"/> of the processor since the sample
+    /// before, or null when that wasn't read. The game and the programs it started aren't among them.
     /// </summary>
     public IReadOnlyList<ProgramCpu>? Programs { get; init; }
 
@@ -205,9 +205,6 @@ public sealed record PlayReadings(string Game, DateTimeOffset StartedAt, DateTim
 
     /// <summary>The game's .exe, whose profile a finding's fix goes in; null when it isn't known.</summary>
     public string? GameExePath { get; init; }
-
-    /// <summary>The game's process, so its own children aren't counted as other programs; 0 when it isn't known.</summary>
-    public int GameProcessId { get; init; }
 
     /// <summary>
     /// What the other programs sent and received over the internet while the game ran, the busiest first (those that

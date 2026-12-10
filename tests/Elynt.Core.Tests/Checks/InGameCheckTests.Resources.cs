@@ -128,6 +128,98 @@ public sealed partial class InGameCheckTests
         Assert.Equal((CheckState.Ok, "Memory to spare in your last game"), (row.State, row.Title));
     }
 
+    private const string Chrome = @"C:\Program Files\Google\Chrome\Application\chrome.exe";
+    private const string Indexer = @"C:\Windows\System32\SearchIndexer.exe";
+
+    /// <summary>From now on these programs use these shares of the processor, beside the game itself at 35%.</summary>
+    private void Programs(params ProgramCpu[] programs)
+    {
+        _programs.Programs.Clear();
+        _programs.Programs.Add(new ProgramCpu(Game, 1, "cs2.exe", Cs2, 35));
+        _programs.Programs.AddRange(programs);
+    }
+
+    private static ProgramCpu Program(string exe, double percent, int pid = 500, int parent = 1) =>
+        new(pid, parent, exe[(exe.LastIndexOf('\\') + 1)..], exe, percent);
+
+    [Fact]
+    public void A_program_holding_a_steady_share_of_the_processor_is_found_with_closing_it_in_the_games_profile()
+    {
+        Start(Minutes(10));
+        Playing(Minutes(10), () => Programs(Program(Chrome, 4, pid: 501), Program(Chrome, 3, pid: 502), Program(Chrome, 1, pid: 503)));
+        Close();
+
+        var row = Assert.Single(Rows(PlayChecks.BackgroundCpu));
+
+        Assert.Equal((CheckState.Found, $"chrome.exe kept the processor busy in {Name}"), (row.State, row.Title));
+        Assert.Equal("It used about 8% of the processor for 100% of the game, which a game that leans on the processor loses.", row.Line);
+        Assert.Equal((CheckFixKind.CloseInProfile, Chrome, Cs2), (row.Fix.Kind, row.Fix.App, row.Fix.Game));
+    }
+
+    [Fact]
+    public void A_part_of_Windows_holding_a_steady_share_is_found_with_advice_rather_than_closing_it()
+    {
+        Start(Minutes(10));
+        Playing(Minutes(10), () => Programs(Program(Indexer, 12)));
+        Close();
+
+        var row = Assert.Single(Rows(PlayChecks.BackgroundCpu));
+
+        Assert.Equal((CheckState.Found, CheckFixKind.Advice), (row.State, row.Fix.Kind));
+        Assert.StartsWith("SearchIndexer.exe is part of Windows, so the app never closes it.", row.Fix.HowTo);
+    }
+
+    [Fact]
+    public void The_game_and_what_it_started_shader_compiling_anti_cheat_and_launchers_dont_count()
+    {
+        Start(Minutes(10));
+        Playing(Minutes(10), () => Programs(
+            Program(@"C:\Games\Engine\Binaries\Win64\ShaderCompileWorker.exe", 30, pid: 601, parent: Game),
+            Program(@"C:\Program Files (x86)\Steam\steamapps\common\Steamworks Shared\fossilize_replay.exe", 20, pid: 602),
+            Program(@"C:\Program Files (x86)\EasyAntiCheat\EasyAntiCheat.exe", 9, pid: 603),
+            Program(@"C:\Program Files (x86)\Steam\steam.exe", 7, pid: 604),
+            Program(@"C:\Program Files (x86)\Steam\bin\cef\cef.win7x64\steamwebhelper.exe", 6, pid: 605),
+            Program(@"C:\Windows\System32\dwm.exe", 8, pid: 606)));
+        Close();
+
+        var row = Assert.Single(Rows(PlayChecks.BackgroundCpu));
+
+        Assert.Equal((CheckState.Ok, "No steady background use in your last game"), (row.State, row.Title));
+    }
+
+    [Fact]
+    public void A_session_with_steady_background_use_or_power_saving_is_marked()
+    {
+        Start(Minutes(5));
+        Playing(Minutes(5), () => Programs(Program(Chrome, 9)));
+        Close();
+        Start(Minutes(5));
+        Playing(Minutes(5), () =>
+        {
+            Programs();
+            OnBattery();
+        });
+        Close();
+        Start(Minutes(5));
+        Playing(Minutes(5), () => _power.Now = new PowerReading(OnBattery: false, BatterySaver: false));
+        Close();
+
+        var sessions = Engine.GetGameReport(Cs2).Sessions;
+
+        Assert.Equal([[], [$"You played {Name} on battery"], [$"chrome.exe kept the processor busy in {Name}"]], sessions.Select(s => s.Marks));
+    }
+
+    [Fact]
+    public void A_burst_of_background_work_is_not_steady_use()
+    {
+        Start(Minutes(10));
+        Playing(Minutes(7), () => Programs());
+        Playing(Minutes(3), () => Programs(Program(Indexer, 40)));
+        Close();
+
+        Assert.Equal(CheckState.Ok, Assert.Single(Rows(PlayChecks.BackgroundCpu)).State);
+    }
+
     [Fact]
     public void Memory_that_couldnt_be_read_cant_tell()
     {

@@ -69,7 +69,6 @@ public sealed class PlaySampler : IDisposable
             {
                 FirmwareLimits = limits,
                 FirmwareLimitsUnread = unread,
-                GameProcessId = _gameProcessId,
             };
     }
 
@@ -97,15 +96,29 @@ public sealed class PlaySampler : IDisposable
             GameGpus = _adapters.GpuUse is { } use ? ReadOne("GPU Engine counters", () => use.Read(_gameProcessId)) : null,
             Power = _adapters.Power is { } power ? ReadOne("Power state", power.Read) : null,
             Memory = _adapters.Memory is { } memory ? ReadOne("Memory counters", memory.Read) : null,
-            Programs = _adapters.Programs is { } programs
-                ? ReadOne("Programs' processor use", () => (IReadOnlyList<ProgramCpu>)[.. programs.Read().Where(p => p.Percent >= PlaySample.ProgramFloorPercent)])
-                : null,
+            Programs = _adapters.Programs is { } programs ? ReadOne("Programs' processor use", () => OtherPrograms(programs.Read())) : null,
         };
         lock (_gate)
         {
             if (!_stopped)
                 _samples.Add(sample);
         }
+    }
+
+    /// <summary>
+    /// The programs other than the game and those it started (and those they started), down to the floor a sample keeps.
+    /// </summary>
+    private IReadOnlyList<ProgramCpu> OtherPrograms(IReadOnlyList<ProgramCpu> running)
+    {
+        var game = new HashSet<int> { _gameProcessId };
+        // A child can be listed before its parent, so go over the list until no more join.
+        for (var grew = true; grew;)
+        {
+            grew = false;
+            foreach (var program in running)
+                grew |= program.ProcessId != program.ParentId && game.Contains(program.ParentId) && game.Add(program.ProcessId);
+        }
+        return [.. running.Where(program => !game.Contains(program.ProcessId) && program.Percent >= PlaySample.ProgramFloorPercent)];
     }
 
     /// <summary>One reader's value, or null when it fails, logged once a game.</summary>

@@ -1,5 +1,6 @@
 using System.Globalization;
 using Elynt.Core.Connection;
+using Elynt.Core.Games;
 using Elynt.Core.Tweaks;
 
 namespace Elynt.Core.Checks;
@@ -174,6 +175,154 @@ public static partial class PlayChecks
         return $" Windows read memory back from the disk about {Whole(Percentile(during, 0.5))} times a second while it was short" +
                (others.Count == 0 ? "." : $", {Whole(Percentile(others, 0.5))} otherwise.");
     }
+
+    /// <summary>A program at or above this share of the whole processor in a sample was using it.</summary>
+    private const double BackgroundCpuPercent = 5;
+
+    /// <summary>Steady: using it in at least this share of the samples, and a minute in all.</summary>
+    private const double SteadyShare = 0.5;
+
+    public static CheckDefinition BackgroundCpu { get; } = DuringPlay(new(
+        Id: "cpu.background-programs",
+        Name: "Background programs",
+        Area: CheckCatalogue.Areas.Processor,
+        Reads: "Every 5 seconds while a game runs: how much of the processor every other running program uses.",
+        RunsIn: CheckRunsIn.DuringAGame,
+        Cost: new(
+            "A game that leans on the processor loses whatever another program takes from it. A game held back by the " +
+            "graphics card may lose nothing."),
+        Evidence:
+            "Each program's processor time as Windows counts it for Task Manager, as a share of the whole processor, its " +
+            "processes together. A program using 5% or more for at least half the game, and a minute in all, is a finding. " +
+            "The game and the programs it started, shader compiling (Steam's shader pre-caching, Unreal's shader workers), " +
+            "anti-cheat, game launchers, the parts of Windows that show the game and play its sound, and this app's own " +
+            "measuring don't count.",
+        Sources:
+        [
+            new("Microsoft: GetProcessTimes", "https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesstimes"),
+        ],
+        Fix: new(CheckFixKind.Advice,
+            "Close the program while you play, or add it to the game's profile, which closes it when the game starts and " +
+            "opens it again once the game closes."),
+        Judge: _ => []), JudgeBackgroundCpu);
+
+    private static IEnumerable<CheckOutcome> JudgeBackgroundCpu(PlayReadings play)
+    {
+        var samples = play.Samples.Select(sample => sample.Programs).OfType<IReadOnlyList<ProgramCpu>>().ToList();
+        if (samples.Count == 0)
+        {
+            yield return new("", CheckState.CantTell, "Can't tell what else used the processor in your last game",
+                $"Windows didn't say how much of the processor each program used while {play.Game} ran.",
+                $"The programs' processor times couldn't be read while {play.Game} ran.", "");
+            yield break;
+        }
+
+        // Each counted program's share in every sample it used the processor in, its processes together.
+        var programs = samples
+            .SelectMany(sample => sample
+                .Where(program => Counts(program, play.GameExePath))
+                .GroupBy(program => program.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(group => (Name: group.First().Name, Exe: group.Select(p => p.ExePath).FirstOrDefault(e => e is not null), Percent: group.Sum(p => p.Percent))))
+            .GroupBy(use => use.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(group => (Name: group.First().Name, Exe: group.Select(u => u.Exe).FirstOrDefault(e => e is not null),
+                Busy: group.Select(u => u.Percent).Where(p => p >= BackgroundCpuPercent).ToList(), Typical: Percentile(group.Select(u => u.Percent), 0.5)))
+            .ToList();
+        var steady = programs
+            .Where(p => p.Busy.Count >= SteadyShare * samples.Count && play.Every * p.Busy.Count >= MeaningfulTime)
+            .OrderByDescending(p => p.Busy.Count)
+            .ToList();
+        var busiest = programs.OrderByDescending(p => p.Typical).Take(3).ToList();
+        var read = $"Read every {Seconds(play.Every)} seconds while {play.Game} ran for {Length(play.EndedAt - play.StartedAt)}. " +
+                   (busiest.Count == 0
+                       ? "No other program used much of the processor."
+                       : $"The busiest other programs: {string.Join(", ", busiest.Select(p => $"{p.Name} (about {Whole(p.Typical)}% when running)"))}.");
+
+        if (steady.Count == 0)
+        {
+            yield return new("", CheckState.Ok, "No steady background use in your last game",
+                $"No other program held 5% of the processor for long while {play.Game} ran.", read, "ok");
+            yield break;
+        }
+
+        foreach (var program in steady)
+            yield return new(program.Name, CheckState.Found, $"{program.Name} kept the processor busy in {play.Game}",
+                $"It used about {Whole(Percentile(program.Busy, 0.5))}% of the processor for {Percent(program.Busy.Count, samples.Count)} " +
+                "of the game, which a game that leans on the processor loses.", read, "steady")
+            {
+                Fixes = [.. ProgramFixes(program.Name, program.Exe, play)],
+            };
+    }
+
+    /// <summary>
+    /// Whether a program's processor use counts against the game: not another copy of the game, shader compiling,
+    /// anti-cheat, a game launcher, the parts of Windows that show the game and play its sound, or this app's measuring.
+    /// </summary>
+    private static bool Counts(ProgramCpu program, string? gameExe) =>
+        !(gameExe is not null && program.ExePath is { } exe && WinPath.Same(exe, gameExe)) &&
+        !ServesTheGame.Contains(program.Name) &&
+        !ShaderCompilers.Contains(program.Name) &&
+        !HardRules.IsAntiCheat(program.Name) &&
+        !IsLauncher(program) &&
+        !program.Name.StartsWith("PresentMon", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Windows' own work for the game (showing it, its sound), its kernel's bookkeeping, and this app.</summary>
+    private static readonly HashSet<string> ServesTheGame = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "System Idle Process", "Idle", "System", "Registry", "Memory Compression", "Secure System", "Interrupts",
+        "dwm.exe", "audiodg.exe", "csrss.exe", "Elynt.Service.exe", "ElyntOptimizer.exe",
+    };
+
+    /// <summary>Shader compiling outside the game's own process: Steam's shader pre-caching, Unreal's shader workers.</summary>
+    private static readonly HashSet<string> ShaderCompilers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "fossilize_replay.exe", "ShaderCompileWorker.exe",
+    };
+
+    /// <summary>The game launchers' own programs, which the games they start need.</summary>
+    private static readonly HashSet<string> Launchers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "steam.exe", "steamwebhelper.exe", "steamservice.exe", "EpicGamesLauncher.exe", "EpicWebHelper.exe", "Battle.net.exe",
+        "EADesktop.exe", "EABackgroundService.exe", "EALocalHostSvc.exe", "upc.exe", "UbisoftConnect.exe", "UplayWebCore.exe",
+        "GalaxyClient.exe", "GalaxyClient Helper.exe", "GalaxyCommunication.exe", "RiotClientServices.exe", "RiotClientUx.exe",
+        "RiotClientUxRender.exe", "SocialClubHelper.exe", "XboxPcApp.exe", "gamingservices.exe", "gamingservicesnet.exe",
+    };
+
+    /// <summary>A launcher's program, by name, or by its folder where the name is a common one (Battle.net's Agent.exe).</summary>
+    private static bool IsLauncher(ProgramCpu program) =>
+        Launchers.Contains(program.Name) ||
+        program.ExePath?.Contains(@"\Battle.net\", StringComparison.OrdinalIgnoreCase) == true ||
+        program.ExePath?.Contains(@"\Rockstar Games\Launcher\", StringComparison.OrdinalIgnoreCase) == true;
+
+    /// <summary>
+    /// For a part of Windows: advice, since the app never closes it. For any other program: closing it in the game's
+    /// profile, which the Engine offers only where a profile may close it.
+    /// </summary>
+    private static IEnumerable<CheckFix> ProgramFixes(string name, string? exe, PlayReadings play)
+    {
+        if (exe is null || HardRules.IsInWindowsFolder(exe))
+        {
+            yield return new(CheckFixKind.Advice, $"{name} is part of Windows, so the app never closes it. {WindowsWorkAdvice(name)}");
+            yield break;
+        }
+        if (play.GameExePath is { } game)
+            yield return new(CheckFixKind.CloseInProfile,
+                $"Close {name} while {play.Game} runs: the game's profile closes it when the game starts and opens it again once it closes.",
+                $"Close it in {play.Game}'s profile") { App = exe, Game = game };
+        yield return new(CheckFixKind.Advice, $"Close {name} before you play, or check its own settings for work it does in the background.");
+    }
+
+    /// <summary>What Windows' busiest background workers were doing, and what helps.</summary>
+    private static string WindowsWorkAdvice(string name) => name.ToLowerInvariant() switch
+    {
+        "searchindexer.exe" or "searchprotocolhost.exe" or "searchfilterhost.exe" =>
+            "Windows Search was indexing files. It finishes on its own and slows down while the PC is in use; leave the PC on " +
+            "for a while after adding many files.",
+        "msmpeng.exe" or "mpdefendercoreservice.exe" =>
+            "Microsoft Defender was scanning. A scan finishes on its own; Windows runs its scheduled scans while the PC is idle.",
+        "tiworker.exe" or "trustedinstaller.exe" or "mousocoreworker.exe" or "wuauclt.exe" =>
+            "Windows Update was installing updates. Let it finish, and restart when it asks, before you play.",
+        _ => "It usually finishes on its own: let it finish before you play, or restart the PC if it keeps running.",
+    };
 
     private static string Whole(double value) => Math.Round(value).ToString(CultureInfo.InvariantCulture);
 
