@@ -6,11 +6,8 @@
              xmlns:app="clr-namespace:Elynt.App">
     <!-- The list, its note and the tray switch scroll together, so all stay reachable at the smallest window. -->
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <!-- Full width up to a comfortable width for the rows, then held to the left. -->
-        <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" MaxWidth="960" />
-            </Grid.ColumnDefinitions>
+        <!-- Full width up to the rows width, then held to the left. -->
+        <ContentControl Style="{StaticResource PageColumn}">
             <StackPanel DataContext="{Binding Profiles}" Margin="0,0,8,24">
                 <!-- "Find a game", and adding one the launchers don't know about. -->
                 <DockPanel>
@@ -83,6 +80,6 @@
                     </DockPanel>
                 </Border>
             </StackPanel>
-        </Grid>
+        </ContentControl>
     </ScrollViewer>
 </UserControl>

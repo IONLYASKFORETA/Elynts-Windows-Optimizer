@@ -5,11 +5,8 @@
              xmlns:app="clr-namespace:Elynt.App"
              xmlns:updates="clr-namespace:Elynt.Core.Updates;assembly=Elynt.Core">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <!-- Full width up to a comfortable reading width, then held to the left. -->
-        <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" MaxWidth="760" />
-            </Grid.ColumnDefinitions>
+        <!-- Full width up to the rows width, then held to the left. -->
+        <ContentControl Style="{StaticResource PageColumn}">
             <StackPanel Margin="0,0,8,24">
                 <TextBlock Style="{StaticResource Text.Dim}" Text="How the app updates, how it looks and when it tells you something. Saved for your Windows account." />
 
@@ -85,6 +82,6 @@
                     </StackPanel>
                 </Border>
             </StackPanel>
-        </Grid>
+        </ContentControl>
     </ScrollViewer>
 </UserControl>

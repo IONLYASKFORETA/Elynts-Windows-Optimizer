@@ -306,15 +306,14 @@
                     </TextBlock.Style>
                 </TextBlock>
             </StackPanel>
-            <pages:WindowsUpdatePanel DockPanel.Dock="Top" Margin="0,0,0,12"
-                                      Visibility="{Binding IsWindowsUpdatePage, Converter={StaticResource Visible}}" />
             <Grid>
                 <pages:HomePage Visibility="{Binding IsHomePage, Converter={StaticResource Visible}}" />
                 <pages:AppsPage Visibility="{Binding IsAppsPage, Converter={StaticResource Visible}}" />
                 <pages:RepairPage Visibility="{Binding IsRepairPage, Converter={StaticResource Visible}}" />
                 <pages:StartupAndServicesPage Visibility="{Binding IsStartupPage, Converter={StaticResource Visible}}" />
                 <!-- A tweak page's list scrolls by itself under its notes, except on Cleanup, which scrolls as one page: the
-                     scan's categories, then the section's tweaks (neither list scrolls by itself there). -->
+                     scan's categories, then the section's tweaks (neither list scrolls by itself there). All of it sits in
+                     one page column, Windows Update's install button and meter too. -->
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled" Visibility="{Binding IsTweakPage, Converter={StaticResource Visible}}">
                     <ScrollViewer.Style>
                         <Style TargetType="ScrollViewer" BasedOn="{StaticResource {x:Type ScrollViewer}}">
@@ -326,13 +325,17 @@
                             </Style.Triggers>
                         </Style>
                     </ScrollViewer.Style>
-                    <DockPanel>
-                        <pages:CleanupPanel DockPanel.Dock="Top" Margin="0,0,0,12"
-                                            Visibility="{Binding IsCleanupPage, Converter={StaticResource Visible}}" />
-                        <pages:PageNotes DockPanel.Dock="Top" Margin="0,0,0,6"
-                                         Visibility="{Binding Notes.HasAny, Converter={StaticResource Visible}}" />
-                        <pages:TweakList />
-                    </DockPanel>
+                    <ContentControl Style="{StaticResource PageColumn}">
+                        <DockPanel>
+                            <pages:WindowsUpdatePanel DockPanel.Dock="Top" Margin="0,0,0,12"
+                                                      Visibility="{Binding IsWindowsUpdatePage, Converter={StaticResource Visible}}" />
+                            <pages:CleanupPanel DockPanel.Dock="Top" Margin="0,0,0,12"
+                                                Visibility="{Binding IsCleanupPage, Converter={StaticResource Visible}}" />
+                            <pages:PageNotes DockPanel.Dock="Top" Margin="0,0,0,6"
+                                             Visibility="{Binding Notes.HasAny, Converter={StaticResource Visible}}" />
+                            <pages:TweakList />
+                        </DockPanel>
+                    </ContentControl>
                 </ScrollViewer>
                 <pages:DriversPage Visibility="{Binding IsDriversPage, Converter={StaticResource Visible}}" />
                 <pages:GamesPage Visibility="{Binding IsGamesPage, Converter={StaticResource Visible}}" />
@@ -345,7 +348,7 @@
 
         <!-- In place of the sections when the service refused this account, which isn't an administrator account:
              the service's own words, held to a reading width. -->
-        <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="32,26,24,0" MaxWidth="760" HorizontalAlignment="Left"
+        <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="32,26,24,0" MaxWidth="{x:Static theme:Widths.Reading}" HorizontalAlignment="Left"
                     Visibility="{Binding IsRefused, Converter={StaticResource Visible}}">
             <TextBlock Style="{StaticResource Text.H1}" Text="Administrator accounts only" />
             <TextBlock Style="{StaticResource Text.Body}" Margin="0,12,0,0" Text="{Binding Refusal}" />
@@ -354,7 +357,7 @@
         <!-- In place of every page but Settings while the window can't use its service (connecting, first run, setting
              up, unreachable, lost): where that stands in plain words, and the button for the next step. Laid out like
              the administrators-only page. -->
-        <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="32,26,24,0" MaxWidth="760" HorizontalAlignment="Left"
+        <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="32,26,24,0" MaxWidth="{x:Static theme:Widths.Reading}" HorizontalAlignment="Left"
                     Visibility="{Binding ShowsConnectionStatus, Converter={StaticResource Visible}}">
             <TextBlock Style="{StaticResource Text.H1}" Text="{Binding Connection.Status.Title}" />
             <TextBlock Style="{StaticResource Text.Body}" Margin="0,12,0,0" Text="{Binding Connection.Status.Words}" />

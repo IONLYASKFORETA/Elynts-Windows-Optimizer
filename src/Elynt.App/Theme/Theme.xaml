@@ -59,7 +59,29 @@
     <!-- Secondary buttons pick up a red edge under the mouse. -->
     <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#FFE5162D" />
 
-    <!-- Text. -->
+    <!-- Widths (Widths.cs, docs/ui.md "Sizes"). A page's content: full width up to the rows width, then held to the left,
+         so rows, tables and cards never stretch across a wide screen. On a page that scrolls as one it goes inside the
+         ScrollViewer, so the scroll bar stays at the page's edge; on a page whose list scrolls by itself it goes around
+         the whole page. Home and Overclocking size their own columns from Widths instead. -->
+    <Style x:Key="PageColumn" TargetType="ContentControl">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContentControl">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MaxWidth="{x:Static theme:Widths.Rows}" />
+                        </Grid.ColumnDefinitions>
+                        <ContentPresenter />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Text. Body and dim text wrap at the reading width wherever they sit, held to the left, so a note in a wide card
+         stays a comfortable read. -->
     <Style x:Key="Text.H1" TargetType="TextBlock">
         <Setter Property="FontSize" Value="26" />
         <Setter Property="FontWeight" Value="SemiBold" />
@@ -77,11 +99,15 @@
         <Setter Property="LineHeight" Value="20" />
         <Setter Property="Foreground" Value="{StaticResource Theme.TextBody}" />
         <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="MaxWidth" Value="{x:Static theme:Widths.Reading}" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
     </Style>
     <Style x:Key="Text.Dim" TargetType="TextBlock">
         <Setter Property="FontSize" Value="12.5" />
         <Setter Property="Foreground" Value="{StaticResource Theme.TextDim}" />
         <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="MaxWidth" Value="{x:Static theme:Widths.Reading}" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
     </Style>
     <!-- A small-caps heading over a part of a card or pane ("WHAT IT DOES"). -->
     <Style x:Key="Text.Label" TargetType="TextBlock">
@@ -118,6 +144,7 @@
     <!-- A row's own status on its right ("Installing… 40%" on an app, "Running… step 2 of 3" on a repair tool). -->
     <Style x:Key="RowStatus" TargetType="TextBlock" BasedOn="{StaticResource Text.Dim}">
         <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="HorizontalAlignment" Value="Right" />
         <Setter Property="TextAlignment" Value="Right" />
         <Setter Property="Margin" Value="16,0,0,0" />
     </Style>

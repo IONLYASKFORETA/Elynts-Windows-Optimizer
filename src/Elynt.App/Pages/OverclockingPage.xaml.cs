@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Navigation;
 using System.Windows.Threading;
+using Elynt.App.Theme;
 using Elynt.App.ViewModels;
 
 namespace Elynt.App.Pages;
@@ -12,8 +13,14 @@ namespace Elynt.App.Pages;
 /// </summary>
 public partial class OverclockingPage : UserControl
 {
-    /// <summary>The page width from which two columns of the 760 px reading width fit side by side, with the gap between.</summary>
-    private const double TwoColumnsFrom = 2 * 760 + 24 + 8;
+    /// <summary>The room between the two columns.</summary>
+    private const double Gap = 24;
+
+    /// <summary>
+    /// The page width from which two columns of the reading width fit side by side, with the gap between and the room
+    /// the page keeps on its right.
+    /// </summary>
+    private const double TwoColumnsFrom = 2 * Widths.Reading + Gap + 8;
 
     public OverclockingPage()
     {
@@ -46,12 +53,12 @@ public partial class OverclockingPage : UserControl
     private void FitColumns(double width)
     {
         var twoColumns = width >= TwoColumnsFrom;
+        GapColumn.Width = new GridLength(twoColumns ? Gap : 0);
         SecondColumn.Width = twoColumns ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
-        Grid.SetColumn(SensorsAndCpu, twoColumns ? 1 : 0);
+        Grid.SetColumn(SensorsAndCpu, twoColumns ? 2 : 0);
         Grid.SetRow(SensorsAndCpu, twoColumns ? 0 : 1);
         Grid.SetRowSpan(SensorsAndCpu, twoColumns ? 2 : 1);
         Grid.SetRow(BiosPanel, twoColumns ? 1 : 2);
-        SensorsAndCpu.Margin = twoColumns ? new Thickness(24, 0, 0, 0) : new Thickness(0);
     }
 
     private void OpenLink(object sender, RequestNavigateEventArgs e) => Links.Open(e);

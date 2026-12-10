@@ -4,15 +4,17 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:Elynt.App.ViewModels"
+             xmlns:theme="clr-namespace:Elynt.App.Theme"
              xmlns:local="clr-namespace:Elynt.App.Pages">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <!-- Each column full width up to a comfortable reading width, then held to the left. One column: GPU tuning, sensors
-             and CPU tuning, then the BIOS settings. Two (see the code-behind): GPU tuning then the BIOS settings on the
-             left, sensors and CPU tuning on the right. -->
+        <!-- Each column full width up to the reading width, then held to the left. One column: GPU tuning, sensors and CPU
+             tuning, then the BIOS settings. Two (see the code-behind), with a gap between: GPU tuning then the BIOS
+             settings on the left, sensors and CPU tuning on the right. -->
         <Grid Margin="0,0,8,24">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" MaxWidth="760" />
-                <ColumnDefinition x:Name="SecondColumn" Width="0" MaxWidth="784" />
+                <ColumnDefinition Width="*" MaxWidth="{x:Static theme:Widths.Reading}" />
+                <ColumnDefinition x:Name="GapColumn" Width="0" />
+                <ColumnDefinition x:Name="SecondColumn" Width="0" MaxWidth="{x:Static theme:Widths.Reading}" />
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />

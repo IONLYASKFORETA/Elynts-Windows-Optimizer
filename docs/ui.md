@@ -41,12 +41,14 @@ rather than to the page's resources (CI fails on a colour outside `Theme/`).
   run time; a StaticResource keeps the still one). Only on accents: switches that are on, meters, the selected row's
   edge, the top strip, Home's big numbers. Button faces use its twin `Theme.ButtonWave` (through `Button.Primary`),
   which turns a darker orange so white labels stay readable; it moves in step. Text, backgrounds and cards stay plain.
-- **Text:** `Text.H1` (page title, set by the window), `Text.H2`, `Text.Body`, `Text.Dim`, `Text.Label` (small-caps
-  heading: write the text in CAPITALS), `Text.Icon` (Segoe Fluent Icons glyphs), `Text.Lock` (the lock glyph a locked
-  switch and a protected service show), `Text.Message` (the answer to the last action; takes no room while empty),
-  `RowStatus` (a row's own status on its right: an app's install, a repair tool's run),
-  `Link` (a Hyperlink), `BigNumber` (Home's tile counts and the live readout's FPS, in the accent wave; set
-  `Theme.Text` for a plain one). Nothing smaller than 12 px, Windows' smallest text.
+- **Text:** `Text.H1` (page title, set by the window), `Text.H2`, `Text.Body` and `Text.Dim` (both wrap at the reading
+  width, held to the left), `Text.Label` (small-caps heading: write the text in CAPITALS), `Text.Icon` (Segoe Fluent
+  Icons glyphs), `Text.Lock` (the lock glyph a locked switch and a protected service show), `Text.Message` (the answer
+  to the last action; takes no room while empty), `RowStatus` (a row's own status on its right: an app's install, a
+  repair tool's run), `Link` (a Hyperlink), `BigNumber` (Home's tile counts and the live readout's FPS, in the accent
+  wave; set `Theme.Text` for a plain one). Nothing smaller than 12 px, Windows' smallest text.
+- **Page:** `PageColumn` (a ContentControl around a page's content: full width up to the rows width, then held to
+  the left; see "Sizes").
 - **Boxes:** `Card`, `Pill` (sets its text to 12 px: leave the TextBlock's size unset), `Pill.Warning` (orange: a risk),
   `Pill.Danger` (red: "Destructive", "Can't be undone"), `ReversibilityPill` + `LockPill` (a tweak's reversibility and
   lock, danger or plain), `RestartPill` + `RestartPillText` (a repair tool's restart need), `VerdictPillTemplate` (a
@@ -92,9 +94,25 @@ sidebar folds to its icons and the detail pane narrows from 400 to 320.
 - Rows wrap their text; the switch or buttons on a row's right stay visible at 900 px, with no sideways scrolling.
 - Page content sits in the margin the window gives it (32,26,24,0). Row cards: Margin 0,0,0,6, Padding 16,12,
   CornerRadius 8.
-- Wide card pages use a second column rather than empty space: Home from a 1800 px page, Overclocking once two
-  760 px columns fit (sensors and CPU tuning beside GPU tuning and the BIOS settings). Both switch in code-behind
-  (`FitColumns`).
+
+**One width rule** (`Theme/Widths.cs`), so no page is a thin strip on a wide screen or a wall of text:
+
+- **Rows, tables and cards stop at 1176 px** (`Widths.Rows`) and sit on the left. A page wraps its content in a
+  `ContentControl` with `Style="{StaticResource PageColumn}"`: inside its ScrollViewer when the page scrolls as one, so
+  the scroll bar stays at the page's edge (Drivers, Per-game profiles, Results, PC checks, Settings), and around the
+  whole page when its list scrolls by itself (the tweak pages, Windows Update's button included, Apps, Repair, Startup &
+  Services, Undo history).
+- **Reading text wraps at 760 px** (`Widths.Reading`): `Text.Body` and `Text.Dim` stop there wherever they sit, held to
+  the left, so a note or a guide in a wide card stays a comfortable read. Right-aligned text in those styles sets
+  `HorizontalAlignment="Right"` as well (Home's temperatures). The pages shown in place of the others (administrators
+  only, the service's status) are held to it whole.
+- **Wide card pages use a second column rather than empty space:** Home from a 1800 px page (the section cards beside
+  everything else, which stops at the rows width), Overclocking once two 760 px columns fit at 1552 px (sensors and CPU
+  tuning beside GPU tuning and the BIOS settings). Both switch in code-behind (`FitColumns`) and size their columns
+  from `Widths`.
+- **No other page widths.** `WidthRuleTests` (App.Tests) fails on a MaxWidth of 600 px or more outside `Theme/`, and on
+  a page the window shows that uses neither `PageColumn` nor `Widths`.
+- At 900 px every page is narrower than both widths, so the rule changes nothing there.
 
 ## Checking a change: the screenshot tour
 
