@@ -125,7 +125,8 @@ public sealed class SessionRecorder : IDisposable
         try
         {
             return ConnectionWatch.Start(recording.Process.ProcessId, recording.Process.ExePath, _network, _clock, _log,
-                check => recording.Live?.Update(readout => readout with { Connection = check }));
+                check => recording.Live?.Update(readout => readout with { Connection = check }),
+                transfers => recording.Live?.Update(readout => readout with { Transfers = transfers }));
         }
         catch (Exception ex)
         {
@@ -197,7 +198,8 @@ public sealed class SessionRecorder : IDisposable
             Failure = failure,
             Blocks = failure is null ? blocks : [],
             Totals = failure is null ? totals : null,
-            Connection = connection,
+            Connection = connection?.Check,
+            Transfers = connection?.Transfers,
         };
         _lane.Run(() =>
         {

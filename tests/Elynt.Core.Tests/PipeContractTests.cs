@@ -1325,7 +1325,15 @@ public sealed class PipeContractTests : IAsyncLifetime
         private static readonly SessionView Measured = new(
             Guid.Parse("0b7c6a6e-3f5d-4b8e-9f00-1a2b3c4d5e6f"),
             new DateTimeOffset(2026, 11, 20, 19, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 11, 20, 20, 5, 0, TimeSpan.Zero),
-            Failure: null, new SessionTotals(63, 221.4, 153.2, 98.7, 2.3, 18.5, 0.35), FrameDetail: true) { Connection = Connection };
+            Failure: null, new SessionTotals(63, 221.4, 153.2, 98.7, 2.3, 18.5, 0.35), FrameDetail: true)
+        {
+            Connection = Connection,
+            Transfers =
+            [
+                new ProgramTransfer("Windows Update", @"C:\Windows\System32\svchost.exe", 2_097_152, 1_288_490_188) { Service = "DoSvc" },
+                new ProgramTransfer("Microsoft OneDrive", @"C:\Users\aden\AppData\Local\Microsoft\OneDrive\OneDrive.exe", 524_288_000, 0),
+            ],
+        };
 
         private static readonly SessionView Failed = new(
             Guid.Parse("1c8d7b7f-4a6e-4c9f-8a11-2b3c4d5e6f70"),
@@ -1404,7 +1412,12 @@ public sealed class PipeContractTests : IAsyncLifetime
         public static readonly IReadOnlyList<LiveReadout> LiveReadouts =
         [
             new(@"C:\Riot Games\VALORANT\live\VALORANT.exe", "VALORANT"),
-            new(@"C:\Riot Games\VALORANT\live\VALORANT.exe", "VALORANT") { Frames = new LiveFrames(238.4, 4.19, 9.8), Connection = Connection },
+            new(@"C:\Riot Games\VALORANT\live\VALORANT.exe", "VALORANT")
+            {
+                Frames = new LiveFrames(238.4, 4.19, 9.8),
+                Connection = Connection,
+                Transfers = [new ProgramRate("Microsoft OneDrive", 4_194_304, 12_288.5), new ProgramRate("Steam", 0, 2_097_152)],
+            },
         ];
 
         public static readonly MeasuringResult LiveEnded = new(true, "VALORANT has closed, so its live readout has ended.");

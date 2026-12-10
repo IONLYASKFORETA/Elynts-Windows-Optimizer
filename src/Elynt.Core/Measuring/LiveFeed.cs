@@ -4,8 +4,8 @@ namespace Elynt.Core.Measuring;
 
 /// <summary>
 /// A running game's numbers as the live readout shows them, sent as each second of play completes. Each part comes
-/// from its own source through <see cref="LiveGame.Update"/>, and stays null until that source has something: the frame
-/// capture's FPS and frame time here, and later sources (the connection check, big transfers) as parts of their own.
+/// from its own source through <see cref="LiveGame.Update"/>, and stays empty until that source has something: the
+/// frame capture's FPS and frame time, the connection check, and the big transfers.
 /// </summary>
 /// <param name="GameId">The game, as Results knows it: its .exe, or its folder.</param>
 /// <param name="Game">Its name.</param>
@@ -16,6 +16,11 @@ public sealed record LiveReadout(string GameId, string Game)
 
     /// <summary>The connection check so far, or null until the game's server is found.</summary>
     public Connection.ConnectionCheck? Connection { get; init; }
+
+    /// <summary>
+    /// The other programs moving a lot over the connection now (big transfers), the busiest first; empty while none is.
+    /// </summary>
+    public IReadOnlyList<Connection.ProgramRate> Transfers { get; init; } = [];
 }
 
 /// <summary>

@@ -400,6 +400,7 @@ public sealed partial class Engine
         new(session.Id, session.StartedAt, session.EndedAt, session.Failure, session.Totals, session.FrameDetail)
         {
             Connection = session.Connection,
+            Transfers = session.Transfers,
             // An ordinary session keeps the shared empty list, so two views of it compare equal.
             Marks = session.Marks.Count == 0 ? [] : session.Marks,
         };

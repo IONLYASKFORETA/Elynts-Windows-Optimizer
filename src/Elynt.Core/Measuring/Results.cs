@@ -68,6 +68,12 @@ public sealed record SessionView(
     public Connection.ConnectionCheck? Connection { get; init; }
 
     /// <summary>
+    /// The other programs that used the connection while it ran, the busiest first, each named in the report: "Microsoft
+    /// OneDrive uploaded 1.2 GB during this match". Null when the PC's network events couldn't be read.
+    /// </summary>
+    public IReadOnlyList<Connection.ProgramTransfer>? Transfers { get; init; }
+
+    /// <summary>
     /// Why it is left out of before-and-after, besides a failed capture: each in-game finding, or a spot test that was
     /// running. Empty for an ordinary session.
     /// </summary>

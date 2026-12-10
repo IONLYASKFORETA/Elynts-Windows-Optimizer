@@ -1,4 +1,6 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
+using System.Management;
 using System.Net;
 using System.Net.NetworkInformation;
 using Elynt.Core.Connection;
@@ -10,7 +12,8 @@ namespace Elynt.Windows;
 /// <summary>
 /// Every program's TCP and UDP packets, from Windows' kernel network events in the app's own trace session
 /// ("ElyntNetwork"): the feed Resource Monitor's network view reads. It is operating-system telemetry and reads nothing
-/// inside any program. Each event is passed on as it is read; none is kept.
+/// inside any program. Each event is passed on as it is read; none is kept. Each packet's program is named from its
+/// .exe's own description and, for a Service Host, the services Windows lists in it.
 /// </summary>
 public sealed class KernelNetworkEvents(ILogger? logger = null) : INetworkEvents
 {
@@ -88,6 +91,53 @@ public sealed class KernelNetworkEvents(ILogger? logger = null) : INetworkEvents
         }
         catch (NetworkInformationException)
         {
+            return [];
+        }
+    }
+
+    public NetworkProgram? ProgramOf(int processId)
+    {
+        // The Idle and System processes have no .exe: the kernel's own traffic, such as file sharing.
+        if (processId is 0 or 4)
+            return new NetworkProgram(null, "Windows", []);
+        if (WindowsProcesses.ImagePath(processId) is not { } path)
+            return null;
+        var services = string.Equals(Path.GetFileName(path), "svchost.exe", StringComparison.OrdinalIgnoreCase) ? ServicesIn(processId) : [];
+        return new NetworkProgram(path, Description(path), services);
+    }
+
+    /// <summary>The .exe's own description, as Task Manager shows it ("Microsoft OneDrive"); null when it has none.</summary>
+    private static string? Description(string path)
+    {
+        try
+        {
+            return FileVersionInfo.GetVersionInfo(path).FileDescription is { Length: > 0 } description ? description : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The services Windows lists as running in a Service Host (WMI's Win32_Service); none when it can't say.</summary>
+    private IReadOnlyList<HostedService> ServicesIn(int processId)
+    {
+        try
+        {
+            using var searcher = new ManagementObjectSearcher($"SELECT Name, DisplayName FROM Win32_Service WHERE ProcessId = {processId}");
+            using var found = searcher.Get();
+            return [.. found.Cast<ManagementObject>().Select(service =>
+            {
+                using (service)
+                {
+                    var name = service["Name"] as string ?? "";
+                    return new HostedService(name, service["DisplayName"] as string ?? name);
+                }
+            }).Where(service => service.Name.Length > 0).OrderBy(service => service.Name, StringComparer.OrdinalIgnoreCase)];
+        }
+        catch (Exception ex) when (ex is ManagementException or System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
+        {
+            _log.LogWarning(ex, "Couldn't list the services in Service Host process {ProcessId}", processId);
             return [];
         }
     }
