@@ -95,6 +95,27 @@ public class AppCatalogueTests
             (Row(catalogue, "Valve.Steam").InstalledText, Row(catalogue, "Discord.Discord").InstalledText));
     }
 
+    /// <summary>
+    /// Reconnecting reads the catalogue again, with the Apps page still showing, so winget's installed list isn't read
+    /// again until the page shows anew (#109).
+    /// </summary>
+    [Fact]
+    public void The_catalogue_read_again_on_reconnecting_keeps_its_Installed_and_Update_pills()
+    {
+        _winget.Installed.Add(new("Valve.Steam", "Steam", "2.10.91.91", null, "winget"));
+        _winget.Installed.Add(new("Discord.Discord", "Discord", "1.0.9170", "1.0.9175", "winget"));
+        var engine = NewEngine();
+        var catalogue = Tab(engine);
+
+        catalogue.Show(engine.ListApps());
+
+        Assert.Equal(
+            [("Steam", "Installed", false), ("Discord", "Update available", true), ("Firefox", null, false)],
+            new[] { "Valve.Steam", "Discord.Discord", "Mozilla.Firefox" }
+                .Select(id => Row(catalogue, id))
+                .Select(r => (r.Name, r.InstalledText, r.HasUpdate)));
+    }
+
     [Fact]
     public void The_filter_shows_the_apps_whose_name_or_description_matches_and_says_how_many()
     {

@@ -16,6 +16,9 @@ public sealed class AppCatalogueViewModel(LongJobs? jobs = null) : ObservableObj
     private bool _installAllRuntimes;
     private AppItemViewModel? _selected;
 
+    // winget's last installed list by id, whatever its case, which marks the rows.
+    private Dictionary<string, InstalledAppView> _installed = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>The tab's install queue while it runs: its bar under the install button.</summary>
     public LongJob Job { get; } = (jobs ?? new LongJobs()).For(Sections.Apps);
 
@@ -99,7 +102,10 @@ public sealed class AppCatalogueViewModel(LongJobs? jobs = null) : ObservableObj
         _ => $"Install {count} apps",
     };
 
-    /// <summary>Replaces the rows with the service's catalogue.</summary>
+    /// <summary>
+    /// Replaces the rows with the service's catalogue, each marked from winget's last installed list: reconnecting reads
+    /// the catalogue again while the Apps page may still be showing, and the list is only read again when it shows anew.
+    /// </summary>
     public void Show(IReadOnlyList<AppView> apps)
     {
         foreach (var app in Apps)
@@ -108,6 +114,7 @@ public sealed class AppCatalogueViewModel(LongJobs? jobs = null) : ObservableObj
         foreach (var app in apps)
         {
             var row = new AppItemViewModel(app);
+            row.ShowInstalled(_installed.GetValueOrDefault(app.Id));
             row.PropertyChanged += OnAppChanged;
             Apps.Add(row);
         }
@@ -145,11 +152,11 @@ public sealed class AppCatalogueViewModel(LongJobs? jobs = null) : ObservableObj
     /// </summary>
     public void MarkInstalled(IReadOnlyList<InstalledAppView> installed)
     {
-        var byId = installed
+        _installed = installed
             .DistinctBy(a => a.Id, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(a => a.Id, StringComparer.OrdinalIgnoreCase);
         foreach (var app in Apps)
-            app.ShowInstalled(byId.GetValueOrDefault(app.View.Id));
+            app.ShowInstalled(_installed.GetValueOrDefault(app.View.Id));
     }
 }
 
