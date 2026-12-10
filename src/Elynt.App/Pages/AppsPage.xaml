@@ -86,6 +86,7 @@
                                     ToolTip="Tick every app in a list saved on this or another PC, ready to install." />
                         </DockPanel>
                         <TextBlock Style="{StaticResource QueueStatus}" Text="{Binding DataContext.InstallStatus, RelativeSource={RelativeSource AncestorType=Window}}" />
+                        <ContentControl Content="{Binding Job}" ContentTemplate="{StaticResource JobBar}" Focusable="False" />
                     </StackPanel>
                 </Border>
                 <!-- Pixel scrolling: with groups, item scrolling would jump a whole group at a time. -->
@@ -148,6 +149,7 @@
                                     Click="InstallSearchResults" IsEnabled="{Binding HasResultsToInstall}" />
                         </Border>
                         <TextBlock Style="{StaticResource QueueStatus}" Text="{Binding ResultsQueueStatus}" />
+                        <ContentControl Content="{Binding ResultsJob}" ContentTemplate="{StaticResource JobBar}" Focusable="False" />
                     </StackPanel>
                 </Border>
                 <ListBox Style="{StaticResource CardList}" ItemsSource="{Binding SearchResults}" Margin="0,12,0,0">
@@ -187,7 +189,11 @@
                             VerticalAlignment="Center" Click="UpdateAllApps"
                             IsEnabled="{Binding DataContext.CanInstall, RelativeSource={RelativeSource AncestorType=Window}}" />
                     <Button DockPanel.Dock="Right" Content="Refresh" Margin="0,0,8,0" Click="RefreshInstalledApps" />
-                    <TextBlock Style="{StaticResource Text.Body}" VerticalAlignment="Center" Margin="0,0,16,0" Text="{Binding InstalledStatus}" />
+                    <!-- What winget lists, or the update or uninstall under way with its bar. -->
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                        <TextBlock Style="{StaticResource Text.Body}" Text="{Binding InstalledStatus}" />
+                        <ContentControl Content="{Binding InstalledJob}" ContentTemplate="{StaticResource JobBar}" Focusable="False" />
+                    </StackPanel>
                 </DockPanel>
                 <ListBox Style="{StaticResource CardList}" ItemsSource="{Binding InstalledApps}">
                     <ListBox.ItemTemplate>

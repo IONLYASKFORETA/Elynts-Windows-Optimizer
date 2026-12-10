@@ -18,7 +18,8 @@
                 </Border>
 
                 <!-- A card per GPU, then the chipset: the installed driver, the install options (folded), Check and Install,
-                     the answer, and the vendor's page when the app couldn't find or trust a download. -->
+                     the answer (an install's step and bar while it runs), and the vendor's page when the app couldn't find
+                     or trust a download. -->
                 <ItemsControl ItemsSource="{Binding Gpus}" Focusable="False">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate DataType="{x:Type vm:GpuItemViewModel}">
@@ -66,6 +67,9 @@
                                                 Padding="16,7" theme:Primary.When="{Binding InstallLeads}" IsEnabled="{Binding IsIdle}" />
                                     </WrapPanel>
                                     <TextBlock Style="{StaticResource Text.Message}" Margin="0,4,0,0" Text="{Binding Message}" />
+                                    <!-- An install's bar under its step ("Step 2 of 4: Downloading driver…"), moving: the
+                                         service can't tell how far a download or an installer has got. -->
+                                    <ContentControl Content="{Binding Job}" ContentTemplate="{StaticResource JobBar}" Focusable="False" />
                                     <TextBlock Margin="0,6,0,0" FontSize="12.5" TextWrapping="Wrap"
                                                Visibility="{Binding HasVendorPage, Converter={StaticResource Visible}}">
                                         <Hyperlink Style="{StaticResource Link}" NavigateUri="{Binding VendorLink}" RequestNavigate="OpenLink">

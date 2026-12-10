@@ -678,6 +678,20 @@
         </Setter>
     </Style>
 
+    <!-- A long job's bar, as the template of a ContentControl whose Content is the job (a LongJob): Fluent's own progress
+         bar, in the accent wave, filled as far as the job has got and moving while the service can't tell. It shows only
+         while the job runs, under the line that says what the job is doing. -->
+    <DataTemplate x:Key="JobBar">
+        <ProgressBar x:Name="Bar" Height="4" Margin="0,8,0,0" Maximum="1" Visibility="Collapsed"
+                     Value="{Binding Value, Mode=OneWay}" IsIndeterminate="{Binding IsIndeterminate, Mode=OneWay}"
+                     AutomationProperties.Name="{Binding Text, Mode=OneWay}" />
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsRunning}" Value="True">
+                <Setter TargetName="Bar" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
     <!-- A setting's slider (Overclocking's tuning) whose fill runs from the setting's default to its value, with a mark at
          the default, rather than from the left end: give the Slider theme:SliderFill.Origin="{Binding Default}". The
          track is inset by half the thumb so the fill's ends meet the thumb's centre. -->

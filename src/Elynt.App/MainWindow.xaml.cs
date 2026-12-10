@@ -61,6 +61,14 @@ public partial class MainWindow : Window
                 _model.Search.IsOpen = false;
         };
         DataContext = _model;
+        // The page the user is looking at: a long job that fails there needs no red taskbar button to say so.
+        Activated += (_, _) => WatchPage();
+        Deactivated += (_, _) => WatchPage();
+        _model.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainViewModel.SelectedPage))
+                WatchPage();
+        };
         _model.Startup.ConfirmDelete = ConfirmDeleteStartupItem;
         _model.Profiles.PickApp = PickApp;
         _model.Profiles.PickUploadApp = () => FilePickers.AppToCap(this);
@@ -103,6 +111,8 @@ public partial class MainWindow : Window
         };
         _driverSettingsWatch.Start();
     }
+
+    private void WatchPage() => _model.Jobs.Watching = IsActive ? _model.SelectedPage : null;
 
     /// <summary>Windows raises this on its own thread, so the checks run again on the window's.</summary>
     private void DisplaysChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() => _ = _model.RecheckAsync());
