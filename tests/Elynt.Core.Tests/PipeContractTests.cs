@@ -1577,6 +1577,17 @@ public sealed class PipeContractTests : IAsyncLifetime
 
         public MousePollingResult? LastMousePolling { get; private set; }
 
+        public IReadOnlyList<SpotTestChange> ListSpotTestChanges(string gameId) => throw new NotImplementedException();
+
+        public SpotTestResult StartSpotTest(string gameId, string tweakId) => throw new NotImplementedException();
+
+        public Task<SpotTestResult> RunSpotTestAsync(IProgress<SpotRunProgress>? progress = null, CancellationToken cancellation = default) =>
+            throw new NotImplementedException();
+
+        public SpotTestResult RunSpotTestAgain(string gameId, int run) => throw new NotImplementedException();
+
+        public SpotTestResult EndSpotTest() => throw new NotImplementedException();
+
         public MousePollingResult SaveMousePolling(MousePollingResult result)
         {
             LastCall = "SaveMousePolling";

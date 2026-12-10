@@ -80,6 +80,9 @@ public sealed partial class Engine
         if (marks.Count > 0)
             session = session with { Marks = [.. session.Marks, .. marks.Select(f => f.Outcome.Title)] };
         var book = _sessions.Load(user);
+        // The app switched a change during a spot test, so the session's tags don't say what it ran with.
+        if (book.SpotTests.FirstOrDefault(t => SameGame(t.GameId, session.GameId) && t.StartedAt < session.EndedAt && (t.EndedAt ?? DateTimeOffset.MaxValue) > session.StartedAt) is { } spot)
+            session = session with { Marks = [.. session.Marks, $"A spot test of '{spot.Change}' was running"] };
         var keepFrames = frameTimesMs.Count > 0;
         if (keepFrames)
             _sessions.SaveFrames(user, session.Id, frameTimesMs);
@@ -200,7 +203,10 @@ public sealed partial class Engine
         // The game being played comes first, with a row of its own while its first play session is still running.
         if (playing is not null && !games.Any(g => g.Playing))
             games.Add(new GameResult(playing.GameId, playing.Name, 0, Latest: null) { Playing = true });
-        return new ResultsList(book.Settings.EveryGame, [.. games.OrderByDescending(g => g.Playing)]);
+        return new ResultsList(book.Settings.EveryGame, [.. games.OrderByDescending(g => g.Playing)])
+        {
+            SpotTest = RunningSpotTest(book) is { } spot ? View(spot) : null,
+        };
     }
 
     public GameReport GetGameReport(string gameId)
@@ -218,6 +224,7 @@ public sealed partial class Engine
             Comparisons = compared.Comparisons,
             StartedAgain = compared.StartedAgain,
             WithoutBefore = compared.WithoutBefore,
+            SpotTest = SpotTestOf(book, gameId),
         };
     }
 

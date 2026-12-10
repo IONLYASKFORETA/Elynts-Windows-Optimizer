@@ -4,7 +4,11 @@ namespace Elynt.Core.Measuring;
 
 /// <summary>The Results page's list: every game with play sessions, newest played first, and the switch for all games.</summary>
 /// <param name="MeasureEveryGame">The "Measure every game I play" switch. On by default.</param>
-public sealed record ResultsList(bool MeasureEveryGame, IReadOnlyList<GameResult> Games);
+public sealed record ResultsList(bool MeasureEveryGame, IReadOnlyList<GameResult> Games)
+{
+    /// <summary>The account's spot test that is running, in whichever game, or null: while there is one, the hotkey starts its runs.</summary>
+    public SpotTest? SpotTest { get; init; }
+}
 
 /// <summary>
 /// One game on the Results page: its name, how many play sessions it has, the newest of them, and its newest
@@ -100,6 +104,9 @@ public sealed record GameReport(string GameId, string Name, bool Measured, bool 
     /// with an update. Only an on-off test or a spot test can check them.
     /// </summary>
     public IReadOnlyList<ComparedChange> WithoutBefore { get; init; } = [];
+
+    /// <summary>The game's spot test: the one running, else the last one whose runs were all done, or null when there is none.</summary>
+    public SpotTest? SpotTest { get; init; }
 
     /// <summary>The newest before-and-after since the last update, the one the report leads with, or null when there is none.</summary>
     [JsonIgnore]

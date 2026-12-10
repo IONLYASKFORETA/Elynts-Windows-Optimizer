@@ -84,6 +84,21 @@ public sealed class LiveFeed
         }
     }
 
+    /// <summary>
+    /// Passes each frame of a game this account is playing to <paramref name="frame"/>, on the capture's thread, until
+    /// what it returns is disposed; <paramref name="ended"/> is told if the game closes first. Null when it isn't
+    /// playing. A spot test run reads the frames this way, so the game is never captured twice.
+    /// </summary>
+    internal IDisposable? Tap(string user, string gameId, Action<FrameRow> frame, Action ended)
+    {
+        lock (_gate)
+        {
+            return _game is { } game && game.User == user && string.Equals(game.Game.GameId, gameId, StringComparison.OrdinalIgnoreCase)
+                ? game.Tap(frame, ended)
+                : null;
+        }
+    }
+
     internal void Ended(LiveGame game)
     {
         lock (_gate)
@@ -111,6 +126,8 @@ public sealed class LiveGame : IDisposable
     private readonly LiveFeed _feed;
     private readonly Lock _gate = new();
     private readonly List<Channel<LiveReadout>> _watchers = [];
+    // Replaced whole when one is added or removed, so the capture's thread reads them without waiting.
+    private FrameTap[] _taps = [];
     private LiveReadout _readout;
     private bool _anything;
     private bool _ended;
@@ -135,6 +152,8 @@ public sealed class LiveGame : IDisposable
     /// <summary>One frame from the capture, in order, on the capture's thread. Each second of play makes a readout.</summary>
     public void Add(FrameRow frame)
     {
+        foreach (var tap in Volatile.Read(ref _taps))
+            tap.Frame(frame);
         _frames++;
         _ms += frame.FrameTimeMs;
         _slowestMs = Math.Max(_slowestMs, frame.FrameTimeMs);
@@ -185,9 +204,31 @@ public sealed class LiveGame : IDisposable
         });
     }
 
+    /// <summary>Passes each frame on to <paramref name="frame"/> until disposed; <paramref name="ended"/> is told if the game closes first.</summary>
+    internal IDisposable Tap(Action<FrameRow> frame, Action ended)
+    {
+        var tap = new FrameTap(frame, ended);
+        lock (_gate)
+        {
+            if (_ended)
+            {
+                ended();
+                return tap;
+            }
+            Volatile.Write(ref _taps, [.. _taps, tap]);
+        }
+        tap.Untap = () =>
+        {
+            lock (_gate)
+                Volatile.Write(ref _taps, [.. _taps.Where(t => t != tap)]);
+        };
+        return tap;
+    }
+
     /// <summary>Ends the readout: the game has closed (or the service is stopping), and each window following it is told.</summary>
     public void Dispose()
     {
+        FrameTap[] taps;
         lock (_gate)
         {
             if (_ended)
@@ -196,8 +237,24 @@ public sealed class LiveGame : IDisposable
             foreach (var watcher in _watchers)
                 watcher.Writer.TryComplete();
             _watchers.Clear();
+            taps = _taps;
+            Volatile.Write(ref _taps, []);
         }
+        foreach (var tap in taps)
+            tap.Ended();
         _feed.Ended(this);
+    }
+
+    /// <summary>Something reading the game's frames as they come; disposing it stops them.</summary>
+    private sealed class FrameTap(Action<FrameRow> frame, Action ended) : IDisposable
+    {
+        public Action<FrameRow> Frame { get; } = frame;
+
+        public Action Ended { get; } = ended;
+
+        public Action? Untap { get; set; }
+
+        public void Dispose() => Untap?.Invoke();
     }
 }
 
