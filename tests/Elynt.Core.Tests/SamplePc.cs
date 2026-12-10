@@ -126,6 +126,17 @@ public static class SamplePc
     private const int OneDrivePid = 3001;
     private const int SteamPid = 3002;
 
+    private const string ICue = @"C:\Program Files\Corsair\Corsair iCUE5 Software\iCUE.exe";
+    private const int ICuePid = 3003;
+
+    /// <summary>The other programs' processor use in every game: light, and Steam is the games' launcher.</summary>
+    private static readonly ProgramCpu[] LightPrograms =
+    [
+        new(3000, 1, "Discord.exe", Discord, 1.6),
+        new(OneDrivePid, 1, "OneDrive.exe", OneDrive, 2.1),
+        new(SteamPid, 1, "steam.exe", Steam, 1.2),
+    ];
+
     /// <summary>
     /// Records the sample PC's play sessions now, which the first <see cref="NewEngine"/> of a test run would otherwise
     /// do, so a test project can do it before any test's timeout starts.
@@ -372,10 +383,10 @@ public static class SamplePc
     /// <summary>
     /// The checks the owner marked as on purpose, so PC checks has a Dismissed section: the Dell on the motherboard,
     /// and the nearly full hard drive. Found stays with the LG's refresh rate, variable refresh rate, the RTX 3080's slot
-    /// at PCIe 3.0 (with its BIOS guide), the RTX 3080 throttling from heat in the last game (VALORANT, today) and The
-    /// Witcher 3 on the hard drive. Can't tell: the USB display twice, the RTX 3080's Resizable BAR, and the memory
-    /// channels, whose slot names name none. The processor kept its speed in the last game, an OK row that runs during
-    /// a game.
+    /// at PCIe 3.0 (with its BIOS guide), the RTX 3080 throttling from heat and iCUE keeping the processor busy in the
+    /// last game (VALORANT, today), and The Witcher 3 on the hard drive. Can't tell: the USB display twice, the RTX 3080's
+    /// Resizable BAR, and the memory channels, whose slot names name none. In the last game the processor kept its speed,
+    /// the card its PCIe link, the PC its power and memory to spare: OK rows that run during a game.
     /// </summary>
     private static void DismissChecks(Engine engine)
     {
@@ -624,8 +635,9 @@ public static class SamplePc
     /// VALORANT has one session since ("Not enough play yet"), and The Witcher 3 updated with the changes ("Started again
     /// after an update"), where an on-off test has since had two sessions with its change on and three with it off.
     /// Then Fortnite yesterday, GPU-bound, and VALORANT today, a capture that stopped early while the
-    /// RTX 3080 throttled from heat and OneDrive uploaded 1.2 GB (two in-game findings, with a tray note for the heat had
-    /// anyone been asking). Every game is sampled as it runs, so each measured minute keeps its temperatures and clocks.
+    /// RTX 3080 throttled from heat, OneDrive uploaded 1.2 GB and iCUE held 6% of the processor (three in-game findings,
+    /// with a tray note for the heat had anyone been asking). Every game is sampled as it runs, so each measured minute
+    /// keeps its temperatures and clocks; the PC is plugged in, with memory to spare and light background programs.
     /// Times are from now, so the window says "Yesterday" and "Today". VALORANT is running again now, "Playing now" with
     /// one second of play and the connection check's first quarter-minute in its live readout, while Steam downloads at
     /// 12 MB a second, which holds still so the shots stay the same. Each online game's sessions have their connection
@@ -667,7 +679,16 @@ public static class SamplePc
         var cpuSensors = new FakeSensorSource("Windows",
             new SensorReading(SensorIds.CpuLoad, "CPU load", SensorKind.Load, 38, "%"),
             new SensorReading(SensorIds.CpuClock, "CPU clock", SensorKind.Clock, 4950, "MHz"));
-        var sampled = new PlayAdapters([gpuSensors, cpuSensors], [new NvidiaGpuSpeed(nvml)], new FakeCpuSpeedLimits());
+        // Plugged in, memory to spare, and the other programs light: Discord, OneDrive, and Steam (a launcher, which
+        // doesn't count).
+        var programs = new FakeProgramCpu();
+        programs.Programs.AddRange(LightPrograms);
+        var sampled = new PlayAdapters([gpuSensors, cpuSensors], [new NvidiaGpuSpeed(nvml)], new FakeCpuSpeedLimits())
+        {
+            Power = new FakePowerState(),
+            Memory = new FakeMemoryUse { Now = new MemoryReading(LoadPercent: 68, CommittedBytes: 17_400L << 20, CommitLimitBytes: 27L << 30, PageReadsPerSecond: 4) },
+            Programs = programs,
+        };
         var capture = new FakeFrameCapture();
         // OneDrive and Steam run beside the games, named as Windows names them.
         var packets = new FakeNetworkEvents().Runs(OneDrivePid, OneDrive, "Microsoft OneDrive").Runs(SteamPid, Steam, "Steam");
@@ -728,11 +749,17 @@ public static class SamplePc
             Slow(i % 700 == 350 ? 40 : i % 50 == 25 ? 9.5 : null,
                 f with { GpuBusyMs = f.FrameTimeMs * 0.97, CpuBusyMs = 4.1, InputLagMs = i % 60 == 0 ? 25 : null }))], TimeSpan.FromHours(26));
         Gpu(86, 1650, NvmlClocksEvent.SwPowerCap | NvmlClocksEvent.SwThermalSlowdown);
-        // OneDrive uploaded 1.2 GB during it: its report names the upload and PC checks finds it.
+        // OneDrive uploaded 1.2 GB during it: its report names the upload and PC checks finds it. Corsair's iCUE held a
+        // steady 6% of the processor all the while: PC checks finds that too.
         Play(Valorant, [.. FakeFrameCapture.Steady(25, TimeSpan.FromMinutes(2)), .. FakeFrameCapture.Steady(240, TimeSpan.FromMinutes(1))], TimeSpan.Zero, StoppedCapture,
-            during: () => packets.Play(FakeNetworkEvents.Transfer(OneDrivePid, PacketDirection.Sent, 1229L << 20, clock.GetUtcNow(), TimeSpan.FromMilliseconds(1))));
+            during: () =>
+            {
+                packets.Play(FakeNetworkEvents.Transfer(OneDrivePid, PacketDirection.Sent, 1229L << 20, clock.GetUtcNow(), TimeSpan.FromMilliseconds(1)));
+                programs.Programs.Add(new ProgramCpu(ICuePid, 1, "iCUE.exe", ICue, 6.4));
+            });
         card.Readings = idle;
         card.ClocksEventReasons = null;
+        programs.Programs.RemoveAll(p => p.ProcessId == ICuePid);
 
         if (keeping is not null && keeping.Saved.Count == played)
             Volatile.Write(ref _recorded, new RecordedSessions(now, keeping.Saved));
@@ -858,8 +885,9 @@ public static class SamplePc
         var card = nvml.Add("NVIDIA GeForce RTX 3080");
         card.Readings = new NvmlReadings(
             TemperatureC: 47, GraphicsClockMHz: 1710, MemoryClockMHz: 9501, PowerMilliwatts: 38_500, UtilizationPercent: 4, FanPercent: 30);
-        // A PCIe 4.0 card in a slot set to PCIe 3.0, with the classic 256 MB window into its 10 GB.
+        // A PCIe 4.0 card in a slot set to PCIe 3.0, its live link at that, with the classic 256 MB window into its 10 GB.
         card.PcieLinks = new NvmlPcieLinks(GpuMaxGeneration: 4, MaxGeneration: 3, MaxWidth: 16);
+        card.CurrentPcieLink = (3, 16);
         card.Bar1 = new NvmlBar1(256L << 20, 10L << 30);
         var gpu = new GpuTuning([new NvidiaGpuTuning(nvml)], safety);
         gpu.RecoverAtStartup(session);
