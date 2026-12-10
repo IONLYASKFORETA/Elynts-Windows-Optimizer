@@ -294,8 +294,6 @@
                         <pages:TweakList />
                     </DockPanel>
                 </ScrollViewer>
-                <TextBlock Text="Nothing here yet. This section arrives in a later build." Style="{StaticResource Text.Dim}"
-                           Visibility="{Binding IsEmpty, Converter={StaticResource Visible}}" />
                 <pages:DriversPage Visibility="{Binding IsDriversPage, Converter={StaticResource Visible}}" />
                 <pages:GamesPage Visibility="{Binding IsGamesPage, Converter={StaticResource Visible}}" />
                 <pages:ResultsPage Visibility="{Binding IsResultsPage, Converter={StaticResource Visible}}" />
@@ -313,9 +311,22 @@
             <TextBlock Style="{StaticResource Text.Body}" Margin="0,12,0,0" Text="{Binding Refusal}" />
         </StackPanel>
 
+        <!-- In place of every page but Settings while the window can't use its service (connecting, first run, setting
+             up, unreachable, lost): where that stands in plain words, and the button for the next step. Laid out like
+             the administrators-only page. -->
+        <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="32,26,24,0" MaxWidth="760" HorizontalAlignment="Left"
+                    Visibility="{Binding ShowsConnectionStatus, Converter={StaticResource Visible}}">
+            <TextBlock Style="{StaticResource Text.H1}" Text="{Binding Connection.Status.Title}" />
+            <TextBlock Style="{StaticResource Text.Body}" Margin="0,12,0,0" Text="{Binding Connection.Status.Words}" />
+            <Button Style="{StaticResource Button.Primary}" Content="Retry" Click="Retry" Margin="0,20,0,0" HorizontalAlignment="Left"
+                    Visibility="{Binding Connection.Status.OffersRetry, Converter={StaticResource Visible}}" />
+            <Button Style="{StaticResource Button.Primary}" Content="Set up the service" Click="SetUpService" Margin="0,20,0,0"
+                    HorizontalAlignment="Left" Visibility="{Binding Connection.Status.OffersSetUp, Converter={StaticResource Visible}}" />
+        </StackPanel>
+
         <!-- The Undo history draws its own title and summary, in the same place, with Restore everything beside them. -->
         <pages:HistoryPage Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="32,26,24,0"
-                           Visibility="{Binding IsHistoryPage, Converter={StaticResource Visible}}" />
+                           Visibility="{Binding ShowsHistoryPage, Converter={StaticResource Visible}}" />
 
         <!-- 400 wide, or 320 when the window is narrow (set in code). -->
         <pages:DetailPane x:Name="Detail" Grid.Row="1" Grid.Column="2" Width="400" Visibility="{Binding HasDetail, Converter={StaticResource Visible}}" />

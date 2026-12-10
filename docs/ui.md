@@ -16,6 +16,9 @@ only. Spec: issue #60. Read this before changing anything under `src/Elynt.App/`
   new page joins its group with one line there, and gets an icon in `Theme/PageIcon.cs`. The search box at the top
   of the sidebar opens a page with a row selected through `MainViewModel.Open(PageTarget)`, which a link from one
   page to a tweak, repair tool or app on another can use too.
+- While the window can't use its service (connecting, first run, setting up, unreachable, lost), a status page shows
+  in place of every page but Settings: why, in plain words, and Retry or "Set up the service", laid out like the
+  administrators-only page. Its words and button come from `ViewModels/ServiceConnection.cs`, tested in App.Tests.
 - `Theme/AccentWave.cs` moves the wave; `Theme/TitleBar.cs` paints the title bar.
 - `Assets/elynt.ico` is the app's red "E" icon (the window, taskbar, tray and Start menu). `build/gen_icon.py` draws it
   (usage in its header). Redraw it there; never edit the .ico by hand.
@@ -94,7 +97,8 @@ WPF can't run on Linux, so a cloud session can only compile the XAML. The real c
 sample PC or the fakes:
 
 - It opens the real window against a made-up PC (`tests/Elynt.Core.Tests/SamplePc.cs`) and shoots every page, every
-  other tab, every fold opened and the detail pane at its fullest, at 1600×1000, 900×520 and 2560×1400.
+  other tab, every fold opened and the detail pane at its fullest, at 1600×1000, 900×520 and 2560×1400. Its last
+  steps show the window without its service (first run, then the sample service stopped) and as a refused account.
 - **Any WPF binding error fails the run.** They fail silently in the app, so check every `{Binding X}` against the view
   model it reads from before pushing.
 - The pictures go to the branch `screenshots/<branch>`. Look at them:

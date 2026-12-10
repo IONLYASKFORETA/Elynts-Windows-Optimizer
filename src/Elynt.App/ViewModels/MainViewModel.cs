@@ -7,7 +7,6 @@ using Elynt.Core.Checks;
 using Elynt.Core.Drivers;
 using Elynt.Core.Ipc;
 using Elynt.Core.Repair;
-using Elynt.Core.Setup;
 using Elynt.Core.Tweaks;
 using Elynt.Core.Updates;
 using Elynt.Windows;
@@ -29,6 +28,7 @@ namespace Elynt.App.ViewModels;
 /// <param name="displays">The monitors on this desktop, for PC checks. The real ones unless the screenshot tour swaps them.</param>
 /// <param name="mice">Every mouse's reports, which PC checks' mouse polling test listens to through the window.</param>
 /// <param name="spotTest">The hotkey that starts each spot test run on Results, and its sounds, through the window.</param>
+/// <param name="serviceSetup">Checks and sets up the background service. The real one unless the screenshot tour swaps it.</param>
 public sealed class MainViewModel(
     Func<TweakView, bool> confirmDestructive,
     Action<string, string> askToRestart,
@@ -36,7 +36,8 @@ public sealed class MainViewModel(
     Func<TweakView, bool>? confirmWarning = null,
     IDisplays? displays = null,
     IMouseInput? mice = null,
-    ISpotTestHotkey? spotTest = null) : ObservableObject
+    ISpotTestHotkey? spotTest = null,
+    IServiceSetup? serviceSetup = null) : ObservableObject
 {
     private StartupPageViewModel? _startup;
 
@@ -54,7 +55,6 @@ public sealed class MainViewModel(
     private RepairToolItemViewModel? _selectedRepairTool;
     private string _selectedPage = Home;
     private TweakItemViewModel? _selectedTweak;
-    private string _status = "Connecting to the Elynt Optimizer service…";
     private bool _isConnected;
     private bool _isConnecting;
     private string? _refusal;
@@ -232,6 +232,8 @@ public sealed class MainViewModel(
                 OnPropertyChanged(nameof(IsSectionPage));
                 OnPropertyChanged(nameof(IsTweakPage));
                 OnPropertyChanged(nameof(IsSettingsPage));
+                OnPropertyChanged(nameof(ShowsConnectionStatus));
+                OnPropertyChanged(nameof(ShowsHistoryPage));
                 ShowPage();
             }
         }
@@ -239,11 +241,44 @@ public sealed class MainViewModel(
 
     public bool IsHistoryPage => SelectedPage == UndoHistory;
 
+    /// <summary>The Undo history draws its own page: not while the status page shows in its place.</summary>
+    public bool ShowsHistoryPage => IsHistoryPage && !ShowsConnectionStatus;
+
     /// <summary>The Settings page: the update channel and Animated accents.</summary>
     public bool IsSettingsPage => SelectedPage == Settings;
 
-    /// <summary>Any section page (tweaks, Apps, Repair, BIOS), as opposed to the Undo history. None shows to a refused account.</summary>
-    public bool IsSectionPage => !IsHistoryPage && !IsRefused;
+    /// <summary>
+    /// Any section page (tweaks, Apps, Repair, BIOS), as opposed to the Undo history. None shows to a refused account,
+    /// nor while the status page shows in its place.
+    /// </summary>
+    public bool IsSectionPage => !IsHistoryPage && !IsRefused && !ShowsConnectionStatus;
+
+    private ServiceConnection? _connection;
+
+    /// <summary>Where the window stands with its service, which the status page shows while the pages can't be used.</summary>
+    public ServiceConnection Connection => _connection ??= NewConnection();
+
+    private ServiceConnection NewConnection()
+    {
+        var connection = new ServiceConnection(serviceSetup ?? ServiceBootstrap.Setup);
+        connection.PropertyChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(Status));
+            OnPropertyChanged(nameof(CanRetry));
+            OnPropertyChanged(nameof(ShowsConnectionStatus));
+            OnPropertyChanged(nameof(IsSectionPage));
+            OnPropertyChanged(nameof(ShowsHistoryPage));
+            OnPropertyChanged(nameof(HasDetail));
+        };
+        return connection;
+    }
+
+    /// <summary>
+    /// Shows the status page in place of every page while the window can't use its service: why, in plain words, and
+    /// Retry or "Set up the service". Settings still shows, since nothing on it needs the service. A refused account
+    /// sees the administrators-only page instead.
+    /// </summary>
+    public bool ShowsConnectionStatus => Connection.Status.ShowsPage && !IsRefused && !IsSettingsPage;
 
     /// <summary>The Services tab on the Startup &amp; Services page, set by the window. Null until then.</summary>
     public ServicesPageViewModel? ServicesPage { get; set; }
@@ -318,19 +353,15 @@ public sealed class MainViewModel(
 
     /// <summary>
     /// Shows the right-hand detail pane: only a tweak, a repair tool, a game's profile, a game's results, This PC's
-    /// results, a change's results or a PC check have details, so other pages get the width.
+    /// results, a change's results or a PC check have details, so other pages get the width. Never beside the status page.
     /// </summary>
     public bool HasDetail =>
-        HasSelection || HasRepairSelection || HasGameSelection || HasResultSelection || HasThisPcSelection || HasChangeSelection ||
-        HasCheckSelection || HasTestSelection;
+        !ShowsConnectionStatus &&
+        (HasSelection || HasRepairSelection || HasGameSelection || HasResultSelection || HasThisPcSelection || HasChangeSelection ||
+         HasCheckSelection || HasTestSelection);
 
     /// <summary>A game is selected on Per-game profiles, so the detail pane shows its profile editor.</summary>
     public bool HasGameSelection => IsGamesPage && Profiles.HasGame;
-
-    /// <summary>Shows the "nothing here yet" note: a tweak page with no tweaks, or a panel page whose panel isn't available.</summary>
-    public bool IsEmpty =>
-        (IsTweakPage && Tweaks.Count == 0) ||
-        (IsPanelPage && !IsOverclockingPage && !IsDriversPage && !IsGamesPage && !IsResultsPage && !IsPcChecksPage);
 
     private ProfilesPageViewModel? _profiles;
 
@@ -566,11 +597,8 @@ public sealed class MainViewModel(
 
     public bool IsOverclockingPage => IsBiosPage || IsGpuPage || IsSensorsPage || IsCpuPage;
 
-    public string Status
-    {
-        get => _status;
-        private set => Set(ref _status, value);
-    }
+    /// <summary>The sidebar's one line on the connection, under its dot.</summary>
+    public string Status => Connection.Status.Footer;
 
     public bool IsConnected
     {
@@ -614,6 +642,9 @@ public sealed class MainViewModel(
                 OnPropertyChanged(nameof(IsRefused));
                 OnPropertyChanged(nameof(ShowsPages));
                 OnPropertyChanged(nameof(IsSectionPage));
+                OnPropertyChanged(nameof(ShowsConnectionStatus));
+                OnPropertyChanged(nameof(ShowsHistoryPage));
+                OnPropertyChanged(nameof(HasDetail));
                 OnPropertyChanged(nameof(CanRetry));
             }
         }
@@ -625,10 +656,11 @@ public sealed class MainViewModel(
     public bool ShowsPages => !IsRefused;
 
     /// <summary>
-    /// Retry is offered while there is no connection, except to a refused account: the answer comes from how the
-    /// account signed in, so trying again can't change it.
+    /// Retry is offered when trying again can help: not while connecting or while Windows asks for permission, not on
+    /// first run, which offers "Set up the service", and not to a refused account: the answer comes from how the account
+    /// signed in, so trying again can't change it.
     /// </summary>
-    public bool CanRetry => IsDisconnected && !IsRefused;
+    public bool CanRetry => Connection.Status.OffersRetry;
 
     public IReadOnlyList<ReleaseChannel> Channels { get; } = Enum.GetValues<ReleaseChannel>();
 
@@ -692,17 +724,23 @@ public sealed class MainViewModel(
 
     public void RestartIntoUpdate() => _updater.RestartIntoUpdate();
 
-    public async Task ConnectAsync()
+    /// <summary>The status page's "Set up the service": sets the service up (Windows asks first), then connects.</summary>
+    public Task SetUpServiceAsync() => ConnectAsync(setUp: true);
+
+    /// <summary>
+    /// Connects to the service and reads it, after updating or starting a service set up before when it needs it. On
+    /// first run it only says the service isn't set up, until the user presses "Set up the service".
+    /// </summary>
+    public async Task ConnectAsync(bool setUp = false)
     {
-        // Loaded and Retry can both ask; only one connect runs at a time.
+        // Loaded, Retry and Set up can all ask; only one connect runs at a time.
         if (_isConnecting)
             return;
         _isConnecting = true;
-        Status = "Connecting to the Elynt Optimizer service…";
         try
         {
             await DisconnectAsync();
-            if (!await EnsureServiceAsync())
+            if (!await Connection.PrepareAsync(setUp))
                 return;
             _client = await EnginePipeClient.ConnectAsync(timeout: TimeSpan.FromSeconds(3));
             var views = await _client.ListTweaksAsync();
@@ -721,7 +759,7 @@ public sealed class MainViewModel(
             await HomePage.RefreshAsync();
             Refusal = null;
             IsConnected = true;
-            Status = "Connected. Every switch shows the setting as it is on this PC right now.";
+            Connection.Connected();
             // The checks answer in their own time; Home's findings tile and the page fill in when they do.
             _ = PcChecks.RunAsync();
             // So do the results, for Home's newest result and each tweak's "On this PC", before Results is opened.
@@ -736,43 +774,19 @@ public sealed class MainViewModel(
             // Home: the Undo history draws its own page, which would otherwise show behind the refusal.
             SelectedPage = Home;
             Refusal = ex.Message;
-            Status = "The service is running, but it only serves administrator accounts.";
+            Connection.Refused();
         }
         catch (Exception ex)
         {
             Log.Warning(ex, "Couldn't reach the service");
             await DisconnectAsync();
             Refusal = null;
-            Status = "The Elynt Optimizer service isn't running, so nothing can be changed yet. Start it, then press Retry.";
+            Connection.Unreachable();
         }
         finally
         {
             _isConnecting = false;
         }
-    }
-
-    /// <summary>
-    /// Installs, updates or restarts the background service when it needs it. That takes admin rights once, so
-    /// Windows shows a UAC prompt. False when the user declined or setup failed.
-    /// </summary>
-    private async Task<bool> EnsureServiceAsync()
-    {
-        var state = await Task.Run(ServiceBootstrap.Check);
-        if (!ServiceBootstrap.NeedsSetup(state))
-            return true;
-
-        Status = state switch
-        {
-            ServiceSetupState.NotInstalled => "Installing the background service. Windows will ask for permission once.",
-            ServiceSetupState.Outdated => "Updating the background service to match this version. Windows will ask for permission.",
-            _ => "Starting the background service. Windows will ask for permission.",
-        };
-        if (await ServiceBootstrap.SetUpElevatedAsync())
-            return true;
-
-        Status = "The background service isn't set up, so nothing can be changed yet. It needs admin rights once: " +
-                 "press Retry and choose Yes when Windows asks.";
-        return false;
     }
 
     private static async Task<BiosPageViewModel?> LoadBiosAsync(EnginePipeClient client)
@@ -986,8 +1000,14 @@ public sealed class MainViewModel(
             return;
         }
         Log.Error(ex, "{What} failed", what);
+        await LostAsync();
+    }
+
+    /// <summary>The service stopped answering: the window lets go of the connection, and the status page says so with Retry.</summary>
+    private async Task LostAsync()
+    {
         await DisconnectAsync();
-        Status = "Lost the connection to the service. Press Retry.";
+        Connection.Lost();
     }
 
     private static void ReloadSessionSettings(SessionRefresh? refresh)
@@ -1034,7 +1054,6 @@ public sealed class MainViewModel(
         if (IsCleanupPage)
             _ = Cleanup.OnShownAsync();
 
-        OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(PageSummary));
         OnPropertyChanged(nameof(IsCleanupPage));
         OnPropertyChanged(nameof(IsRepairPage));
@@ -1096,8 +1115,7 @@ public sealed class MainViewModel(
         {
             Log.Error(ex, "Changing the game list failed");
             Profiles.GamesMessage = $"Couldn't reach the service: {ex.Message}";
-            await DisconnectAsync();
-            Status = "Lost the connection to the service. Press Retry.";
+            await LostAsync();
         }
     }
 
@@ -1213,8 +1231,7 @@ public sealed class MainViewModel(
         {
             Log.Error(ex, "Installing apps failed");
             InstallStatus = $"Couldn't reach the service: {ex.Message}";
-            await DisconnectAsync();
-            Status = "Lost the connection to the service. Press Retry.";
+            await LostAsync();
         }
         finally
         {
@@ -1311,8 +1328,7 @@ public sealed class MainViewModel(
         {
             Log.Error(ex, "Flipping {Tweak} failed", item.View.Id);
             item.Message = $"Couldn't reach the service: {ex.Message}";
-            await DisconnectAsync();
-            Status = "Lost the connection to the service. Press Retry.";
+            await LostAsync();
         }
         finally
         {
@@ -1367,8 +1383,7 @@ public sealed class MainViewModel(
         {
             Log.Error(ex, "Setting the choice {Choice} failed", choice.Id);
             row.Message = $"Couldn't reach the service: {ex.Message}";
-            await DisconnectAsync();
-            Status = "Lost the connection to the service. Press Retry.";
+            await LostAsync();
         }
         finally
         {

@@ -7,12 +7,14 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Elynt.App.Tests;
 using Elynt.App.Theme;
 using Elynt.App.ViewModels;
 using Elynt.Core.Checks;
 using Elynt.Core.Cleanup;
 using Elynt.Core.Repair;
 using Elynt.Core.Search;
+using Elynt.Core.Setup;
 using Elynt.Core.Tests;
 using Elynt.Core.Tuning;
 using Elynt.Core.Tweaks;
@@ -30,7 +32,10 @@ internal static partial class Tour
     ];
 
     /// <param name="administrators">The sample service's answer about whoever connects, switched for the refused shots.</param>
-    public static async Task RunAsync(Application app, string output, FakeAdministratorCheck administrators)
+    /// <param name="service">The sample service, stopped for the shots of a service the window can't reach.</param>
+    /// <param name="setup">What the window finds when it checks the service, switched to not installed for the first-run shots.</param>
+    public static async Task RunAsync(
+        Application app, string output, FakeAdministratorCheck administrators, SampleService service, FakeServiceSetup setup)
     {
         await WaitUntilAsync(() => app.MainWindow is MainWindow { IsLoaded: true }, TimeSpan.FromSeconds(30), () => "the window to open");
         var window = (MainWindow)app.MainWindow;
@@ -64,9 +69,53 @@ internal static partial class Tour
         await ShootDriversCheckedAsync(window, model, output);
         await ShootConfirmationAsync(window, model, output);
         await CheckWaveHoldsStillAsync(window, model);
+        // The window without its service. Each leaves the service set up and running for the refused step to reconnect to.
+        await ShootFirstRunAsync(window, model, setup, output);
+        await ShootUnreachableAsync(window, model, service, output);
         // Last: the window has nothing else to show once refused.
         await ShootRefusedAsync(window, model, administrators, output);
         window.Close();
+    }
+
+    /// <summary>
+    /// The first run: the service isn't installed yet, so the status page offers "Set up the service" in place of every
+    /// page, here Home, where the app opens. Windows isn't asked anything until the button is pressed. Shot at every size.
+    /// </summary>
+    private static async Task ShootFirstRunAsync(MainWindow window, MainViewModel model, FakeServiceSetup setup, string output)
+    {
+        model.SelectedPage = MainViewModel.Home;
+        setup.State = ServiceSetupState.NotInstalled;
+        await model.ConnectAsync();
+        if (model.Connection.Status != ConnectionStatus.FirstRun || !model.ShowsConnectionStatus || setup.Asked > 0)
+            throw new InvalidOperationException($"The first run didn't offer to set up the service (status: {model.Status}).");
+        await ShootEverySizeAsync(window, output, "service-first-run");
+        setup.State = ServiceSetupState.Ready;
+    }
+
+    /// <summary>
+    /// The service stopped: the window tries to connect, as Retry does, and the status page says it can't reach the
+    /// service, with Retry, in place of every page, here Gaming, a tweak page. Shot at every size.
+    /// </summary>
+    private static async Task ShootUnreachableAsync(MainWindow window, MainViewModel model, SampleService service, string output)
+    {
+        model.SelectedPage = Sections.Gaming;
+        await service.StopAsync(TimeSpan.FromSeconds(10));
+        await model.ConnectAsync();
+        if (model.Connection.Status != ConnectionStatus.Unreachable || !model.ShowsConnectionStatus || model.HasDetail)
+            throw new InvalidOperationException($"The window didn't say it can't reach the stopped service (status: {model.Status}).");
+        await ShootEverySizeAsync(window, output, "service-unreachable");
+        service.Start();
+    }
+
+    /// <summary>The window as it is now at every size, under one name in each size's folder.</summary>
+    private static async Task ShootEverySizeAsync(MainWindow window, string output, string name)
+    {
+        foreach (var size in Sizes)
+        {
+            (window.Width, window.Height) = (size.Width, size.Height);
+            await SettleAsync();
+            Shoot(window, Path.Combine(output, size.Name), name, screen: size.Name == "default");
+        }
     }
 
     /// <summary>

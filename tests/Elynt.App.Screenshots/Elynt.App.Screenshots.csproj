@@ -32,6 +32,8 @@
              Link="Fakes\%(RecursiveDir)%(Filename)%(Extension)" />
     <!-- The made-up PC the tour shows, kept filled by SamplePcTests. -->
     <Compile Include="..\Elynt.Core.Tests\SamplePc.cs" Link="Fakes\SamplePc.cs" />
+    <!-- The service's setup as the window's tests script it, so the tour shows the first run without a UAC prompt. -->
+    <Compile Include="..\Elynt.App.Tests\FakeServiceSetup.cs" Link="Fakes\FakeServiceSetup.cs" />
   </ItemGroup>
 
   <ItemGroup>

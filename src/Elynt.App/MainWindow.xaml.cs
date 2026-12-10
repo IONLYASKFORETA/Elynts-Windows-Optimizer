@@ -32,6 +32,12 @@ public partial class MainWindow : Window
     /// <summary>The monitors the PC checks read: the real ones, unless the screenshot tour swaps in the sample PC's before the window opens.</summary>
     public static IDisplays Displays { get; set; } = new WindowsDisplays();
 
+    /// <summary>
+    /// Checks and sets up the background service: the real one, unless the screenshot tour swaps in its own before the
+    /// window opens to show the first run without a UAC prompt.
+    /// </summary>
+    public static IServiceSetup ServiceSetup { get; set; } = ServiceBootstrap.Setup;
+
     /// <summary>Whether the window is narrow enough that the sidebar shows only its icons.</summary>
     public bool IsCompact
     {
@@ -42,7 +48,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         _model = new MainViewModel(ConfirmDestructive, AskToRestart, PickGame, ConfirmWarning, Displays, new RawInputMice(this),
-            new WindowsSpotTestHotkey(this));
+            new WindowsSpotTestHotkey(this), ServiceSetup);
         _model.AppsManager = new AppsManagerViewModel(_model, ConfirmNotReviewed, ConfirmUninstall);
         _model.ServicesPage = new ServicesPageViewModel(() => _model.Client, ConfirmDriverChange);
         _model.Cleanup.ConfirmDestructive = ConfirmDestructiveCleanup;
@@ -175,6 +181,8 @@ public partial class MainWindow : Window
     private void RestartIntoUpdate(object sender, RoutedEventArgs e) => _model.RestartIntoUpdate();
 
     private async void Retry(object sender, RoutedEventArgs e) => await _model.ConnectAsync();
+
+    private async void SetUpService(object sender, RoutedEventArgs e) => await _model.SetUpServiceAsync();
 
     private bool ConfirmNotReviewed(IReadOnlyList<string> names) =>
         ConfirmDialog.Ask(this, new Question(
