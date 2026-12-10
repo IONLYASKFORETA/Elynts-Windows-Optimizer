@@ -29,6 +29,18 @@ public static class PowerSettings
     /// Wireless Adapter Settings > Power Saving Mode: 0 Maximum Performance, 1 Low, 2 Medium and 3 Maximum Power Saving.
     /// </summary>
     public static readonly Guid WifiPowerSavingMode = new("12bbebe6-58d6-4636-95bb-3217ef867c1a");
+
+    /// <summary>USB settings (no powercfg alias).</summary>
+    public static readonly Guid UsbSubgroup = new("2a737441-1930-4402-8d77-b2bebba308a3");
+
+    /// <summary>USB settings > USB selective suspend setting: 0 Disabled, 1 Enabled.</summary>
+    public static readonly Guid UsbSelectiveSuspend = new("48e6b7a6-50f5-4782-a5d4-53bb8f07e226");
+
+    /// <summary>SUB_PCIEXPRESS.</summary>
+    public static readonly Guid PciExpressSubgroup = new("501a4d13-42af-4429-9fd1-a8218c268e20");
+
+    /// <summary>ASPM: PCI Express > Link State Power Management: 0 Off, 1 Moderate and 2 Maximum power savings.</summary>
+    public static readonly Guid LinkStatePowerManagement = new("ee12f906-d277-404b-b6da-e5fa1a576df5");
 }
 
 /// <summary>

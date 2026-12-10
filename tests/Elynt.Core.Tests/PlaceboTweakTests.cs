@@ -23,20 +23,168 @@ public class PlaceboTweakTests
 
     private const string SystemProfile = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile";
 
-    public static TheoryData<string> PlaceboIds() => new(PlaceboTweaks.All.Select(t => t.Id));
+    public static TheoryData<string> PlaceboIds() =>
+        new(PlaceboTweaks.All.Select(t => t.Id).Concat(PlaceboTweaks.PerGame.Select(t => t.Id)));
 
     [Fact]
     public void The_group_holds_every_researched_possible_placebo_tweak()
     {
         Assert.Equal(
             [
-                "gaming.placebo.core-parking-off", "gaming.placebo.msi-mode-gpu", "gaming.placebo.nagle-off",
-                "gaming.placebo.network-throttling-off", "gaming.placebo.nic-interrupt-moderation-off",
-                "gaming.placebo.mmcss-games", "gaming.placebo.win32-priority-separation",
-                "gaming.placebo.dynamic-tick-off", "gaming.placebo.hpet-off", "gaming.placebo.standby-list-cleaner",
-                "gaming.placebo.visual-effects-performance",
+                "gaming.placebo.core-parking-off", "gaming.placebo.msi-mode-gpu", "gaming.placebo.gpu-interrupt-affinity",
+                "gaming.placebo.nagle-off", "gaming.placebo.network-throttling-off",
+                "gaming.placebo.nic-interrupt-moderation-off", "gaming.placebo.mmcss-games",
+                "gaming.placebo.win32-priority-separation", "gaming.placebo.dynamic-tick-off", "gaming.placebo.hpet-off",
+                "gaming.placebo.usb-selective-suspend-off", "gaming.placebo.pcie-link-power-off",
+                "gaming.placebo.power-throttling-off", "gaming.placebo.audio-enhancements-off",
+                "gaming.placebo.standby-list-cleaner", "gaming.placebo.visual-effects-performance",
             ],
             PlaceboTweaks.All.Select(t => t.Id));
+        Assert.Equal(["gaming.placebo.io-priority-at-launch"], PlaceboTweaks.PerGame.Select(t => t.Id));
+    }
+
+    [Theory]
+    [InlineData("gaming.placebo.usb-selective-suspend-off", "2a737441-1930-4402-8d77-b2bebba308a3", "48e6b7a6-50f5-4782-a5d4-53bb8f07e226")]
+    [InlineData("gaming.placebo.pcie-link-power-off", "501a4d13-42af-4429-9fd1-a8218c268e20", "ee12f906-d277-404b-b6da-e5fa1a576df5")]
+    public void A_power_saving_setting_is_turned_off_on_the_active_plan_and_undo_puts_back_both(string id, string subgroup, string setting)
+    {
+        var (sub, set) = (Guid.Parse(subgroup), Guid.Parse(setting));
+        _power.SetSetting(PowerPlans.Balanced, sub, set, PowerSource.Ac, 1);
+        _power.SetSetting(PowerPlans.Balanced, sub, set, PowerSource.Dc, 2);
+        var engine = NewEngine();
+
+        var result = engine.Apply(id);
+
+        Assert.True(result.Succeeded, result.Message);
+        Assert.Equal(TweakState.On, result.Tweak!.State);
+        Assert.Equal(0u, _power.GetSetting(PowerPlans.Balanced, sub, set, PowerSource.Ac));
+        Assert.Equal(0u, _power.GetSetting(PowerPlans.Balanced, sub, set, PowerSource.Dc));
+        Assert.False(result.Tweak.PendingReboot);
+
+        Assert.True(engine.UndoTweak(id).Succeeded);
+        Assert.Equal(1u, _power.GetSetting(PowerPlans.Balanced, sub, set, PowerSource.Ac));
+        Assert.Equal(2u, _power.GetSetting(PowerPlans.Balanced, sub, set, PowerSource.Dc));
+    }
+
+    [Theory]
+    [InlineData("gaming.placebo.usb-selective-suspend-off")]
+    [InlineData("gaming.placebo.pcie-link-power-off")]
+    [InlineData("gaming.placebo.power-throttling-off")]
+    public void A_laptop_is_warned_that_turning_power_saving_off_drains_the_battery(string id)
+    {
+        _system.Hardware |= HardwareTraits.Laptop;
+
+        Assert.Contains(GamingTweaks.LaptopPower.Text, View(id).Warnings);
+    }
+
+    [Fact]
+    public void The_PCIe_tweak_says_the_High_performance_plan_already_does_it()
+    {
+        Assert.Contains("High performance", View(PlaceboTweaks.PcieLinkPowerOff.Id).Evidence);
+    }
+
+    private const string PowerThrottling = @"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling";
+
+    [Fact]
+    public void Power_throttling_is_turned_off_for_the_whole_PC_from_the_next_restart()
+    {
+        var engine = NewEngine();
+
+        var result = engine.Apply(PlaceboTweaks.PowerThrottlingOff.Id);
+
+        Assert.True(result.Succeeded, result.Message);
+        Assert.Equal(RegistryValue.DWord(1), _registry.GetValue(new(RegistryRoot.LocalMachine, PowerThrottling, "PowerThrottlingOff")));
+        Assert.True(result.Tweak!.PendingReboot);
+
+        Assert.True(engine.UndoTweak(PlaceboTweaks.PowerThrottlingOff.Id).Succeeded);
+        Assert.Null(_registry.GetValue(new(RegistryRoot.LocalMachine, PowerThrottling, "PowerThrottlingOff")));
+    }
+
+    private const string RenderEndpoints = @"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render";
+
+    /// <summary>PKEY_AudioEndpoint_Disable_SysFx, as Windows keeps it with each output's effects.</summary>
+    private const string DisableSysFx = "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5";
+
+    [Fact]
+    public void Audio_enhancements_are_turned_off_on_every_output_with_effects_and_undo_puts_each_back()
+    {
+        var headset = new RegistryLocation(RegistryRoot.LocalMachine, RenderEndpoints + @"\{aaaaaaaa-0000-0000-0000-000000000001}\FxProperties", DisableSysFx);
+        var speakers = new RegistryLocation(RegistryRoot.LocalMachine, RenderEndpoints + @"\{aaaaaaaa-0000-0000-0000-000000000002}\FxProperties", DisableSysFx);
+        const string monitor = RenderEndpoints + @"\{aaaaaaaa-0000-0000-0000-000000000003}";
+        _registry.SetValue(headset, RegistryValue.DWord(0));
+        _registry.CreateKey(RegistryRoot.LocalMachine, speakers.KeyPath);
+        _registry.CreateKey(RegistryRoot.LocalMachine, monitor + @"\Properties");
+        var engine = NewEngine();
+
+        var result = engine.Apply(PlaceboTweaks.AudioEnhancementsOff.Id);
+
+        Assert.True(result.Succeeded, result.Message);
+        Assert.Equal(RegistryValue.DWord(1), _registry.GetValue(headset));
+        Assert.Equal(RegistryValue.DWord(1), _registry.GetValue(speakers));
+        // An output with no effects has nothing to turn off.
+        Assert.False(_registry.KeyExists(RegistryRoot.LocalMachine, monitor + @"\FxProperties"));
+        Assert.Equal(TakesEffect.Usual, result.Tweak!.TakesEffect);
+        Assert.True(result.Tweak.PendingReboot);
+
+        Assert.True(engine.UndoTweak(PlaceboTweaks.AudioEnhancementsOff.Id).Succeeded);
+        Assert.Equal(RegistryValue.DWord(0), _registry.GetValue(headset));
+        Assert.Null(_registry.GetValue(speakers));
+        Assert.True(_registry.KeyExists(RegistryRoot.LocalMachine, speakers.KeyPath));
+    }
+
+    [Fact]
+    public void The_audio_tweak_says_it_fixes_broken_sound_rather_than_speed()
+    {
+        Assert.Equal(TweakPurpose.Fix, View(PlaceboTweaks.AudioEnhancementsOff.Id).Purpose);
+    }
+
+    private const string AffinityPolicy = @"Device Parameters\Interrupt Management\Affinity Policy";
+
+    [Fact]
+    public void The_graphics_cards_interrupts_move_off_CPU_0_and_only_the_graphics_card_changes()
+    {
+        _registry.SetValue(new(RegistryRoot.LocalMachine, GpuKey, "ClassGUID"), RegistryValue.String(DisplayClass));
+        _registry.SetValue(new(RegistryRoot.LocalMachine, SoundKey, "ClassGUID"), RegistryValue.String("{4d36e96c-e325-11ce-bfc1-08002be10318}"));
+        var engine = NewEngine();
+
+        var result = engine.Apply(PlaceboTweaks.GpuInterruptAffinity.Id);
+
+        Assert.True(result.Succeeded, result.Message);
+        var policy = $@"{GpuKey}\{AffinityPolicy}";
+        // IrqPolicySpecifiedProcessors, with only logical processor 2 in the mask.
+        Assert.Equal(RegistryValue.DWord(4), _registry.GetValue(new(RegistryRoot.LocalMachine, policy, "DevicePolicy")));
+        Assert.Equal(new RegistryValue(RegistryValueKind.Binary, [0x04, 0, 0, 0, 0, 0, 0, 0]),
+            _registry.GetValue(new(RegistryRoot.LocalMachine, policy, "AssignmentSetOverride")));
+        Assert.False(_registry.KeyExists(RegistryRoot.LocalMachine, SoundKey + @"\Device Parameters"));
+        Assert.True(result.Tweak!.PendingReboot);
+
+        Assert.True(engine.UndoTweak(PlaceboTweaks.GpuInterruptAffinity.Id).Succeeded);
+        Assert.False(_registry.KeyExists(RegistryRoot.LocalMachine, GpuKey + @"\Device Parameters"));
+    }
+
+    private const string Game = @"C:\Riot Games\VALORANT\live\VALORANT.exe";
+
+    [Fact]
+    public void A_games_disk_priority_is_raised_from_its_next_start_and_undo_puts_it_back()
+    {
+        var io = new RegistryLocation(RegistryRoot.LocalMachine,
+            @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\VALORANT.exe\PerfOptions", "IoPriority");
+        var cpu = io with { ValueName = "CpuPriorityClass" };
+        _registry.SetValue(cpu, RegistryValue.DWord(3));
+        var engine = NewEngine();
+        var id = PlaceboTweaks.IoPriorityAtLaunch.IdFor(Game);
+
+        var result = engine.Apply(id);
+
+        Assert.True(result.Succeeded, result.Message);
+        Assert.Equal(RegistryValue.DWord(3), _registry.GetValue(io));
+        Assert.Equal(TakesEffect.NextGameStart, result.Tweak!.TakesEffect);
+        Assert.Equal(EvidenceTier.PossiblePlacebo, result.Tweak.Tier);
+
+        Assert.True(engine.UndoTweak(id).Succeeded);
+        Assert.Null(_registry.GetValue(io));
+        // The game's CPU priority at launch, another tweak's, stays.
+        Assert.Equal(RegistryValue.DWord(3), _registry.GetValue(cpu));
     }
 
     [Theory]

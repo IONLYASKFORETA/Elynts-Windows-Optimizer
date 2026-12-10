@@ -26,7 +26,7 @@ public sealed class Catalogue
     public static Catalogue Default { get; } =
         new([.. GamingTweaks.All, .. GpuDriverTweaks.All, .. IntelDriverTweaks.All, .. AmdDriverTweaks.All, .. NetworkTweaks.All, .. PlaceboTweaks.All,
              .. DebloatTweaks.All, .. SecurityTweaks.All, .. WindowsUpdateTweaks.All, .. CleanupTweaks.All, .. AppRemovalTweaks.All],
-            [.. GamingTweaks.PerGame, .. LaunchPriorityTweaks.PerGame, .. GpuDriverTweaks.PerGame, .. IntelDriverTweaks.PerGame, .. NetworkTweaks.PerGame, .. SecurityTweaks.PerGame],
+            [.. GamingTweaks.PerGame, .. LaunchPriorityTweaks.PerGame, .. PlaceboTweaks.PerGame, .. GpuDriverTweaks.PerGame, .. IntelDriverTweaks.PerGame, .. NetworkTweaks.PerGame, .. SecurityTweaks.PerGame],
             [GamingTweaks.PowerPlanChoice, .. GpuDriverTweaks.Choices, .. IntelDriverTweaks.Choices, .. AmdDriverTweaks.Choices,
              WindowsUpdateTweaks.UpdateDelayChoice]);
 
