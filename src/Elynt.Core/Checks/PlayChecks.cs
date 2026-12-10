@@ -323,18 +323,19 @@ public static class PlayChecks
                 "Open the Windows Update cap", NetworkTweaks.WindowsUpdateDownloadCap.Id);
             yield break;
         }
-        if (transfer.ExePath is not { } exe)
+        if (transfer.Name == ConnectionUse.Unnamed)
         {
             yield return new(CheckFixKind.Advice,
                 "Windows didn't say which program this was. Resource Monitor's Network tab lists the programs using the " +
                 "connection: open it while you play to find this one, then close it or pause it before you play.");
             yield break;
         }
-        if (HardRules.IsInWindowsFolder(exe))
+        // Windows' own System process has no .exe.
+        if (transfer.ExePath is not { } exe || HardRules.IsInWindowsFolder(exe))
         {
+            var who = transfer.ExePath is null ? "This is Windows' own traffic" : $"{transfer.Name} is part of Windows";
             yield return new(CheckFixKind.Advice,
-                $"{transfer.Name} is part of Windows, so the app never closes it or caps it. It usually finishes on its own: " +
-                "let it finish before you play.");
+                $"{who}, so the app never closes it or caps it. It usually finishes on its own: let it finish before you play.");
             yield break;
         }
 

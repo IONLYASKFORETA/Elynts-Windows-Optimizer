@@ -267,12 +267,14 @@ public sealed class ConnectionUseTests : IDisposable
     }
 
     [Fact]
-    public void Windows_Update_gets_its_download_cap_a_launcher_its_own_download_setting_and_an_unnamed_program_advice()
+    public void Windows_Update_gets_its_download_cap_a_launcher_its_own_download_setting_and_Windows_and_an_unnamed_program_advice()
     {
+        // Windows' own System process, which has no .exe, as the real adapter names it.
+        _packets.Runs(4, null, "Windows");
         Start();
         _packets.Play(
             Moves(DeliveryOptimization, PacketDirection.Received, 900 * MB), Moves(Steam, PacketDirection.Received, 2000 * MB),
-            Moves(999, PacketDirection.Sent, 150 * MB));
+            Moves(999, PacketDirection.Sent, 150 * MB), Moves(4, PacketDirection.Sent, 120 * MB));
 
         Close();
         var rows = Rows().ToDictionary(row => row.Title);
@@ -283,9 +285,11 @@ public sealed class ConnectionUseTests : IDisposable
         var steam = rows["Steam downloaded 2 GB during your last VALORANT match"];
         Assert.Equal([(CheckFixKind.CloseInProfile, "Close it in VALORANT's profile"), (CheckFixKind.Advice, null)], Fixes(steam).Select(fix => (fix.Kind, fix.Button)));
         Assert.Contains("untick \"Allow downloads during gameplay\"", steam.Fix.HowTo + string.Join(" ", steam.MoreFixes.Select(f => f.HowTo)));
-        Assert.Equal(
-            [(CheckFixKind.Advice, null)],
-            Fixes(rows["An unnamed program uploaded 150 MB during your last VALORANT match"]).Select(fix => (fix.Kind, fix.Button)));
+        var unnamed = rows["An unnamed program uploaded 150 MB during your last VALORANT match"];
+        var windows = rows["Windows uploaded 120 MB during your last VALORANT match"];
+        Assert.Equal([(CheckFixKind.Advice, null), (CheckFixKind.Advice, null)], Fixes(unnamed).Concat(Fixes(windows)).Select(fix => (fix.Kind, fix.Button)));
+        Assert.StartsWith("Windows didn't say which program this was.", unnamed.Fix.HowTo);
+        Assert.StartsWith("This is Windows' own traffic, so the app never closes it or caps it.", windows.Fix.HowTo);
     }
 
     [Fact]
