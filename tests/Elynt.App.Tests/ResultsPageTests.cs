@@ -332,6 +332,46 @@ public sealed class ResultsPageTests : IAsyncLifetime
     }
 
     [Fact(Timeout = 10_000)]
+    public async Task A_games_report_shows_its_on_off_test_and_how_far_along_it_is()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var page = await OpenAsync(ct);
+
+        await page.SelectAsync(page.Games.Single(g => g.Name == "The Witcher 3: Wild Hunt")).WaitAsync(ct);
+
+        var report = page.Report!;
+        Assert.True(report.HasOnOffTests);
+        var test = Assert.Single(report.OnOffTests);
+        Assert.Equal(
+            ("Testing: Use the Ultimate Performance power plan", "5 of about 15 play sessions so far", "On in 2, off in 3", true, false),
+            (test.Title, test.Progress, test.Sides, test.Running, test.HasPill));
+        await page.SelectAsync(page.Games.Single(g => g.Name == "Fortnite")).WaitAsync(ct);
+        Assert.False(page.Report!.HasOnOffTests);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task Run_an_on_off_test_starts_one_in_that_games_profile_and_says_so()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var page = await OpenAsync(ct);
+        page.SelectedTab = ResultsPageViewModel.ByChangeTab;
+        // Neither of the sample PC's changes can be switched with each session: multiplane overlay needs a restart, and
+        // NVIDIA's driver takes Low Latency Mode at the game's next start.
+        Assert.All(page.Changes.SelectMany(c => c.Games), g => Assert.False(g.CanTestOnOff));
+        var cs2 = page.Changes[0].Games.Single(g => g.Game == "Counter-Strike 2");
+        Assert.EndsWith("cs2.exe", cs2.ExePath);
+        // An instant change in the same game, as the By change tab offers one.
+        var game = cs2 with { TweakId = Core.Tweaks.GamingTweaks.UltimatePerformancePlan.Id, CanTestOnOff = true };
+        Assert.Equal("Run an on-off test in Counter-Strike 2…", game.RunOnOffTestIn);
+
+        await page.RunOnOffTestAsync(game).WaitAsync(ct);
+
+        Assert.StartsWith("Started an on-off test of Use the Ultimate Performance power plan in Counter-Strike 2.", page.ChangeMessage);
+        var test = Assert.Single(await _client.ListOnOffTestsAsync(ct), t => t.Game == "Counter-Strike 2");
+        Assert.Equal((game.TweakId, true, 0), (test.TweakId, test.Running, test.Sessions));
+    }
+
+    [Fact(Timeout = 10_000)]
     public async Task A_tweak_with_results_shows_each_games_verdict_on_this_PC_and_one_without_shows_none()
     {
         var ct = TestContext.Current.CancellationToken;

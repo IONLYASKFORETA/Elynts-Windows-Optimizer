@@ -90,6 +90,9 @@ public sealed record OnOffTestView(
 /// </param>
 public sealed record ChangeInGame(string GameId, string Game, Comparison Comparison, StartedAgain? StartedAgain = null)
 {
+    /// <summary>The .exe the game last ran as, which names its per-game profile and so where an on-off test runs.</summary>
+    public string? ExePath { get; init; }
+
     /// <summary>How many other changes were made with it, which normal play can't tell apart from it.</summary>
     [JsonIgnore]
     public int OtherChanges => Comparison.Changes.Count - 1;

@@ -365,6 +365,8 @@ public sealed class OnOffTestTests : IDisposable
         Assert.Equal((3, 3), (comparison.Before.Sessions, comparison.After.Sessions));
         var change = Assert.Single(Engine.ListResultsByChange());
         Assert.True(change.CanTestOnOff);
+        // The game's .exe names the profile an on-off test there would run in.
+        Assert.Equal(Valorant, Assert.Single(change.Games).ExePath);
     }
 
     [Fact]

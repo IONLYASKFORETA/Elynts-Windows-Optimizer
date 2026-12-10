@@ -138,9 +138,23 @@ public sealed class SamplePcTests : IDisposable
         var games = engine.ListGames();
         Assert.True(games.Count >= 2);
         Assert.Contains(games, g => g.Launcher == GameLauncher.Manual);
-        var profile = Assert.Single(engine.ListProfiles());
-        Assert.True(profile.AppsToClose.Count >= 2);
+        var profile = Assert.Single(engine.ListProfiles(), p => p.AppsToClose.Count >= 2);
         Assert.Contains(games, g => g.ExePath == profile.ExePath);
+    }
+
+    [Fact]
+    public void An_on_off_test_is_part_way_in_a_game_whose_profile_was_made_for_it()
+    {
+        var engine = NewEngine();
+
+        var test = Assert.Single(engine.ListOnOffTests());
+        Assert.Equal((SamplePc.OnOffTested, "The Witcher 3: Wild Hunt"), (test.TweakId, test.Game));
+        Assert.Equal((2, 3), (test.On.Sessions, test.Off.Sessions));
+        Assert.True(test.AboutSessions > test.Sessions);
+        // Its game's report shows it, and its play is left out of the game's before-and-after.
+        var report = engine.GetGameReport(test.ExePath);
+        Assert.True(Assert.Single(report.OnOffTests).Running);
+        Assert.Empty(engine.ListProfiles().Single(p => p.ExePath == test.ExePath).TweakIds);
     }
 
     [Fact]

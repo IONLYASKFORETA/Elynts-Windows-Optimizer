@@ -35,6 +35,15 @@ public sealed record Question(string Title, string Message, string GoAhead, Conf
     /// <summary>The warning a tweak needs read before it is applied (OneDrive, the Store, Defender).</summary>
     public static Question Warning(TweakView tweak) =>
         new($"{tweak.Name}?", tweak.ApplyWarning ?? "", tweak.ConfirmButton ?? TurnItOn);
+
+    /// <summary>Before an on-off test starts: the change will be off in some sessions, whatever the user has now.</summary>
+    public static Question OnOffTest(string change, string game) =>
+        new(
+            $"Run an on-off test in {game}?",
+            $"{game}'s profile will turn on \"{change}\" in a random half of your play sessions and leave it off in the rest, " +
+            $"until both sides have enough play for a verdict. So it will be off in some of your {game} sessions, even if you have it on now. " +
+            "Stop the test at any time in the game's profile, and the change goes back to how you had it.",
+            "Start the test");
 }
 
 /// <summary>

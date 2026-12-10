@@ -235,6 +235,7 @@ public sealed partial class Engine
         {
             var compared = Compare(book, gameId, newestOnly: false);
             var name = NameOf(book, gameId);
+            var exe = book.Sessions.Where(s => SameGame(s.GameId, gameId)).MaxBy(s => s.StartedAt)?.ExePath;
             for (var i = compared.Comparisons.Count - 1; i >= 0; i--)
             {
                 var comparison = compared.Comparisons[i];
@@ -245,7 +246,7 @@ public sealed partial class Engine
                         games[change.Id] = row = (change, []);
                     // Made once, so compared once in each game; the newest stands if the history says otherwise.
                     row.Games.RemoveAll(g => SameGame(g.GameId, gameId));
-                    row.Games.Add(new ChangeInGame(gameId, name, comparison, since));
+                    row.Games.Add(new ChangeInGame(gameId, name, comparison, since) { ExePath = exe });
                 }
             }
         }
