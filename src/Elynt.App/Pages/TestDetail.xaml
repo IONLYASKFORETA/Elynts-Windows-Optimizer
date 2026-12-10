@@ -12,7 +12,7 @@
         <!-- While it runs: the step under way with its seconds left, and how far the test has got. -->
         <StackPanel Visibility="{Binding IsRunning, Converter={StaticResource Visible}}" Margin="0,14,0,0">
             <TextBlock Style="{StaticResource Text.Message}" Text="{Binding Step}" />
-            <ProgressBar Style="{StaticResource Meter}" Margin="0,8,0,0" Value="{Binding Fraction, Mode=OneWay}" />
+            <ContentControl Content="{Binding Job}" ContentTemplate="{StaticResource JobBar}" Focusable="False" />
         </StackPanel>
 
         <!-- The free speed tests to run during the busy minute. -->

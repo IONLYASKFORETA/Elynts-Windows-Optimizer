@@ -46,8 +46,7 @@
                                     <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"
                                                Foreground="{StaticResource Theme.Text}" />
                                     <TextBlock Style="{StaticResource Text.Dim}" Margin="0,3,0,0" Text="{Binding Line}" />
-                                    <ProgressBar Style="{StaticResource Meter}" Margin="0,8,0,0" Value="{Binding Fraction, Mode=OneWay}"
-                                                 Visibility="{Binding IsRunning, Converter={StaticResource Visible}}" />
+                                    <ContentControl Content="{Binding Job}" ContentTemplate="{StaticResource JobBar}" Focusable="False" />
                                     <ItemsControl ItemsSource="{Binding Links}" ItemTemplate="{StaticResource SourceLink}"
                                                   Hyperlink.RequestNavigate="OpenLink" Margin="0,6,0,0" Focusable="False"
                                                   Visibility="{Binding ShowsLinks, Converter={StaticResource Visible}}" />

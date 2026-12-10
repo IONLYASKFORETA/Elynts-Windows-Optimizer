@@ -19,6 +19,7 @@ namespace Elynt.App.ViewModels;
 /// <param name="run">Runs the test through the service, reporting its steps, and words its result.</param>
 /// <param name="last">Its last result from what the service keeps, worded; null while it hasn't been run.</param>
 /// <param name="links">Pages the user opens during the test, such as free web speed tests.</param>
+/// <param name="jobs">The window's long jobs, which show the running test as a dot on PC checks and on the taskbar button.</param>
 public sealed class CheckTestCard(
     string id,
     string name,
@@ -27,7 +28,8 @@ public sealed class CheckTestCard(
     string button,
     Func<EnginePipeClient, IProgress<TestProgress>, Task<TestOutcome>> run,
     Func<TestResults, TestOutcome?> last,
-    IReadOnlyList<Source>? links = null) : ObservableObject
+    IReadOnlyList<Source>? links = null,
+    LongJobs? jobs = null) : ObservableObject
 {
     private TestOutcome? _result;
     private bool _running;
@@ -73,7 +75,7 @@ public sealed class CheckTestCard(
         private set
         {
             if (Set(ref _running, value))
-                Changed(nameof(CanStart), nameof(NotRun), nameof(Line), nameof(ShowsLinks), nameof(Step), nameof(Fraction));
+                Changed(nameof(CanStart), nameof(NotRun), nameof(Line), nameof(ShowsLinks), nameof(Step));
         }
     }
 
@@ -84,8 +86,8 @@ public sealed class CheckTestCard(
         : progress.SecondsLeft > 0 ? $"{progress.Step} · {progress.SecondsLeft} s left"
         : progress.Step;
 
-    /// <summary>How far the test has got, from 0 to 1, for its meter.</summary>
-    public double Fraction => _progress?.Fraction ?? 0;
+    /// <summary>The test while it runs, for its bar on the card and in the detail pane: how far it has got, and its step.</summary>
+    public LongJob Job { get; } = (jobs ?? new LongJobs()).For(PcChecksPageViewModel.Page);
 
     /// <summary>The user does something now (runs a speed test), so the card shows the links to do it with.</summary>
     public bool ShowsLinks => IsRunning && _progress?.UserActs == true && HasLinks;
@@ -112,6 +114,7 @@ public sealed class CheckTestCard(
         _progress = null;
         Message = null;
         IsRunning = true;
+        Job.Start(JobText);
     }
 
     /// <summary>One step of the running test, as the service sends it. Ignored once the test has finished.</summary>
@@ -120,20 +123,26 @@ public sealed class CheckTestCard(
         if (!IsRunning)
             return;
         _progress = progress;
-        Changed(nameof(Step), nameof(Fraction), nameof(ShowsLinks), nameof(Line));
+        Changed(nameof(Step), nameof(ShowsLinks), nameof(Line));
+        Job.Report(progress.Fraction, JobText);
     }
 
     public void Finish(TestOutcome result)
     {
         Result = result;
         IsRunning = false;
+        Job.End(succeeded: true);
     }
 
     public void Fail(string message)
     {
         Message = message;
         IsRunning = false;
+        Job.End(succeeded: false);
     }
+
+    // The sidebar dot's tooltip and the bar's name: "Bufferbloat test: Run a speed test now · 47 s left".
+    private string JobText => $"{Name}: {Step}";
 
     /// <summary>Shows the last result the service keeps, unless the test is running now.</summary>
     public void Show(TestResults results)
@@ -198,10 +207,11 @@ public static class CheckTestCards
     /// <summary>Every test card, in the page's order. A new test is one more entry here.</summary>
     /// <param name="mice">Every mouse's reports, which the mouse polling test listens to.</param>
     /// <param name="clock">Counts down the mouse polling test's two seconds.</param>
-    public static IReadOnlyList<CheckTestCard> All(IMouseInput mice, TimeProvider? clock = null) =>
-        [MousePolling(mice, clock ?? TimeProvider.System), DriverLatency(), Connection(), Bufferbloat()];
+    /// <param name="jobs">The window's long jobs, which show a running test as a dot on PC checks.</param>
+    public static IReadOnlyList<CheckTestCard> All(IMouseInput mice, TimeProvider? clock = null, LongJobs? jobs = null) =>
+        [MousePolling(mice, clock ?? TimeProvider.System, jobs), DriverLatency(jobs), Connection(jobs), Bufferbloat(jobs)];
 
-    public static CheckTestCard MousePolling(IMouseInput mice, TimeProvider clock) => new(
+    public static CheckTestCard MousePolling(IMouseInput mice, TimeProvider clock, LongJobs? jobs = null) => new(
         TestIds.MousePolling,
         "Mouse polling rate",
         "Two seconds of moving your mouse in circles show how often it tells the PC where it is.",
@@ -210,9 +220,10 @@ public static class CheckTestCards
         "mouse and changes nothing. Windows can't change a mouse's rate: the mouse's own app or a button on it does.",
         "Start",
         async (engine, progress) => Words(await engine.SaveMousePollingAsync(await MeasureMiceAsync(mice, clock, progress))),
-        results => results.MousePolling is { } result ? Words(result) : null);
+        results => results.MousePolling is { } result ? Words(result) : null,
+        jobs: jobs);
 
-    public static CheckTestCard DriverLatency() => new(
+    public static CheckTestCard DriverLatency(LongJobs? jobs = null) => new(
         TestIds.DriverLatency,
         "Driver latency test",
         "A one-minute trace names any driver that holds up the processor, a cause of sound crackle and stutter.",
@@ -227,9 +238,10 @@ public static class CheckTestCards
             var result = await engine.RunDriverLatencyTestAsync(progress);
             return result.Finished ? Words(result) : throw new TestNotFinishedException(result.Verdict);
         },
-        results => results.DriverLatency is { } result ? Words(result) : null);
+        results => results.DriverLatency is { } result ? Words(result) : null,
+        jobs: jobs);
 
-    public static CheckTestCard Connection() => new(
+    public static CheckTestCard Connection(LongJobs? jobs = null) => new(
         TestIds.Connection,
         "Check my connection",
         "Ten seconds of pings to your router and your ISP show whether lag starts at home or on the line.",
@@ -238,9 +250,10 @@ public static class CheckTestCards
         "sent, and nothing is changed.",
         "Run",
         async (engine, progress) => Words(await engine.RunConnectionTestAsync(progress)),
-        results => results.Connection is { } result ? Words(result) : null);
+        results => results.Connection is { } result ? Words(result) : null,
+        jobs: jobs);
 
-    public static CheckTestCard Bufferbloat() => new(
+    public static CheckTestCard Bufferbloat(LongJobs? jobs = null) => new(
         TestIds.Bufferbloat,
         "Bufferbloat test",
         "Shows how much lag a busy line adds, while you run a free web speed test.",
@@ -250,7 +263,8 @@ public static class CheckTestCards
         "Start",
         async (engine, progress) => Words(await engine.RunBufferbloatTestAsync(progress)),
         results => results.Bufferbloat is { } result ? Words(result) : null,
-        SpeedTests);
+        SpeedTests,
+        jobs);
 
     /// <summary>
     /// Listens to every mouse for <see cref="Polling.Length"/> while the card counts down, then works out each

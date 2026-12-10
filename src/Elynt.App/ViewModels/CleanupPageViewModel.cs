@@ -21,13 +21,14 @@ public sealed class CleanupPageViewModel(Func<EnginePipeClient?> client, LongJob
     private bool _weeklyEnabled;
     private bool _scheduleLoaded;
     private long? _bytesFreed;
-    private double _progress;
-    private readonly LongJob? _job = jobs?.For(Sections.Cleanup);
 
     /// <summary>The separate confirmation destructive categories need, given the warnings. "No" must be the default.</summary>
     public Func<string, bool> ConfirmDestructive { get; set; } = _ => false;
 
     public ObservableCollection<CleanupCategoryItemViewModel> Categories { get; } = [];
+
+    /// <summary>The scan or clean under way, for the page's bar under its status: the categories it has finished.</summary>
+    public LongJob Job { get; } = (jobs ?? new LongJobs()).For(Sections.Cleanup);
 
     public bool IsBusy
     {
@@ -134,23 +135,15 @@ public sealed class CleanupPageViewModel(Func<EnginePipeClient?> client, LongJob
         }
     }
 
-    /// <summary>How far the scan or clean under way is, from 0 to 1, for its bar: the categories it has finished.</summary>
-    public double Progress
-    {
-        get => _progress;
-        private set => Set(ref _progress, value);
-    }
-
     /// <summary>
-    /// A scan or clean starts: the buttons wait, the bar shows empty and the status says what is under way. Its
-    /// category reports then move the bar until <see cref="End"/>.
+    /// A scan or clean starts: the buttons wait, the bar moves and the status says what is under way. Its category
+    /// reports then fill the bar until <see cref="End"/>.
     /// </summary>
     public void Begin(CleanupPhase phase)
     {
-        Progress = 0;
         Status = phase == CleanupPhase.Scanning ? "Scanning…" : "Cleaning…";
         IsBusy = true;
-        _job?.Start(Status);
+        Job.Start(Status);
     }
 
     /// <summary>The scan or clean has reached a category. Ignored once the job has ended.</summary>
@@ -158,17 +151,16 @@ public sealed class CleanupPageViewModel(Func<EnginePipeClient?> client, LongJob
     {
         if (!IsBusy || progress.Count <= 0)
             return;
-        Progress = Math.Clamp((progress.Index - 1) / (double)progress.Count, 0, 1);
         var verb = progress.Phase == CleanupPhase.Scanning ? "Scanning" : "Cleaning";
         Status = $"{verb} {progress.CategoryName} ({progress.Index} of {progress.Count})…";
-        _job?.Report(Progress, Status);
+        Job.Report((progress.Index - 1) / (double)progress.Count, Status);
     }
 
     /// <summary>The scan or clean has ended, done or not: the bar goes and the buttons come back.</summary>
     public void End(bool succeeded = true)
     {
         IsBusy = false;
-        _job?.End(succeeded);
+        Job.End(succeeded);
     }
 
     /// <summary>What the ticked categories of the last scan take, for Home, until they are cleaned; null before a scan.</summary>

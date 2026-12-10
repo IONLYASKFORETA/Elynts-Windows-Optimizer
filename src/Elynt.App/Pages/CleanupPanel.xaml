@@ -48,9 +48,8 @@
             </DockPanel>
         </WrapPanel>
         <TextBlock DockPanel.Dock="Top" Text="{Binding Status}" Style="{StaticResource Text.Body}" Margin="0,0,0,2" />
-        <!-- The scan or clean under way, category by category (Fluent's bar, in the accent wave, as Repair's). -->
-        <ProgressBar DockPanel.Dock="Top" Height="4" Margin="0,6,0,6" Maximum="1" Value="{Binding Progress, Mode=OneWay}"
-                     AutomationProperties.Name="Cleanup progress" Visibility="{Binding IsBusy, Converter={StaticResource Visible}}" />
+        <!-- The scan or clean under way, category by category. -->
+        <ContentControl DockPanel.Dock="Top" Content="{Binding Job}" ContentTemplate="{StaticResource JobBar}" Focusable="False" />
         <TextBlock DockPanel.Dock="Top" Text="{Binding TickedSummary}" Style="{StaticResource Text.Dim}" Margin="0,0,0,10" />
 
         <!-- A row per category: its tick box, its size and kind, what it does, any warning in orange, and the result.

@@ -49,7 +49,7 @@ public sealed class PcChecksPageViewModel(
     /// The tests the user starts (mouse polling, driver latency, Check my connection, the bufferbloat test), each a card
     /// under TESTS YOU START, in <see cref="CheckTestCards.All"/>'s order. The section shows while there is at least one.
     /// </summary>
-    public ObservableCollection<CheckTestCard> Tests { get; } = [.. CheckTestCards.All(mice ?? NoMice.Instance, clock)];
+    public ObservableCollection<CheckTestCard> Tests { get; } = [.. CheckTestCards.All(mice ?? NoMice.Instance, clock, jobs)];
 
     public bool HasTests => Tests.Count > 0;
 
@@ -124,16 +124,9 @@ public sealed class PcChecksPageViewModel(
             return;
         SelectedTest = test;
         test.Begin();
-        var job = jobs?.For(Page);
-        job?.Start($"{test.Name}: {test.Step}");
         try
         {
-            test.Finish(await test.RunAsync(engine, new Progress<TestProgress>(progress =>
-            {
-                test.Report(progress);
-                job?.Report(progress.Fraction, $"{test.Name}: {test.Step}");
-            })));
-            job?.End(succeeded: true);
+            test.Finish(await test.RunAsync(engine, new Progress<TestProgress>(test.Report)));
         }
         catch (TestNotFinishedException ex)
         {
@@ -151,8 +144,6 @@ public sealed class PcChecksPageViewModel(
             Log.Error(ex, "Running {Test} failed", test.Name);
             test.Fail($"The test didn't finish: {ex.Message} A test only measures, so nothing was changed.");
         }
-        // Still running here only when it didn't finish.
-        job?.End(succeeded: false);
         ListTestsNotRun();
     }
 
