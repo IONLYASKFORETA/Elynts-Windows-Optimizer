@@ -3,6 +3,7 @@
 <UserControl x:Class="Elynt.App.Pages.HomePage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:theme="clr-namespace:Elynt.App.Theme"
              xmlns:local="clr-namespace:Elynt.App.Pages">
     <UserControl.Resources>
         <!-- A card that is also a button (a waiting item, a section): a hover shade, and a lighter edge under the keyboard. -->
@@ -80,260 +81,259 @@
     </UserControl.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel DataContext="{Binding HomePage}" Margin="0,0,8,24">
-            <!-- This PC: its parts and Windows, with live temperatures on the right. -->
-            <Border Style="{StaticResource Card}">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel>
-                        <TextBlock Style="{StaticResource Text.Label}" Margin="0,0,0,6" Text="THIS PC" />
-                        <TextBlock Style="{StaticResource Text.H2}" Text="{Binding Heading}" />
-                        <ItemsControl ItemsSource="{Binding Specs}" Margin="0,8,0,0" Focusable="False">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Grid Margin="0,2,0,0">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="84" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Style="{StaticResource Text.Body}" Foreground="{StaticResource Theme.TextDim}" Text="{Binding Label}" />
-                                        <TextBlock Grid.Column="1" Style="{StaticResource Text.Body}" Text="{Binding Value}" />
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
+        <!-- This PC, the tiles, the newest result and the lists, full width up to the rows width; then the section cards:
+             under them, or beside them in a second column on a wide page. -->
+        <Grid DataContext="{Binding HomePage}" Margin="0,0,8,24">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="3*" MaxWidth="{x:Static theme:Widths.Rows}" />
+                <ColumnDefinition x:Name="SecondColumn" Width="0" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
-                    <StackPanel Grid.Column="1" Margin="24,0,0,0" MinWidth="140" MaxWidth="250">
-                        <TextBlock Style="{StaticResource Text.Label}" Margin="0,0,0,6" HorizontalAlignment="Right" Text="TEMPERATURES" />
-                        <ItemsControl ItemsSource="{Binding Temperatures}" Focusable="False"
-                                      Visibility="{Binding HasTemperatures, Converter={StaticResource Visible}}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,2,0,0">
-                                        <TextBlock Style="{StaticResource Text.Dim}" VerticalAlignment="Center" Text="{Binding Label}" />
-                                        <TextBlock Margin="10,0,0,0" FontSize="18" FontWeight="SemiBold" Text="{Binding Value}" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <TextBlock Style="{StaticResource Text.Dim}" TextAlignment="Right" Text="No readings yet."
-                                   Visibility="{Binding HasNoTemperatures, Converter={StaticResource Visible}}" />
-                        <!-- Without PawnIO: how to get the CPU's own temperature, and where. -->
-                        <StackPanel Visibility="{Binding HasTemperatureNote, Converter={StaticResource Visible}}">
-                            <TextBlock Style="{StaticResource Text.Dim}" TextAlignment="Right" Margin="0,8,0,0" Text="{Binding TemperatureNote}" />
-                            <Button Content="Go to Overclocking" Click="OpenOverclocking" HorizontalAlignment="Right" Margin="0,8,0,0" Padding="12,4" />
-                        </StackPanel>
-                    </StackPanel>
-                </Grid>
-            </Border>
-
-            <!-- Four tiles: tweaks on, restarts waiting, drivers (findings once the PC checks have run), and drift. -->
-            <UniformGrid Columns="{Binding StatColumns, RelativeSource={RelativeSource AncestorType=local:HomePage}}" Margin="-6,12,-6,0">
-                <Border Style="{StaticResource StatCard}">
-                    <StackPanel>
-                        <TextBlock Text="{Binding TweaksOn}">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock" BasedOn="{StaticResource BigNumber}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding TweaksOn}" Value="0">
-                                            <Setter Property="Foreground" Value="{StaticResource Theme.Text}" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                        <TextBlock Style="{StaticResource Text.Dim}" Margin="0,2,0,0" TextWrapping="Wrap" Text="{Binding TweaksOnCaption}" />
-                    </StackPanel>
-                </Border>
-                <Border Style="{StaticResource StatCard}">
-                    <StackPanel>
-                        <TextBlock Text="{Binding RestartsWaiting}">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock" BasedOn="{StaticResource BigNumber}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding RestartsWaiting}" Value="0">
-                                            <Setter Property="Foreground" Value="{StaticResource Theme.Text}" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                        <TextBlock Style="{StaticResource Text.Dim}" Margin="0,2,0,0" TextWrapping="Wrap" Text="{Binding RestartsCaption}" />
-                    </StackPanel>
-                </Border>
-                <Border Style="{StaticResource StatCard}">
+            <StackPanel>
+                <!-- This PC: its parts and Windows, with live temperatures on the right. -->
+                <Border Style="{StaticResource Card}">
                     <Grid>
-                        <StackPanel Visibility="{Binding ShowsDriversTile, Converter={StaticResource Visible}}">
-                            <TextBlock Text="{Binding DriverUpdatesText}">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock" BasedOn="{StaticResource BigNumber}">
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding DriverUpdates}" Value="0">
-                                                <Setter Property="Foreground" Value="{StaticResource Theme.Text}" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                            <TextBlock Style="{StaticResource Text.Dim}" Margin="0,2,0,0" TextWrapping="Wrap" Text="{Binding DriverUpdatesCaption}" />
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Text.Label}" Margin="0,0,0,6" Text="THIS PC" />
+                            <TextBlock Style="{StaticResource Text.H2}" Text="{Binding Heading}" />
+                            <ItemsControl ItemsSource="{Binding Specs}" Margin="0,8,0,0" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,2,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="84" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Style="{StaticResource Text.Body}" Foreground="{StaticResource Theme.TextDim}" Text="{Binding Label}" />
+                                            <TextBlock Grid.Column="1" Style="{StaticResource Text.Body}" Text="{Binding Value}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </StackPanel>
-                        <StackPanel Visibility="{Binding ShowsFindings, Converter={StaticResource Visible}}">
-                            <TextBlock Text="{Binding FindingsCount}">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock" BasedOn="{StaticResource BigNumber}">
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding FindingsCount}" Value="0">
-                                                <Setter Property="Foreground" Value="{StaticResource Theme.Text}" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                            <TextBlock Style="{StaticResource Text.Dim}" Margin="0,2,0,0" TextWrapping="Wrap" Text="{Binding FindingsCaption}" />
+
+                        <StackPanel Grid.Column="1" Margin="24,0,0,0" MinWidth="140" MaxWidth="250">
+                            <TextBlock Style="{StaticResource Text.Label}" Margin="0,0,0,6" HorizontalAlignment="Right" Text="TEMPERATURES" />
+                            <ItemsControl ItemsSource="{Binding Temperatures}" Focusable="False"
+                                          Visibility="{Binding HasTemperatures, Converter={StaticResource Visible}}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,2,0,0">
+                                            <TextBlock Style="{StaticResource Text.Dim}" VerticalAlignment="Center" Text="{Binding Label}" />
+                                            <TextBlock Margin="10,0,0,0" FontSize="18" FontWeight="SemiBold" Text="{Binding Value}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Style="{StaticResource Text.Dim}" HorizontalAlignment="Right" TextAlignment="Right" Text="No readings yet."
+                                       Visibility="{Binding HasNoTemperatures, Converter={StaticResource Visible}}" />
+                            <!-- Without PawnIO: how to get the CPU's own temperature, and where. -->
+                            <StackPanel Visibility="{Binding HasTemperatureNote, Converter={StaticResource Visible}}">
+                                <TextBlock Style="{StaticResource Text.Dim}" HorizontalAlignment="Right" TextAlignment="Right" Margin="0,8,0,0" Text="{Binding TemperatureNote}" />
+                                <Button Content="Go to Overclocking" Click="OpenOverclocking" HorizontalAlignment="Right" Margin="0,8,0,0" Padding="12,4" />
+                            </StackPanel>
                         </StackPanel>
                     </Grid>
                 </Border>
-                <Border Style="{StaticResource StatCard}">
-                    <StackPanel>
-                        <TextBlock Text="{Binding DriftFound}">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock" BasedOn="{StaticResource BigNumber}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding DriftFound}" Value="0">
-                                            <Setter Property="Foreground" Value="{StaticResource Theme.Text}" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                        <TextBlock Style="{StaticResource Text.Dim}" Margin="0,2,0,0" TextWrapping="Wrap" Text="{Binding DriftCaption}" />
-                    </StackPanel>
-                </Border>
-            </UniformGrid>
 
-            <!-- The newest result, once there is one; its own DataContext, so nothing binds while there is none. -->
-            <Border Style="{StaticResource Card}" Margin="0,0,0,12" Visibility="{Binding HasNewestResult, Converter={StaticResource Visible}}">
-                <DockPanel DataContext="{Binding NewestResult}">
-                    <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Padding="12,4" Click="OpenNewestResult">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="Open Results" />
-                            <TextBlock Style="{StaticResource Text.Icon}" FontSize="12" Margin="8,1,0,0" Text="&#xE76C;" />
+                <!-- Four tiles: tweaks on, restarts waiting, drivers (findings once the PC checks have run), and drift. -->
+                <UniformGrid Columns="{Binding StatColumns, RelativeSource={RelativeSource AncestorType=local:HomePage}}" Margin="-6,12,-6,0">
+                    <Border Style="{StaticResource StatCard}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding TweaksOn}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource BigNumber}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding TweaksOn}" Value="0">
+                                                <Setter Property="Foreground" Value="{StaticResource Theme.Text}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock Style="{StaticResource Text.Dim}" Margin="0,2,0,0" TextWrapping="Wrap" Text="{Binding TweaksOnCaption}" />
                         </StackPanel>
-                    </Button>
-                    <StackPanel>
-                        <TextBlock Style="{StaticResource Text.Label}" Margin="0,0,0,6" Text="NEWEST RESULT" />
-                        <WrapPanel>
-                            <TextBlock Style="{StaticResource Text.H2}" Margin="0,0,10,0" VerticalAlignment="Center" Text="{Binding Game}" />
-                            <ContentControl VerticalAlignment="Center" Focusable="False" Content="{Binding Pill}"
-                                            ContentTemplate="{StaticResource VerdictPillTemplate}" />
-                        </WrapPanel>
-                        <TextBlock Style="{StaticResource Text.Dim}" Margin="0,4,0,0" TextWrapping="Wrap" Text="{Binding Line}" />
-                    </StackPanel>
-                </DockPanel>
-            </Border>
+                    </Border>
+                    <Border Style="{StaticResource StatCard}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding RestartsWaiting}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource BigNumber}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding RestartsWaiting}" Value="0">
+                                                <Setter Property="Foreground" Value="{StaticResource Theme.Text}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock Style="{StaticResource Text.Dim}" Margin="0,2,0,0" TextWrapping="Wrap" Text="{Binding RestartsCaption}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource StatCard}">
+                        <Grid>
+                            <StackPanel Visibility="{Binding ShowsDriversTile, Converter={StaticResource Visible}}">
+                                <TextBlock Text="{Binding DriverUpdatesText}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource BigNumber}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding DriverUpdates}" Value="0">
+                                                    <Setter Property="Foreground" Value="{StaticResource Theme.Text}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <TextBlock Style="{StaticResource Text.Dim}" Margin="0,2,0,0" TextWrapping="Wrap" Text="{Binding DriverUpdatesCaption}" />
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding ShowsFindings, Converter={StaticResource Visible}}">
+                                <TextBlock Text="{Binding FindingsCount}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource BigNumber}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding FindingsCount}" Value="0">
+                                                    <Setter Property="Foreground" Value="{StaticResource Theme.Text}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <TextBlock Style="{StaticResource Text.Dim}" Margin="0,2,0,0" TextWrapping="Wrap" Text="{Binding FindingsCaption}" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <Border Style="{StaticResource StatCard}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding DriftFound}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource BigNumber}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding DriftFound}" Value="0">
+                                                <Setter Property="Foreground" Value="{StaticResource Theme.Text}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock Style="{StaticResource Text.Dim}" Margin="0,2,0,0" TextWrapping="Wrap" Text="{Binding DriftCaption}" />
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
 
-            <!-- The lists, then the section cards: under them, or beside them in a second column on a wide page. -->
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="3*" />
-                    <ColumnDefinition x:Name="SecondColumn" Width="0" />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
+                <!-- The newest result, once there is one; its own DataContext, so nothing binds while there is none. -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,12" Visibility="{Binding HasNewestResult, Converter={StaticResource Visible}}">
+                    <DockPanel DataContext="{Binding NewestResult}">
+                        <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Padding="12,4" Click="OpenNewestResult">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Open Results" />
+                                <TextBlock Style="{StaticResource Text.Icon}" FontSize="12" Margin="8,1,0,0" Text="&#xE76C;" />
+                            </StackPanel>
+                        </Button>
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Text.Label}" Margin="0,0,0,6" Text="NEWEST RESULT" />
+                            <WrapPanel>
+                                <TextBlock Style="{StaticResource Text.H2}" Margin="0,0,10,0" VerticalAlignment="Center" Text="{Binding Game}" />
+                                <ContentControl VerticalAlignment="Center" Focusable="False" Content="{Binding Pill}"
+                                                ContentTemplate="{StaticResource VerdictPillTemplate}" />
+                            </WrapPanel>
+                            <TextBlock Style="{StaticResource Text.Dim}" Margin="0,4,0,0" TextWrapping="Wrap" Text="{Binding Line}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
 
-                <StackPanel>
-                    <!-- What is worth doing next: one button each, opening its page. A list, never a score. -->
-                    <TextBlock Style="{StaticResource Text.Label}" Margin="0,14,0,10" Text="WORTH A LOOK" />
-                    <TextBlock Style="{StaticResource Text.Dim}" TextWrapping="Wrap"
-                               Text="Nothing to suggest right now: every proven tweak that fits this PC is on, and the checks have run."
-                               Visibility="{Binding Worth.IsEmpty, Converter={StaticResource Visible}}" />
-                    <ItemsControl ItemsSource="{Binding Worth.Items}" ItemTemplate="{StaticResource WorthItem}" Focusable="False" />
-                    <Expander Style="{StaticResource Fold}" Margin="0,0,0,6" AutomationProperties.Name="More proven tweaks that are off"
-                              Visibility="{Binding Worth.HasMoreTweaks, Converter={StaticResource Visible}}">
-                        <Expander.Header>
-                            <TextBlock FontSize="13.5" FontWeight="SemiBold" Text="More proven tweaks that are off" />
-                        </Expander.Header>
-                        <ItemsControl ItemsSource="{Binding Worth.MoreTweaks}" ItemTemplate="{StaticResource WorthItem}" Focusable="False" />
-                    </Expander>
+                <!-- What is worth doing next: one button each, opening its page. A list, never a score. -->
+                <TextBlock Style="{StaticResource Text.Label}" Margin="0,14,0,10" Text="WORTH A LOOK" />
+                <TextBlock Style="{StaticResource Text.Dim}" TextWrapping="Wrap"
+                           Text="Nothing to suggest right now: every proven tweak that fits this PC is on, and the checks have run."
+                           Visibility="{Binding Worth.IsEmpty, Converter={StaticResource Visible}}" />
+                <ItemsControl ItemsSource="{Binding Worth.Items}" ItemTemplate="{StaticResource WorthItem}" Focusable="False" />
+                <Expander Style="{StaticResource Fold}" Margin="0,0,0,6" AutomationProperties.Name="More proven tweaks that are off"
+                          Visibility="{Binding Worth.HasMoreTweaks, Converter={StaticResource Visible}}">
+                    <Expander.Header>
+                        <TextBlock FontSize="13.5" FontWeight="SemiBold" Text="More proven tweaks that are off" />
+                    </Expander.Header>
+                    <ItemsControl ItemsSource="{Binding Worth.MoreTweaks}" ItemTemplate="{StaticResource WorthItem}" Focusable="False" />
+                </Expander>
 
-                    <!-- What is waiting: a restart offers "Restart now…"; anything else opens the page that deals with it. -->
-                    <TextBlock Style="{StaticResource Text.Label}" Margin="0,20,0,10" Text="WAITING" />
-                    <TextBlock Style="{StaticResource Text.Dim}" TextWrapping="Wrap"
-                               Text="Nothing is waiting: no restarts, driver updates found or changes undone outside the app."
-                               Visibility="{Binding NothingWaiting, Converter={StaticResource Visible}}" />
-                    <ItemsControl ItemsSource="{Binding Waiting}" Focusable="False"
-                                  Visibility="{Binding HasWaiting, Converter={StaticResource Visible}}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Grid>
-                                    <Border Style="{StaticResource RowCard}" Visibility="{Binding OffersRestart, Converter={StaticResource Visible}}">
-                                        <DockPanel>
-                                            <TextBlock DockPanel.Dock="Left" Style="{StaticResource Text.Icon}" Foreground="{StaticResource Theme.Orange}"
-                                                       VerticalAlignment="Center" Margin="0,0,12,0" Text="&#xE7BA;" />
-                                            <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Padding="12,4" Click="RestartNow">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Style="{StaticResource Text.Icon}" FontSize="12" Margin="0,1,8,0" Text="&#xE72C;" />
-                                                    <TextBlock Text="Restart now…" />
-                                                </StackPanel>
-                                            </Button>
-                                            <TextBlock FontSize="13.5" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding Text}" />
-                                        </DockPanel>
-                                    </Border>
-                                    <Button Style="{StaticResource CardButton}" Margin="0,0,0,6" Padding="16,12" Click="OpenWaiting"
-                                            AutomationProperties.Name="{Binding Text}"
-                                            Visibility="{Binding OpensPage, Converter={StaticResource Visible}}">
-                                        <DockPanel>
-                                            <TextBlock DockPanel.Dock="Left" Style="{StaticResource Text.Icon}" Foreground="{StaticResource Theme.Orange}"
-                                                       Margin="0,0,12,0" Text="&#xE7BA;" />
-                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
-                                                <TextBlock Style="{StaticResource Text.Dim}" VerticalAlignment="Center" Text="{Binding Page}" />
-                                                <TextBlock Style="{StaticResource Text.Icon}" FontSize="11" Margin="6,1,0,0" Foreground="{StaticResource Theme.TextDim}"
-                                                           Text="&#xE76C;" />
+                <!-- What is waiting: a restart offers "Restart now…"; anything else opens the page that deals with it. -->
+                <TextBlock Style="{StaticResource Text.Label}" Margin="0,20,0,10" Text="WAITING" />
+                <TextBlock Style="{StaticResource Text.Dim}" TextWrapping="Wrap"
+                           Text="Nothing is waiting: no restarts, driver updates found or changes undone outside the app."
+                           Visibility="{Binding NothingWaiting, Converter={StaticResource Visible}}" />
+                <ItemsControl ItemsSource="{Binding Waiting}" Focusable="False"
+                              Visibility="{Binding HasWaiting, Converter={StaticResource Visible}}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid>
+                                <Border Style="{StaticResource RowCard}" Visibility="{Binding OffersRestart, Converter={StaticResource Visible}}">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Left" Style="{StaticResource Text.Icon}" Foreground="{StaticResource Theme.Orange}"
+                                                   VerticalAlignment="Center" Margin="0,0,12,0" Text="&#xE7BA;" />
+                                        <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Padding="12,4" Click="RestartNow">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Style="{StaticResource Text.Icon}" FontSize="12" Margin="0,1,8,0" Text="&#xE72C;" />
+                                                <TextBlock Text="Restart now…" />
                                             </StackPanel>
-                                            <TextBlock FontSize="13.5" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding Text}" />
-                                        </DockPanel>
-                                    </Button>
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-
-                <!-- A card per section with a useful line, and a meter where the section has switches. Each opens its section. -->
-                <StackPanel x:Name="SectionsPanel" Grid.Row="1">
-                    <TextBlock Style="{StaticResource Text.Label}" Margin="0,20,0,10" Text="SECTIONS" />
-                    <ItemsControl ItemsSource="{Binding SectionCards}" Margin="-6,-6" Focusable="False">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <UniformGrid Columns="{Binding SectionColumns, RelativeSource={RelativeSource AncestorType=local:HomePage}}" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Style="{StaticResource CardButton}" Margin="6" Click="OpenSection" AutomationProperties.Name="{Binding Section}">
-                                    <StackPanel>
-                                        <DockPanel>
-                                            <TextBlock DockPanel.Dock="Left" Style="{StaticResource Text.Icon}" Foreground="{StaticResource Theme.Orange}"
-                                                       Text="{Binding Section, Converter={StaticResource PageIcon}}" />
-                                            <TextBlock Margin="10,0,0,0" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"
-                                                       TextTrimming="CharacterEllipsis" Text="{Binding Section}" />
-                                        </DockPanel>
-                                        <TextBlock Style="{StaticResource Text.Dim}" Margin="0,8,0,0" TextTrimming="CharacterEllipsis" Text="{Binding Line}" />
-                                        <ProgressBar Style="{StaticResource Meter}" Margin="0,8,0,0" Value="{Binding MeterValue, Mode=OneWay}"
-                                                     Visibility="{Binding HasMeter, Converter={StaticResource Visible}}" />
-                                    </StackPanel>
+                                        </Button>
+                                        <TextBlock FontSize="13.5" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding Text}" />
+                                    </DockPanel>
+                                </Border>
+                                <Button Style="{StaticResource CardButton}" Margin="0,0,0,6" Padding="16,12" Click="OpenWaiting"
+                                        AutomationProperties.Name="{Binding Text}"
+                                        Visibility="{Binding OpensPage, Converter={StaticResource Visible}}">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Left" Style="{StaticResource Text.Icon}" Foreground="{StaticResource Theme.Orange}"
+                                                   Margin="0,0,12,0" Text="&#xE7BA;" />
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock Style="{StaticResource Text.Dim}" VerticalAlignment="Center" Text="{Binding Page}" />
+                                            <TextBlock Style="{StaticResource Text.Icon}" FontSize="11" Margin="6,1,0,0" Foreground="{StaticResource Theme.TextDim}"
+                                                       Text="&#xE76C;" />
+                                        </StackPanel>
+                                        <TextBlock FontSize="13.5" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding Text}" />
+                                    </DockPanel>
                                 </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </Grid>
-        </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <!-- A card per section with a useful line, and a meter where the section has switches. Each opens its section. -->
+            <StackPanel x:Name="SectionsPanel" Grid.Row="1">
+                <TextBlock Style="{StaticResource Text.Label}" Margin="0,20,0,10" Text="SECTIONS" />
+                <ItemsControl ItemsSource="{Binding SectionCards}" Margin="-6,-6" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Columns="{Binding SectionColumns, RelativeSource={RelativeSource AncestorType=local:HomePage}}" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Style="{StaticResource CardButton}" Margin="6" Click="OpenSection" AutomationProperties.Name="{Binding Section}">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Left" Style="{StaticResource Text.Icon}" Foreground="{StaticResource Theme.Orange}"
+                                                   Text="{Binding Section, Converter={StaticResource PageIcon}}" />
+                                        <TextBlock Margin="10,0,0,0" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis" Text="{Binding Section}" />
+                                    </DockPanel>
+                                    <TextBlock Style="{StaticResource Text.Dim}" Margin="0,8,0,0" TextTrimming="CharacterEllipsis" Text="{Binding Line}" />
+                                    <ProgressBar Style="{StaticResource Meter}" Margin="0,8,0,0" Value="{Binding MeterValue, Mode=OneWay}"
+                                                 Visibility="{Binding HasMeter, Converter={StaticResource Visible}}" />
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Grid>
     </ScrollViewer>
 </UserControl>
