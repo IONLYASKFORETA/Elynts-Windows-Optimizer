@@ -13,6 +13,8 @@ namespace Elynt.App.ViewModels;
 /// selected game's report, which the detail pane shows: its last measured session's numbers, what limited it, its
 /// frame times, its last session's connection check, its play sessions, its own switch and Clear. While the page shows, it follows the game being played:
 /// that game comes first, "Playing now", and its report leads with the live readout, for a second screen.
+/// Above the games, This PC: boot time and the background load outside games, each with its before-and-after, whose
+/// report the detail pane shows in place of a game's while it is selected.
 /// Its By change tab lists each change and its verdict in each game, with the selected change in the detail pane and
 /// "Undo this change". The same read gives each tweak its "On this PC" and Home its newest result.
 /// </summary>
@@ -47,6 +49,8 @@ public sealed class ResultsPageViewModel(
     private bool _loaded;
     private bool _measureEveryGame = true;
     private ResultRow? _selectedGame;
+    private ThisPcRow? _selectedThisPc;
+    private ThisPcReportView? _thisPcReport;
     private GameReportView? _report;
     private string? _message;
     private string? _reportMessage;
@@ -99,6 +103,36 @@ public sealed class ResultsPageViewModel(
             OnPropertyChanged(nameof(Live));
             OnPropertyChanged(nameof(HasLive));
         }
+    }
+
+    /// <summary>
+    /// This PC, the first row: boot time and the background load outside games. A list of the one row, once the service
+    /// has sent its report, so it draws as the games' rows do; selecting it shows its report in place of a game's.
+    /// </summary>
+    public ObservableCollection<ThisPcRow> ThisPcRows { get; } = [];
+
+    /// <summary>This PC's row while it is selected, or null while a game is (or nothing is).</summary>
+    public ThisPcRow? SelectedThisPc
+    {
+        get => _selectedThisPc;
+        set
+        {
+            if (!Set(ref _selectedThisPc, value))
+                return;
+            OnPropertyChanged(nameof(HasThisPc));
+            if (value is not null)
+                _ = SelectAsync(null);
+        }
+    }
+
+    /// <summary>This PC is selected, so the detail pane shows its report.</summary>
+    public bool HasThisPc => SelectedThisPc is not null;
+
+    /// <summary>This PC's report, as last read.</summary>
+    public ThisPcReportView? ThisPcReport
+    {
+        get => _thisPcReport;
+        private set => Set(ref _thisPcReport, value);
     }
 
     /// <summary>Every game with play sessions, the one being played first, then newest played first.</summary>
@@ -256,6 +290,7 @@ public sealed class ResultsPageViewModel(
                 return;
             _shown = shape;
             ShowChanges(await engine.ListResultsByChangeAsync());
+            ShowThisPc(await engine.GetThisPcReportAsync());
             Newest = NewestResult.Of(list);
             var selected = SelectedGame?.GameId;
             var wasPlaying = Games.Where(g => g.Playing).Select(g => g.GameId).ToList();
@@ -271,13 +306,27 @@ public sealed class ResultsPageViewModel(
             var started = Games.FirstOrDefault(g => g.Playing && !wasPlaying.Any(id => SameGame(g.GameId, id)));
             var wanted = _wanted is { } id ? Games.FirstOrDefault(g => SameGame(g.GameId, id)) : null;
             _wanted = null;
-            await SelectAsync(wanted ?? started ?? Games.FirstOrDefault(g => SameGame(g.GameId, selected)) ?? Games.FirstOrDefault());
+            // This PC stays selected, unless a game was asked for or has started.
+            if ((wanted ?? started) is { } asked)
+                await SelectAsync(asked);
+            else if (SelectedThisPc is null)
+                await SelectAsync(Games.FirstOrDefault(g => SameGame(g.GameId, selected)) ?? Games.FirstOrDefault());
         }
         catch (Exception ex)
         {
             Log.Error(ex, "Loading the results failed");
             Message = $"Couldn't read the play sessions: {ex.Message}";
         }
+    }
+
+    /// <summary>Shows This PC's report as read, in its row (added once, then kept, so a selection stays) and for the detail pane.</summary>
+    private void ShowThisPc(ThisPcReport report)
+    {
+        var view = ThisPcReportView.Of(report, Today(), _clock.LocalTimeZone);
+        ThisPcReport = view;
+        if (ThisPcRows.Count == 0)
+            ThisPcRows.Add(new ThisPcRow());
+        ThisPcRows[0].Show(view);
     }
 
     /// <summary>Shows the changes as read, keeping the selected one, or selecting the first.</summary>
@@ -359,9 +408,11 @@ public sealed class ResultsPageViewModel(
         }
     }
 
-    /// <summary>Selects a game and reads its report for the detail pane.</summary>
+    /// <summary>Selects a game, in place of This PC, and reads its report for the detail pane.</summary>
     public async Task SelectAsync(ResultRow? row)
     {
+        if (row is not null)
+            SelectedThisPc = null;
         if (!Set(ref _selectedGame, row, nameof(SelectedGame)))
             return;
         OnPropertyChanged(nameof(HasGame));

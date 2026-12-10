@@ -104,6 +104,7 @@ namespace Elynt.Core.Ipc;
 [JsonDerivedType(typeof(ListResultsRequest), "listResults")]
 [JsonDerivedType(typeof(GetGameReportRequest), "getGameReport")]
 [JsonDerivedType(typeof(ListResultsByChangeRequest), "listResultsByChange")]
+[JsonDerivedType(typeof(GetThisPcReportRequest), "getThisPcReport")]
 [JsonDerivedType(typeof(SetMeasuringRequest), "setMeasuring")]
 [JsonDerivedType(typeof(ClearSessionsRequest), "clearSessions")]
 [JsonDerivedType(typeof(WatchLiveRequest), "watchLive")]
@@ -325,6 +326,7 @@ public sealed record EngineResponse(
     ResultsList? Results = null,
     GameReport? GameReport = null,
     IReadOnlyList<ChangeResult>? ResultsByChange = null,
+    ThisPcReport? ThisPc = null,
     MeasuringResult? Measuring = null,
     PcChecksReport? Checks = null,
     CheckCommandResult? CheckResult = null,
@@ -448,6 +450,7 @@ public static class EngineProtocol
         ListResultsRequest => new(Results: engine.ListResults()),
         GetGameReportRequest report => new(GameReport: engine.GetGameReport(report.GameId)),
         ListResultsByChangeRequest => new(ResultsByChange: engine.ListResultsByChange()),
+        GetThisPcReportRequest => new(ThisPc: engine.GetThisPcReport()),
         SetMeasuringRequest set => new(Measuring: engine.SetMeasuring(set.GameId, set.On)),
         ClearSessionsRequest clear => new(Measuring: engine.ClearSessions(clear.GameId)),
         WatchLiveRequest watch => new(Measuring: await engine.WatchLiveAsync(

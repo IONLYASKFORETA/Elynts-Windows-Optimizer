@@ -31,8 +31,8 @@ namespace Elynt.Core.Tests;
 /// undone), a power plan chosen in the app and a monthly update delay another tool set, so both pick-one rows have an
 /// option on. Every list the app shows has at least two rows and every state a page handles has an example (drift, an
 /// undone change, changes on three days, a driver backup, PC checks in every state, both tests run, an on-off test
-/// part-way, a spot test finished and one part-way), so the tour draws each row template and a binding error in any of
-/// them fails CI.
+/// part-way, a spot test finished and one part-way, restarts and sign-ins either side of yesterday's changes), so the
+/// tour draws each row template and a binding error in any of them fails CI.
 /// Nothing is real.
 /// <see cref="SamplePcTests"/> keeps it that way.
 /// </summary>
@@ -73,6 +73,19 @@ public static class SamplePc
     /// history shows its row with no Undo button.
     /// </summary>
     public const string Destructive = "debloat.deprovision-preinstalled";
+
+    /// <summary>Switched off on the Startup page yesterday, between restarts, so This PC on Results compares before and after it.</summary>
+    public const string StartupItemOff = "run:HKCU:Discord";
+
+    /// <summary>Switched on yesterday, between restarts, so This PC on Results compares before and after it.</summary>
+    public const string EdgeInBackgroundOff = "debloat.edge-background-off";
+
+    /// <summary>
+    /// The changes made yesterday between restarts, which This PC's before-and-afters name: a startup app switched off,
+    /// SysMain set to Manual, Edge kept from running in the background, and the change that can't be undone.
+    /// </summary>
+    public static readonly string[] ChangedBetweenRestarts =
+        ["startup:" + StartupItemOff, ServiceChange.TweakIdFor("SysMain"), EdgeInBackgroundOff, Destructive];
 
     /// <summary>Chosen on Gaming's power plan row, so the row shows an option the app set, with the default still free.</summary>
     public const string ChosenPowerPlan = "gaming.high-performance-plan";
@@ -148,6 +161,8 @@ public static class SamplePc
         var live = new LiveFeed();
         var profiles = new InMemoryProfileStore();
         var sessions = new InMemorySessionStore();
+        var thisPc = new InMemoryThisPcStore();
+        var now = DateTimeOffset.Now;
         var engine = new Engine(
             Catalogue.Default,
             new SystemAdapters(
@@ -178,6 +193,7 @@ public static class SamplePc
                 GpuLinks = [new NvidiaGpuLinks(nvml)],
                 Services = Services(),
                 Startup = Startup(),
+                BootEvents = Boots(now),
                 PnpDevices = new FakeDevices(),
                 ScanExclusions = new FakeScanExclusions(),
                 DefenderState = new FakeDefenderState(),
@@ -205,7 +221,8 @@ public static class SamplePc
             sessions: sessions,
             live: live,
             testResults: TestsRun(),
-            profiles: profiles);
+            profiles: profiles,
+            thisPc: thisPc);
 
         // Changes from four days ago, yesterday and today, so the Undo history groups its rows under each day.
         clock.Back = TimeSpan.FromDays(4);
@@ -214,6 +231,11 @@ public static class SamplePc
         clock.Back = TimeSpan.FromDays(1);
         Check(engine.Apply(Undone).Succeeded && engine.UndoTweak(Undone).Succeeded, $"turning {Undone} on and off");
         Check(engine.Apply(Destructive, new ApplyOptions(ConfirmDestructive: true)).Succeeded, $"confirming and applying {Destructive}");
+        // Startup, Services and Debloat changes between restarts, for This PC. SysMain is also a service the app
+        // changed, so its row on the Services tab shows Undo.
+        Check(engine.SetStartupItemEnabled(StartupItemOff, enabled: false).Succeeded, $"switching off {StartupItemOff}");
+        Check(engine.SetServiceStart("SysMain", ServiceStart.Manual).Succeeded, "setting SysMain to Manual");
+        Check(engine.Apply(EdgeInBackgroundOff).Succeeded, $"turning on {EdgeInBackgroundOff}");
         clock.Back = TimeSpan.Zero;
         foreach (var id in AlreadyOn.Skip(2))
             Check(engine.Apply(id).Succeeded, $"turning on {id}");
@@ -247,8 +269,6 @@ public static class SamplePc
         foreach (var step in Catalogue.Default.Get(DriftedDriverSetting).Steps.OfType<DriverSettingStep>())
             nvidia.SetInNvidiaApp(step.Setting, step.Value + 1);
 
-        // A service the app changed, so its row on the Services tab shows Undo.
-        Check(engine.SetServiceStart("SysMain", ServiceStart.Manual).Succeeded, "setting SysMain to Manual");
         Check(engine.AddGame(Valorant).Succeeded, "adding VALORANT by its .exe");
         Check(engine.SaveProfile(new GameProfile(Fortnite)
         {
@@ -267,8 +287,69 @@ public static class SamplePc
         Check(engine.CleanDrivers(new DriverCleanRequest(GpuVendor.Amd)).Succeeded, "cleaning the old AMD drivers");
         PlayGames(engine, games, live, nvml, profiles);
         KeepSpotTests(sessions);
+        KeepSignIns(engine, thisPc, now);
         DismissChecks(engine);
         return engine;
+    }
+
+    /// <summary>
+    /// The starts of Windows This PC compares, from hours ago: six real restarts in the days before yesterday's changes
+    /// (after the gaming changes of four days ago) and six since, then each sign-in's background load. Boot time fell from
+    /// about 41 s to 33 s, and 38 fewer programs run with less memory in use, so both are "Better". A start from Fast
+    /// Startup on each side and a restart that finished an update are left out of boot time.
+    /// </summary>
+    private static readonly (double HoursAgo, BootKind Kind, double Seconds, int Programs, double MemoryGb, double CpuPercent)[] Starts =
+    [
+        (91, BootKind.Restart, 40.8, 213, 6.1, 2.1),
+        (85, BootKind.FastStartup, 9.6, 212, 6.2, 2.4),
+        (79, BootKind.Restart, 41.6, 211, 6.0, 2.3),
+        (67, BootKind.Restart, 40.4, 212, 6.2, 1.9),
+        (61, BootKind.AfterUpdate, 96.2, 216, 6.0, 1.8),
+        (55, BootKind.Restart, 41.9, 214, 6.1, 2.0),
+        (43, BootKind.Restart, 40.7, 210, 6.1, 2.2),
+        (31, BootKind.Restart, 41.1, 212, 6.0, 2.1),
+        // Yesterday's changes, 24 hours ago.
+        (22, BootKind.Restart, 33.4, 175, 4.9, 2.0),
+        (18, BootKind.Restart, 32.8, 173, 5.0, 1.9),
+        (16, BootKind.FastStartup, 8.9, 174, 4.8, 2.0),
+        (14, BootKind.Restart, 34.1, 176, 4.8, 2.2),
+        (10, BootKind.Restart, 33.0, 172, 4.9, 2.1),
+        (6, BootKind.Restart, 33.7, 174, 4.9, 1.8),
+        (2, BootKind.Restart, 32.6, 175, 5.0, 2.0),
+    ];
+
+    /// <summary>Windows' log of each start on the sample PC, read by the Engine as the service would.</summary>
+    private static FakeBootEvents Boots(DateTimeOffset now)
+    {
+        var log = new FakeBootEvents();
+        foreach (var start in Starts)
+        {
+            var at = now.AddHours(-start.HoursAgo);
+            _ = start.Kind switch
+            {
+                BootKind.FastStartup => log.FastStartup(at, start.Seconds),
+                BootKind.AfterUpdate => log.AfterUpdate(at, start.Seconds),
+                _ => log.Restart(at, start.Seconds),
+            };
+        }
+        return log;
+    }
+
+    /// <summary>
+    /// The background load after each start's sign-in, a minute after the desktop showed, kept as the service keeps it
+    /// with the Windows build and graphics driver it reads, which the Engine tags the starts with as it reads the log.
+    /// The service reads each over minutes of real time, so these are written straight to the store.
+    /// </summary>
+    private static void KeepSignIns(Engine engine, InMemoryThisPcStore store, DateTimeOffset now)
+    {
+        engine.RecordBoots();
+        var tagged = store.Load().Boots.FirstOrDefault() ?? throw new InvalidOperationException("The sample PC's restarts weren't read.");
+        store.Update(book => book with
+        {
+            SignIns = [.. Starts.Select(start => new SignInReading(
+                now.AddHours(-start.HoursAgo).AddSeconds(start.Seconds + 60),
+                start.Programs, start.MemoryGb, start.CpuPercent, tagged.OsBuild, tagged.GpuDriver))],
+        });
     }
 
     /// <summary>

@@ -38,6 +38,7 @@
     <Compile Include="..\..\src\Elynt.App\ViewModels\AppCatalogueViewModel.cs" Link="App\ViewModels\AppCatalogueViewModel.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\ProfilesPageViewModel.cs" Link="App\ViewModels\ProfilesPageViewModel.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\ResultsPageViewModel.cs" Link="App\ViewModels\ResultsPageViewModel.cs" />
+    <Compile Include="..\..\src\Elynt.App\ViewModels\ThisPcView.cs" Link="App\ViewModels\ThisPcView.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\SpotTestViewModel.cs" Link="App\ViewModels\SpotTestViewModel.cs" />
     <Compile Include="..\..\src\Elynt.App\SpotTestHotkey.cs" Link="App\SpotTestHotkey.cs" />
     <Compile Include="..\..\src\Elynt.App\ViewModels\NewestResult.cs" Link="App\ViewModels\NewestResult.cs" />

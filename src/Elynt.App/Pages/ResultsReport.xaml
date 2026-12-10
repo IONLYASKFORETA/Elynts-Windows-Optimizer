@@ -134,12 +134,7 @@
 
             <StackPanel Visibility="{Binding HasRanges, Converter={StaticResource Visible}}">
                 <!-- The heading is the key: grey for before, the accent wave for after. -->
-                <StackPanel Orientation="Horizontal" Margin="0,18,0,6">
-                    <TextBlock Style="{StaticResource Text.Label}" Margin="0" Text="BEFORE" />
-                    <Border Width="14" Height="6" CornerRadius="3" Margin="6,0" VerticalAlignment="Center" Background="{StaticResource Theme.TextFaint}" />
-                    <TextBlock Style="{StaticResource Text.Label}" Margin="0" Text="AND AFTER" />
-                    <Border Width="14" Height="6" CornerRadius="3" Margin="6,0,0,0" VerticalAlignment="Center" Background="{DynamicResource Theme.AccentWave}" />
-                </StackPanel>
+                <ContentControl Template="{StaticResource RangeKey}" Focusable="False" Margin="0,18,0,6" />
                 <ItemsControl ItemsSource="{Binding Ranges}" ItemTemplate="{StaticResource RangeRow}" Focusable="False" />
                 <TextBlock Style="{StaticResource Text.Dim}" Margin="0,6,0,0" Text="{Binding RangeNote}" />
             </StackPanel>

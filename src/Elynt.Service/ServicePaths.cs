@@ -66,6 +66,11 @@ internal static class ServicePaths
     /// <summary>Play sessions, one folder per user SID: every session's numbers, and frame times for each game's last 10.</summary>
     public static string Sessions { get; } = Path.Combine(Root, "sessions");
 
+    /// <summary>
+    /// This PC's readings: each start of Windows and the background load after each sign-in. Whole-PC, like the findings.
+    /// </summary>
+    public static string ThisPc { get; } = Path.Combine(Root, "this-pc.json");
+
     /// <summary>The PresentMon copy the service runs, checked against its pinned hash. Users can't write here, so it can't be swapped.</summary>
     public static string PresentMon { get; } = Path.Combine(Root, "tools", "presentmon");
 
