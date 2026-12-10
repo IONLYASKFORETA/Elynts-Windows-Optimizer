@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using Elynt.Core.Cleanup;
 using Elynt.Core.Ipc;
+using Elynt.Core.Tweaks;
 using Serilog;
 
 namespace Elynt.App.ViewModels;
@@ -10,7 +11,8 @@ namespace Elynt.App.ViewModels;
 /// they are long jobs: the client sends them over its long-job connection and switches keep working meanwhile.
 /// </summary>
 /// <param name="client">The current connection to the service, or null while disconnected.</param>
-public sealed class CleanupPageViewModel(Func<EnginePipeClient?> client) : ObservableObject
+/// <param name="jobs">The window's long jobs, which show a scan or clean as a dot on Cleanup and on the taskbar button.</param>
+public sealed class CleanupPageViewModel(Func<EnginePipeClient?> client, LongJobs? jobs = null) : ObservableObject
 {
     private const string NotConnected = "Not connected to the service, so nothing was scanned or cleaned.";
     private bool _isBusy;
@@ -20,6 +22,7 @@ public sealed class CleanupPageViewModel(Func<EnginePipeClient?> client) : Obser
     private bool _scheduleLoaded;
     private long? _bytesFreed;
     private double _progress;
+    private readonly LongJob? _job = jobs?.For(Sections.Cleanup);
 
     /// <summary>The separate confirmation destructive categories need, given the warnings. "No" must be the default.</summary>
     public Func<string, bool> ConfirmDestructive { get; set; } = _ => false;
@@ -91,6 +94,7 @@ public sealed class CleanupPageViewModel(Func<EnginePipeClient?> client) : Obser
             return;
         }
         Begin(CleanupPhase.Scanning);
+        var succeeded = false;
         try
         {
             var scan = await connection.ScanCleanupAsync(new Progress<CleanupProgress>(Report));
@@ -115,6 +119,7 @@ public sealed class CleanupPageViewModel(Func<EnginePipeClient?> client) : Obser
             OnPropertyChanged(nameof(TickedSummary));
             OnPropertyChanged(nameof(CleanText));
             OnPropertyChanged(nameof(ScanText));
+            succeeded = true;
         }
         catch (Exception ex)
         {
@@ -125,7 +130,7 @@ public sealed class CleanupPageViewModel(Func<EnginePipeClient?> client) : Obser
         }
         finally
         {
-            End();
+            End(succeeded);
         }
     }
 
@@ -145,6 +150,7 @@ public sealed class CleanupPageViewModel(Func<EnginePipeClient?> client) : Obser
         Progress = 0;
         Status = phase == CleanupPhase.Scanning ? "Scanning…" : "Cleaning…";
         IsBusy = true;
+        _job?.Start(Status);
     }
 
     /// <summary>The scan or clean has reached a category. Ignored once the job has ended.</summary>
@@ -155,10 +161,15 @@ public sealed class CleanupPageViewModel(Func<EnginePipeClient?> client) : Obser
         Progress = Math.Clamp((progress.Index - 1) / (double)progress.Count, 0, 1);
         var verb = progress.Phase == CleanupPhase.Scanning ? "Scanning" : "Cleaning";
         Status = $"{verb} {progress.CategoryName} ({progress.Index} of {progress.Count})…";
+        _job?.Report(Progress, Status);
     }
 
-    /// <summary>The scan or clean has ended: the bar goes and the buttons come back.</summary>
-    public void End() => IsBusy = false;
+    /// <summary>The scan or clean has ended, done or not: the bar goes and the buttons come back.</summary>
+    public void End(bool succeeded = true)
+    {
+        IsBusy = false;
+        _job?.End(succeeded);
+    }
 
     /// <summary>What the ticked categories of the last scan take, for Home, until they are cleaned; null before a scan.</summary>
     public long? BytesToClean => _hasScanned ? Categories.Where(c => c.IsTicked).Sum(c => c.View.SizeBytes ?? 0) : null;
@@ -216,6 +227,7 @@ public sealed class CleanupPageViewModel(Func<EnginePipeClient?> client) : Obser
             return;
         }
         Begin(CleanupPhase.Cleaning);
+        var succeeded = false;
         try
         {
             var report = await connection.CleanAsync(ticked.Select(c => c.View.Id).ToList(), confirmed, new Progress<CleanupProgress>(Report));
@@ -226,6 +238,7 @@ public sealed class CleanupPageViewModel(Func<EnginePipeClient?> client) : Obser
             _hasScanned = false;
             _bytesFreed = report.BytesFreed;
             OnPropertyChanged(nameof(CanClean));
+            succeeded = report.Succeeded;
         }
         catch (Exception ex)
         {
@@ -234,7 +247,7 @@ public sealed class CleanupPageViewModel(Func<EnginePipeClient?> client) : Obser
         }
         finally
         {
-            End();
+            End(succeeded);
         }
     }
 

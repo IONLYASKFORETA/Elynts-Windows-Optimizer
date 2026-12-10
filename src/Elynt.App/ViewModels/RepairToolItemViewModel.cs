@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Elynt.Core.Repair;
+using Elynt.Core.Tweaks;
 
 namespace Elynt.App.ViewModels;
 
@@ -7,7 +8,8 @@ namespace Elynt.App.ViewModels;
 /// One repair tool: its description, restart need and run time up front, then live progress, the summary and the log,
 /// and on its row how the run is going or went.
 /// </summary>
-public sealed class RepairToolItemViewModel(RepairToolView view) : ObservableObject
+/// <param name="jobs">The window's long jobs, which show a run as a dot on Repair and on the taskbar button.</param>
+public sealed class RepairToolItemViewModel(RepairToolView view, LongJobs? jobs = null) : ObservableObject
 {
     private const int MaxOutputLines = 200;
 
@@ -16,6 +18,7 @@ public sealed class RepairToolItemViewModel(RepairToolView view) : ObservableObj
     private string? _stepText;
     private (int Step, int Count)? _step;
     private RepairResult? _result;
+    private readonly LongJob? _job = jobs?.For(Sections.Repair);
 
     public RepairToolView View { get; } = view;
 
@@ -105,6 +108,7 @@ public sealed class RepairToolItemViewModel(RepairToolView view) : ObservableObj
         StepText = "Starting…";
         IsRunning = true;
         OnProgressChanged();
+        _job?.Start($"{Name}: starting…");
     }
 
     /// <summary>A step has started, or a step wrote a line. Ignored once the run has finished.</summary>
@@ -116,7 +120,7 @@ public sealed class RepairToolItemViewModel(RepairToolView view) : ObservableObj
         {
             _percent = null;
             _step = (progress.Step, progress.StepCount);
-            StepText = $"Step {progress.Step} of {progress.StepCount}: {progress.StepName}";
+            StepText = LongJob.StepText(progress.Step, progress.StepCount, progress.StepName);
             OnStatusChanged();
         }
         else
@@ -128,6 +132,10 @@ public sealed class RepairToolItemViewModel(RepairToolView view) : ObservableObj
                 Output.RemoveAt(0);
         }
         OnProgressChanged();
+        // The taskbar button covers the whole run: the steps done, and how far the one under way has got.
+        _job?.Report(
+            _percent is { } stepPercent ? (progress.Step - 1 + stepPercent / 100) / progress.StepCount : null,
+            $"{Name}: step {progress.Step} of {progress.StepCount}");
     }
 
     public void Finish(RepairResult result)
@@ -136,6 +144,7 @@ public sealed class RepairToolItemViewModel(RepairToolView view) : ObservableObj
         IsRunning = false;
         StepText = null;
         OnProgressChanged();
+        _job?.End(result.Succeeded);
     }
 
     private void OnStatusChanged()
