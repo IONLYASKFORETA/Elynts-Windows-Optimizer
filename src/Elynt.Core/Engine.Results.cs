@@ -153,22 +153,14 @@ public sealed partial class Engine
             Told = [.. book.Told.Where(t => !SameGame(t.GameId, gameId)), new ToldVerdict(gameId, newest.ChangedBy, newest.Verdict)],
         });
         var name = NameOf(book, gameId);
-        var verdict = $"{VerdictWords(newest.Verdict)} after {ChangesWords(newest.Changes)}";
+        var verdict = $"{VerdictWords.Of(newest.Verdict)} after {ChangesWords(newest.Changes)}";
         var message = was is { } before
-            ? $"Now {char.ToLowerInvariant(verdict[0])}{verdict[1..]} (it was {VerdictWords(before).ToLowerInvariant()}): {newest.Reason}."
+            ? $"Now {char.ToLowerInvariant(verdict[0])}{verdict[1..]} (it was {VerdictWords.Of(before).ToLowerInvariant()}): {newest.Reason}."
             : $"{verdict}: {newest.Reason}.";
         profileNotes.Post(new ProfileNote(user, ProfileNoteKind.Verdict,
             was is null ? $"New result in {name}" : $"{name}'s result changed",
             $"{message} Click here to see it on Results.") { GameId = gameId });
     }
-
-    private static string VerdictWords(Verdict verdict) => verdict switch
-    {
-        Verdict.Better => "Better",
-        Verdict.Worse => "Worse",
-        Verdict.NoClearDifference => "No clear difference",
-        _ => "Not enough play yet",
-    };
 
     /// <summary>"Game Mode", "Game Mode and 2 other changes", or "undoing Game Mode".</summary>
     private static string ChangesWords(IReadOnlyList<ComparedChange> changes)

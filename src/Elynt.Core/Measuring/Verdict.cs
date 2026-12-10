@@ -20,6 +20,42 @@ public enum Verdict
 }
 
 /// <summary>
+/// A verdict in words: one wording for Results' pills, the tray notes, an on-off test's end note and the reasons that
+/// say what moved.
+/// </summary>
+public static class VerdictWords
+{
+    /// <summary>"Better", "Worse", "No clear difference" or "Not enough play yet".</summary>
+    public static string Of(Verdict verdict) => verdict switch
+    {
+        Verdict.Better => "Better",
+        Verdict.Worse => "Worse",
+        Verdict.NoClearDifference => "No clear difference",
+        _ => "Not enough play yet",
+    };
+
+    /// <summary>
+    /// "1% lows up, average FPS about the same": each measure's own verdict, those that moved first. A measure with no
+    /// verdict yet is "not clear yet".
+    /// </summary>
+    /// <param name="lowerIsBetter">Better is down, as for This PC's times and counts; a game's FPS is better up.</param>
+    internal static string Moved(IEnumerable<(string Name, Verdict? Verdict)> measures, bool lowerIsBetter = false)
+    {
+        var (better, worse) = lowerIsBetter ? ("down", "up") : ("up", "down");
+        var reason = string.Join(", ", measures
+            .OrderBy(m => m.Verdict is Verdict.Better or Verdict.Worse ? 0 : 1)
+            .Select(m => m.Verdict switch
+            {
+                Verdict.Better => $"{m.Name} {better}",
+                Verdict.Worse => $"{m.Name} {worse}",
+                Verdict.NoClearDifference => $"{m.Name} about the same",
+                _ => $"{m.Name} not clear yet",
+            }));
+        return char.ToUpperInvariant(reason[0]) + reason[1..];
+    }
+}
+
+/// <summary>
 /// A before-and-after in one game: the play sessions from the previous change up to a group of changes made between
 /// two sessions, against the sessions after them up to the next change. Only minutes played under the same conditions
 /// (game build, present mode, frame generation, frame cap and GPU-bound state) are compared.

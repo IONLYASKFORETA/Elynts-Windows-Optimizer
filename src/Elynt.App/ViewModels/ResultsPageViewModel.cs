@@ -1161,10 +1161,10 @@ public sealed record VerdictPill(PillLook Look, string Text, string? Arrow)
 
     public static VerdictPill Of(Verdict verdict) => verdict switch
     {
-        Verdict.Better => new(PillLook.Better, "Better", Up),
-        Verdict.Worse => new(PillLook.Worse, "Worse", Down),
-        Verdict.NoClearDifference => new(PillLook.Plain, "No clear difference", null),
-        _ => new(PillLook.Dim, "Not enough play yet", null),
+        Verdict.Better => new(PillLook.Better, VerdictWords.Of(verdict), Up),
+        Verdict.Worse => new(PillLook.Worse, VerdictWords.Of(verdict), Down),
+        Verdict.NoClearDifference => new(PillLook.Plain, VerdictWords.Of(verdict), null),
+        _ => new(PillLook.Dim, VerdictWords.Of(verdict), null),
     };
 }
 

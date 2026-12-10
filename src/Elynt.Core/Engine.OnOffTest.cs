@@ -208,11 +208,11 @@ public sealed partial class Engine
     private static string OnOffVerdictWords(Comparison result)
     {
         var reason = char.ToLowerInvariant(result.Reason[0]) + result.Reason[1..];
+        var verdict = VerdictWords.Of(result.Verdict).ToLowerInvariant();
         return result.Verdict switch
         {
-            Verdict.Better => $"better with it on ({reason}).",
-            Verdict.Worse => $"worse with it on ({reason}).",
-            Verdict.NoClearDifference => "no clear difference between on and off.",
+            Verdict.Better or Verdict.Worse => $"{verdict} with it on ({reason}).",
+            Verdict.NoClearDifference => $"{verdict} between on and off.",
             _ => $"{reason}.",
         };
     }

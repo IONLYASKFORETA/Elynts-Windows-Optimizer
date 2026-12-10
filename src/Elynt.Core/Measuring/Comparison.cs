@@ -322,20 +322,8 @@ internal static class BeforeAndAfter
         : Verdict.NotEnoughPlay;
 
     /// <summary>"1% lows up, average FPS about the same": what moved first.</summary>
-    internal static string Moved(MeasureRange fps, MeasureRange lows)
-    {
-        var parts = new[] { ("average FPS", fps.Verdict), ("1% lows", lows.Verdict) }
-            .OrderBy(p => p.Verdict is Verdict.Better or Verdict.Worse ? 0 : 1)
-            .Select(p => p.Verdict switch
-            {
-                Verdict.Better => $"{p.Item1} up",
-                Verdict.Worse => $"{p.Item1} down",
-                Verdict.NoClearDifference => $"{p.Item1} about the same",
-                _ => $"{p.Item1} not clear yet",
-            });
-        var reason = string.Join(", ", parts);
-        return char.ToUpperInvariant(reason[0]) + reason[1..];
-    }
+    internal static string Moved(MeasureRange fps, MeasureRange lows) =>
+        VerdictWords.Moved([("average FPS", fps.Verdict), ("1% lows", lows.Verdict)]);
 
     /// <summary>Why a side is short of the minimum play, and how much more play after the change would do.</summary>
     private static (string Reason, int? MoreSessions) TooLittlePlay(ComparedPlay before, ComparedPlay after, string subject)

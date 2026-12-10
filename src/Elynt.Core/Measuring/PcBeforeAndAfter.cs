@@ -128,19 +128,8 @@ internal static class PcBeforeAndAfter
     }
 
     /// <summary>"Programs running down, memory in use down, idle CPU about the same": what moved first.</summary>
-    private static string Moved(IEnumerable<(PcMeasure Measure, string Name, MeasureRange Range)> judged)
-    {
-        var reason = string.Join(", ", judged
-            .OrderBy(j => j.Range.Verdict is Verdict.Better or Verdict.Worse ? 0 : 1)
-            .Select(j => j.Range.Verdict switch
-            {
-                Verdict.Better => $"{j.Name} down",
-                Verdict.Worse => $"{j.Name} up",
-                Verdict.NoClearDifference => $"{j.Name} about the same",
-                _ => $"{j.Name} not clear yet",
-            }));
-        return char.ToUpperInvariant(reason[0]) + reason[1..];
-    }
+    private static string Moved(IEnumerable<(PcMeasure Measure, string Name, MeasureRange Range)> judged) =>
+        VerdictWords.Moved(judged.Select(j => (j.Name, j.Range.Verdict)), lowerIsBetter: true);
 
     /// <summary>Per number, each reading's value as a session of one, for the bootstrap over whole readings.</summary>
     private static double[][][] Values(List<PcPoint> points, PcKind kind) =>
