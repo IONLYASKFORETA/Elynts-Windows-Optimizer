@@ -26,6 +26,10 @@ public interface IPlayCheckStore
     void Save(PlayCheckResults results);
 }
 
+/// <summary>
+/// The last game's results held in memory, forgotten when the Engine goes: the tests' store, and the Engine's when it
+/// is given none.
+/// </summary>
 public sealed class InMemoryPlayCheckStore : IPlayCheckStore
 {
     private readonly Lock _gate = new();

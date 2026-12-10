@@ -52,6 +52,10 @@ public interface ITestResultStore
     void Update(Func<TestResults, TestResults> change);
 }
 
+/// <summary>
+/// The tests' last results held in memory, forgotten when the Engine goes: the tests' store, and the Engine's when it
+/// is given none.
+/// </summary>
 public sealed class InMemoryTestResultStore : ITestResultStore
 {
     private readonly Lock _gate = new();

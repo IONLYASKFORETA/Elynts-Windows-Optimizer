@@ -1,3 +1,5 @@
+<!-- Overclocking's CPU tuning through PawnIO: undervolt and power limits that only ever go down; every change goes back
+     after 60 s unless kept. -->
 <UserControl x:Class="Elynt.App.Pages.CpuTuningPanel"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -7,7 +9,6 @@
         <BooleanToVisibilityConverter x:Key="Visible" />
     </UserControl.Resources>
 
-    <!-- CPU tuning through PawnIO: undervolt and power limits that only ever go down; every change goes back after 60 s unless kept. -->
     <StackPanel Margin="0,0,0,22">
         <TextBlock Style="{StaticResource Text.Label}" Margin="0,0,0,6" Text="CPU TUNING" />
         <TextBlock Style="{StaticResource Text.Dim}" Text="{Binding Explainer, Mode=OneTime}" />

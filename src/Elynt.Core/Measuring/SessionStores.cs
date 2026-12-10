@@ -44,6 +44,10 @@ public interface ISessionStore
     void DeleteFrames(string user, Guid session);
 }
 
+/// <summary>
+/// Each account's play sessions and frame times held in memory, forgotten when the Engine goes: the tests' store, and
+/// the Engine's when it is given none.
+/// </summary>
 public sealed class InMemorySessionStore : ISessionStore
 {
     private readonly Dictionary<string, string> _books = new();

@@ -17,6 +17,10 @@ public interface IDismissalStore
     void ShowAgain(string key);
 }
 
+/// <summary>
+/// The dismissals held in memory, forgotten when the Engine goes: the tests' store, and the Engine's when it is given
+/// none.
+/// </summary>
 public sealed class InMemoryDismissalStore : IDismissalStore
 {
     private readonly Dictionary<string, string> _dismissed = [];

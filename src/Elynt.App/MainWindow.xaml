@@ -1,3 +1,6 @@
+<!-- The app's one window: the sidebar (its search, the grouped pages, Undo history and Settings), the selected page, and
+     the detail pane on the right when something is selected; the service's status page or the administrators-only page
+     in place of the pages when the window can't use the service. -->
 <Window x:Class="Elynt.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"

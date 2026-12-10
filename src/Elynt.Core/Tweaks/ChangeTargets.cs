@@ -74,6 +74,7 @@ public sealed record MemoryCompressionTarget(bool Enabled) : ChangeTarget;
 /// <summary>Stops Microsoft Defender scanning one folder.</summary>
 public sealed record ScanExclusionTarget(string Folder) : ChangeTarget;
 
+/// <summary>What a firewall rule does with the traffic it matches: lets it through or stops it.</summary>
 public enum FirewallAction
 {
     Allow,
