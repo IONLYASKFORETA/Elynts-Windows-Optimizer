@@ -246,6 +246,20 @@ public sealed class SamplePcTests : IDisposable
     }
 
     [Fact]
+    public void Results_has_a_finished_spot_test_and_one_part_way_waiting_for_the_change_with_a_run_to_run_again()
+    {
+        var engine = NewEngine();
+        var games = engine.ListResults().Games.ToDictionary(g => g.Name, g => g.GameId);
+
+        var finished = engine.GetGameReport(games["Counter-Strike 2"]).SpotTest!;
+        Assert.Equal((SamplePc.SpotTestedFinished, false, Verdict.Better), (finished.TweakId, finished.Running, finished.Result?.Verdict));
+        var partWay = engine.GetGameReport(games["VALORANT"]).SpotTest!;
+        Assert.Equal((SamplePc.SpotTestedPartWay, true, true), (partWay.TweakId, partWay.Running, partWay.MakeTheChange));
+        Assert.Equal([2], partWay.Runs.Where(r => r.Flagged).Select(r => r.Number));
+        Assert.Equal(partWay.Id, engine.ListResults().SpotTest?.Id);
+    }
+
+    [Fact]
     public void Results_has_a_better_a_worse_a_not_enough_play_and_a_started_again_game()
     {
         var engine = NewEngine();

@@ -115,6 +115,48 @@ public sealed class ResultsPageTests : IAsyncLifetime
     }
 
     [Fact(Timeout = 10_000)]
+    public async Task A_spot_test_running_when_the_page_opens_listens_for_the_hotkey_at_once_and_shows_the_change_to_make_next()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var hotkey = new FakeSpotTestHotkey();
+        var page = new ResultsPageViewModel(() => _client, spotTest: hotkey);
+
+        await page.LoadAsync().WaitAsync(ct);
+
+        Assert.True(hotkey.Listening);
+        var spot = page.Spot;
+        Assert.Equal("VALORANT", page.Report!.Name);
+        var test = spot.Test!;
+        Assert.Equal(("Make timer resolution requests system-wide", true, true), (test.Change, test.Running, test.MakeTheChange));
+        Assert.Equal(
+            "Next: switch on 'Make timer resolution requests system-wide' on its page and restart the PC. Then press the hotkey in the game for run 4 of 6.",
+            test.Next);
+        Assert.Equal(["Off", "Off", "Off", "On", "On", "On"], test.Runs.Select(r => r.Side));
+        var far = Assert.Single(test.Runs, r => r.Flagged);
+        Assert.Equal((2, true), (far.Number, far.CanRunAgain));
+        Assert.False(spot.CanStart);
+        Assert.False(test.HasResult);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task A_finished_spot_test_shows_its_verdict_with_range_bars_and_another_games_running_test_keeps_Start_away()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var page = await OpenAsync(ct);
+
+        await page.SelectAsync(page.Games.Single(g => g.Name == "Counter-Strike 2")).WaitAsync(ct);
+
+        var test = page.Spot.Test!;
+        Assert.Equal(("Use the Ultimate Performance power plan", false, PillLook.Better), (test.Change, test.Running, test.Pill!.Look));
+        Assert.Equal("Average FPS up, 1% lows up, over 3 runs with the change off and 3 with it on.", test.Reason);
+        Assert.Equal([RangeBar.AverageFps, RangeBar.P1Fps], test.Ranges.Select(r => r.Label));
+        Assert.StartsWith("Finished ", test.Status);
+        Assert.False(page.Spot.CanStart);
+        Assert.Equal("A spot test of 'Make timer resolution requests system-wide' in VALORANT is running. End it there to start one here.",
+            page.Spot.RunningElsewhere);
+    }
+
+    [Fact(Timeout = 10_000)]
     public async Task A_worse_verdict_shows_the_card_running_slower_and_hotter_beside_it_with_the_last_sessions_temperatures_and_clocks()
     {
         var ct = TestContext.Current.CancellationToken;

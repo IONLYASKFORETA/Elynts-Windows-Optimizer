@@ -21,7 +21,9 @@ namespace Elynt.App.ViewModels;
 /// <param name="undone">
 /// Told when "Undo this change" undid a change, so the switches and the Undo history show it undone too.
 /// </param>
-public sealed class ResultsPageViewModel(Func<EnginePipeClient?> client, TimeProvider? clock = null, Func<CommandResult, Task>? undone = null)
+/// <param name="spotTest">The window's hotkey and sounds for the spot test; none for a page built without a window.</param>
+public sealed class ResultsPageViewModel(
+    Func<EnginePipeClient?> client, TimeProvider? clock = null, Func<CommandResult, Task>? undone = null, ISpotTestHotkey? spotTest = null)
     : ObservableObject
 {
     /// <summary>The page's name in the sidebar.</summary>
@@ -48,6 +50,9 @@ public sealed class ResultsPageViewModel(Func<EnginePipeClient?> client, TimePro
     private CancellationTokenSource? _following;
     private LiveView? _watched;
     private string? _shown;
+
+    /// <summary>The selected game's spot test, in its report, and the hotkey while any game's test runs.</summary>
+    public SpotTestViewModel Spot { get; } = new(client, spotTest ?? NoSpotTestHotkey.Instance, clock ?? TimeProvider.System);
 
     /// <summary>How often the page looks for a game starting, while it shows and no game is being played.</summary>
     public TimeSpan LookEvery { get; init; } = TimeSpan.FromSeconds(5);
@@ -241,6 +246,7 @@ public sealed class ResultsPageViewModel(Func<EnginePipeClient?> client, TimePro
         try
         {
             var list = await engine.ListResultsAsync();
+            Spot.Follow(list.SpotTest);
             var shape = $"{list.MeasureEveryGame};{string.Join(";", list.Games.Select(g => $"{g.GameId}|{g.Sessions}|{g.Latest?.Id}|{g.Playing}"))}";
             if (!always && shape == _shown)
                 return;
@@ -389,6 +395,7 @@ public sealed class ResultsPageViewModel(Func<EnginePipeClient?> client, TimePro
         if (row is null || client() is not { } engine)
         {
             Report = null;
+            Spot.Show(null, null);
             OnPropertyChanged(nameof(MeasureThisGame));
             return;
         }
@@ -399,6 +406,7 @@ public sealed class ResultsPageViewModel(Func<EnginePipeClient?> client, TimePro
             if (SelectedGame != row)
                 return;
             Report = GameReportView.Of(report, Today(), _clock.LocalTimeZone);
+            Spot.Show(report.GameId, report.SpotTest);
             OnPropertyChanged(nameof(MeasureThisGame));
         }
         catch (Exception ex)
@@ -1038,7 +1046,7 @@ public sealed record RangeBar(string Label, string Values, double BeforeLeft, do
     }
 
     /// <summary>Both ranges on one scale, with a quarter of their span spare at each end.</summary>
-    private static RangeBar Of(string label, string values, MeasureRange range)
+    internal static RangeBar Of(string label, string values, MeasureRange range)
     {
         var low = Math.Min(range.BeforeLow, range.AfterLow);
         var high = Math.Max(range.BeforeHigh, range.AfterHigh);

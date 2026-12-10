@@ -199,6 +199,31 @@ internal static partial class Tour
                 await SettleAsync();
                 Shoot(window, folder, $"{name}-started-again", screen);
             }
+            // The spot tests: the game being played has one part-way, its next step the owner's change and a restart,
+            // with a run far off the others to run again; the game a change made worse has a finished one, with its
+            // verdict and range bars; and "Start a spot test…" lists the changes to pick from, instant ones and one that
+            // needs a restart. The hotkey is never pressed, so no run is timed and nothing is changed.
+            if (model.HasResultSelection)
+            {
+                var spot = model.Results.Spot;
+                await model.Results.SelectAsync(model.Results.Games.FirstOrDefault(g => g.Playing)
+                    ?? throw new InvalidOperationException("The sample PC has no game being played."));
+                if (spot.Test is not { Running: true, MakeTheChange: true } partWay || !partWay.Runs.Any(r => r.CanRunAgain))
+                    throw new InvalidOperationException("The game being played has no spot test part-way, waiting for its change, with a run to run again.");
+                await ShootSpotTestAsync(window, folder, $"{name}-spot-test-part-way", screen);
+                await model.Results.SelectAsync(model.Results.Games.FirstOrDefault(g => g.Pill?.Look == PillLook.Worse)
+                    ?? throw new InvalidOperationException("The sample PC has no game a change made worse."));
+                if (spot.Test is not { HasResult: true, HasRanges: true })
+                    throw new InvalidOperationException("The worse game has no finished spot test with range bars.");
+                await ShootSpotTestAsync(window, folder, $"{name}-spot-test-result", screen);
+                await model.Results.SelectAsync(model.Results.Games.FirstOrDefault(g => g.Pill?.Look == PillLook.Better)
+                    ?? throw new InvalidOperationException("The sample PC has no game a change made better."));
+                await spot.PickAsync();
+                if (!spot.Picking || !spot.Changes.Any(c => c.NeedsRestart) || !spot.Changes.Any(c => !c.NeedsRestart))
+                    throw new InvalidOperationException($"Start a spot test… listed no instant change and one that needs a restart ({spot.Message}).");
+                await ShootSpotTestAsync(window, folder, $"{name}-spot-test-pick", screen);
+                spot.CancelPick();
+            }
             // A dismissed finding and a check that can't tell, so the detail pane draws Show again and the plain state.
             if (model.HasCheckSelection)
             {
@@ -622,6 +647,29 @@ internal static partial class Tour
         await SettleAsync();
         Shoot(window, folder, $"{name}-open", screen: false);
         folds.ForEach(f => f.IsExpanded = false);
+        await SettleAsync();
+    }
+
+    /// <summary>
+    /// Scrolls the detail pane to the game's spot test, which sits below the live readout, shoots it, and scrolls back
+    /// to the top for the shots after it.
+    /// </summary>
+    private static async Task ShootSpotTestAsync(MainWindow window, string folder, string name, bool screen)
+    {
+        await SettleAsync();
+        var panel = Visible<Pages.SpotTestPanel>(window).FirstOrDefault()
+            ?? throw new InvalidOperationException("The game's report draws no spot test.");
+        panel.BringIntoView();
+        await SettleAsync();
+        Shoot(window, folder, name, screen);
+        for (DependencyObject? up = panel; up is not null; up = VisualTreeHelper.GetParent(up))
+        {
+            if (up is ScrollViewer scroller)
+            {
+                scroller.ScrollToTop();
+                break;
+            }
+        }
         await SettleAsync();
     }
 

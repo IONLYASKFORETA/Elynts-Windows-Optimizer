@@ -41,7 +41,8 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
-        _model = new MainViewModel(ConfirmDestructive, AskToRestart, PickGame, ConfirmWarning, Displays, new RawInputMice(this));
+        _model = new MainViewModel(ConfirmDestructive, AskToRestart, PickGame, ConfirmWarning, Displays, new RawInputMice(this),
+            new WindowsSpotTestHotkey(this));
         _model.AppsManager = new AppsManagerViewModel(_model, ConfirmNotReviewed, ConfirmUninstall);
         _model.ServicesPage = new ServicesPageViewModel(() => _model.Client, ConfirmDriverChange);
         _model.Cleanup.ConfirmDestructive = ConfirmDestructiveCleanup;

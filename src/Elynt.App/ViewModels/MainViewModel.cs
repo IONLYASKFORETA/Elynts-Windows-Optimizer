@@ -28,13 +28,15 @@ namespace Elynt.App.ViewModels;
 /// </param>
 /// <param name="displays">The monitors on this desktop, for PC checks. The real ones unless the screenshot tour swaps them.</param>
 /// <param name="mice">Every mouse's reports, which PC checks' mouse polling test listens to through the window.</param>
+/// <param name="spotTest">The hotkey that starts each spot test run on Results, and its sounds, through the window.</param>
 public sealed class MainViewModel(
     Func<TweakView, bool> confirmDestructive,
     Action<string, string> askToRestart,
     Func<string?> pickGame,
     Func<TweakView, bool>? confirmWarning = null,
     IDisplays? displays = null,
-    IMouseInput? mice = null) : ObservableObject
+    IMouseInput? mice = null,
+    ISpotTestHotkey? spotTest = null) : ObservableObject
 {
     private StartupPageViewModel? _startup;
 
@@ -358,7 +360,7 @@ public sealed class MainViewModel(
 
     private ResultsPageViewModel NewResults()
     {
-        var results = new ResultsPageViewModel(() => IsConnected ? _client : null, undone: async result =>
+        var results = new ResultsPageViewModel(() => IsConnected ? _client : null, spotTest: spotTest, undone: async result =>
         {
             // Undone from Results: the switches and the Undo history show it too.
             ReloadSessionSettings(result.Tweak?.Refresh);

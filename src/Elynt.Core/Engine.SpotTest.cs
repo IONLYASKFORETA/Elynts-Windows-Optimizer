@@ -139,10 +139,13 @@ public sealed partial class Engine
             if (tap is null)
                 return new(false, $"{test.Game} isn't being measured right now, so run {run.Number} wasn't timed. Start the game, go to " +
                     "your spot, and press the hotkey in the game again.", View(test));
-            progress?.Report(new(run.Number, test.Runs.Count, run.Side, run.WarmUp, Ended: false));
             using var stop = cancellation.Register(() => done.TrySetCanceled(cancellation));
             await using (_clock.CreateTimer(_ => done.TrySetResult(), null, SpotRunLength, Timeout.InfiniteTimeSpan))
+            {
+                // Told once the run's minute is counting, so whoever hears the start sound is timed from it.
+                progress?.Report(new(run.Number, test.Runs.Count, run.Side, run.WarmUp, Ended: false));
                 await done.Task;
+            }
         }
         progress?.Report(new(run.Number, test.Runs.Count, run.Side, run.WarmUp, Ended: true));
 
