@@ -60,7 +60,7 @@ public sealed class ProfilesPageTests : IAsyncLifetime
             [
                 ("Counter-Strike 2", "Steam · FACEIT", false),
                 ("Fortnite", "Epic Games · Easy Anti-Cheat", true),
-                ("The Witcher 3: Wild Hunt", "GOG", false),
+                ("The Witcher 3: Wild Hunt", "GOG", true),
                 ("VALORANT", "Added by you · Riot Vanguard", false),
             ],
             page.Games.Select(g => (g.Name, g.Detail, g.HasProfile)));
@@ -102,7 +102,7 @@ public sealed class ProfilesPageTests : IAsyncLifetime
         Assert.Equal(("Power plan", "No change / High performance / Ultimate", "High performance"), shown);
         Assert.Equal("Ultimate", chosen);
         Assert.Equal(["Keep Game Mode on", "Wi-Fi power saving: Maximum Performance"], page.Tweaks.Select(t => t.Name));
-        var saved = Assert.Single(await _client.ListProfilesAsync(TestContext.Current.CancellationToken));
+        var saved = await FortniteProfileAsync();
         Assert.Equal(["gaming.ultimate-performance-plan", "gaming.game-mode-on"], saved.TweakIds);
 
         static string Selected(ProfileChoice choice) => string.Join(", ", choice.Options.Where(o => o.IsSelected).Select(o => o.Label));
@@ -120,7 +120,7 @@ public sealed class ProfilesPageTests : IAsyncLifetime
         await page.SaveAsync().WaitAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal((true, true), shown);
-        var saved = Assert.Single(await _client.ListProfilesAsync(TestContext.Current.CancellationToken));
+        var saved = await FortniteProfileAsync();
         Assert.Equal((true, false), (saved.LowerBackgroundPriority, saved.KeepOutOfEfficiencyMode));
     }
 
@@ -167,6 +167,10 @@ public sealed class ProfilesPageTests : IAsyncLifetime
         Assert.Equal(choice, Assert.Single(await client.ListProfilesAsync(cancellation)).Cores);
     }
 
+    /// <summary>The sample PC's Fortnite profile as saved; The Witcher 3 has one too, made for its on-off test.</summary>
+    private async Task<GameProfile> FortniteProfileAsync() =>
+        Assert.Single(await _client.ListProfilesAsync(TestContext.Current.CancellationToken), p => p.ExePath.EndsWith("FortniteLauncher.exe", StringComparison.Ordinal));
+
     /// <summary>Serves another made-up PC's Engine over its own pipe, until the test ends.</summary>
     private async Task<EnginePipeClient> ServeAsync(Engine engine, CancellationToken cancellation)
     {
@@ -193,7 +197,7 @@ public sealed class ProfilesPageTests : IAsyncLifetime
         await page.SaveAsync().WaitAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal($"Discord: {Discord} | steam: {Steam}", shown);
-        var saved = Assert.Single(await _client.ListProfilesAsync(TestContext.Current.CancellationToken));
+        var saved = await FortniteProfileAsync();
         Assert.Equal([Steam], saved.AppsToClose);
     }
 
@@ -213,7 +217,7 @@ public sealed class ProfilesPageTests : IAsyncLifetime
 
         Assert.Equal((true, "OneDrive", "Uploads capped to 1 Mbit/s while Fortnite runs", "1 Mbit/s"), shown);
         Assert.Equal("Uploads capped to 5 Mbit/s while Fortnite runs", summary);
-        var saved = Assert.Single(await _client.ListProfilesAsync(TestContext.Current.CancellationToken));
+        var saved = await FortniteProfileAsync();
         Assert.Equal(new UploadCap(OneDrive, 5_000_000), saved.UploadCap);
     }
 
@@ -247,7 +251,7 @@ public sealed class ProfilesPageTests : IAsyncLifetime
         await page.SaveAsync().WaitAsync(TestContext.Current.CancellationToken);
 
         Assert.False(page.HasUploadCap);
-        var saved = Assert.Single(await _client.ListProfilesAsync(TestContext.Current.CancellationToken));
+        var saved = await FortniteProfileAsync();
         Assert.Null(saved.UploadCap);
     }
 
@@ -272,9 +276,41 @@ public sealed class ProfilesPageTests : IAsyncLifetime
         Assert.Equal("Saved the profile for Counter-Strike 2.", page.Message);
         // The profile is the game's, on its row, not a row of its own.
         Assert.Equal(
-            [("Counter-Strike 2", true), ("Fortnite", true), ("The Witcher 3: Wild Hunt", false), ("VALORANT", false)],
+            [("Counter-Strike 2", true), ("Fortnite", true), ("The Witcher 3: Wild Hunt", true), ("VALORANT", false)],
             page.Games.Select(g => (g.Name, g.HasProfile)));
         Assert.Equal(Cs2, page.Games[0].ExePath);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task The_editor_shows_the_games_on_off_test_and_how_far_along_it_is()
+    {
+        var page = await OpenAsync(TestContext.Current.CancellationToken);
+
+        page.SelectedGame = page.Games.Single(g => g.Name == "The Witcher 3: Wild Hunt");
+
+        // The sample PC's test is part-way: 2 sessions on and 3 off, 3 minutes each, so each side needs 20 minutes.
+        var test = page.OnOffTest;
+        Assert.NotNull(test);
+        Assert.Equal(
+            ("Testing: Use the Ultimate Performance power plan", "5 of about 15 play sessions so far", "On in 2, off in 3", 1 / 3.0),
+            (test.Title, test.Progress, test.Sides, test.Fraction));
+        page.SelectedGame = page.Games.Single(g => g.Name == "Fortnite");
+        Assert.Null(page.OnOffTest);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task Stop_ends_the_test_and_says_the_change_is_back_as_the_user_had_it()
+    {
+        var page = await OpenAsync(TestContext.Current.CancellationToken);
+        page.SelectedGame = page.Games.Single(g => g.Name == "The Witcher 3: Wild Hunt");
+
+        await page.StopOnOffTestAsync().WaitAsync(TestContext.Current.CancellationToken);
+
+        Assert.Null(page.OnOffTest);
+        Assert.Equal(
+            "Stopped the on-off test of Use the Ultimate Performance power plan in The Witcher 3: Wild Hunt. It's off again, as you had it.",
+            page.Message);
+        Assert.Equal("The Witcher 3: Wild Hunt", page.SelectedGame?.Name);
     }
 
     [Fact(Timeout = 10_000)]

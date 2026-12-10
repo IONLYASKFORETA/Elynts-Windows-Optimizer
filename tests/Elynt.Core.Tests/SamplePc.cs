@@ -30,8 +30,8 @@ namespace Elynt.Core.Tests;
 /// a restart, one that Windows set by itself, so it is already set and its switch is locked, and one that can't be
 /// undone), a power plan chosen in the app and a monthly update delay another tool set, so both pick-one rows have an
 /// option on. Every list the app shows has at least two rows and every state a page handles has an example (drift, an
-/// undone change, changes on three days, a driver backup, PC checks in every state, both tests run), so the tour draws
-/// each row template and a binding error in any of them fails CI.
+/// undone change, changes on three days, a driver backup, PC checks in every state, both tests run, an on-off test
+/// part-way), so the tour draws each row template and a binding error in any of them fails CI.
 /// Nothing is real.
 /// <see cref="SamplePcTests"/> keeps it that way.
 /// </summary>
@@ -91,6 +91,13 @@ public static class SamplePc
     /// <summary>On, then switched off again in NVIDIA's own app, so drift lists a driver setting.</summary>
     public static readonly string DriftedDriverSetting = GpuDriverTweaks.NvidiaThreadedOptimizationOn.Id;
 
+    /// <summary>
+    /// Under an on-off test in The Witcher 3, part-way: its profile, made for the test, has switched the Ultimate
+    /// Performance plan on in two play sessions and left it off in three, so the profile editor and Results draw its
+    /// progress.
+    /// </summary>
+    public static readonly string OnOffTested = GamingTweaks.UltimatePerformancePlan.Id;
+
     /// <summary>The query the tour types into Apps' winget search.</summary>
     public const string AppSearch = "player";
 
@@ -138,6 +145,7 @@ public static class SamplePc
         var nvidia = new FakeNvidiaDrs();
         var power = new FakePowerPlans();
         var live = new LiveFeed();
+        var profiles = new InMemoryProfileStore();
         var engine = new Engine(
             Catalogue.Default,
             new SystemAdapters(
@@ -193,7 +201,8 @@ public static class SamplePc
             gpuTuning: gpuTuning,
             cpuTuning: cpuTuning,
             live: live,
-            testResults: TestsRun());
+            testResults: TestsRun(),
+            profiles: profiles);
 
         // Changes from four days ago, yesterday and today, so the Undo history groups its rows under each day.
         clock.Back = TimeSpan.FromDays(4);
@@ -253,7 +262,7 @@ public static class SamplePc
         }).Succeeded, "saving Fortnite's profile");
         // A clean from when the PC had an AMD card, so Drivers has a backup to restore.
         Check(engine.CleanDrivers(new DriverCleanRequest(GpuVendor.Amd)).Succeeded, "cleaning the old AMD drivers");
-        PlayGames(engine, games, live, nvml);
+        PlayGames(engine, games, live, nvml, profiles);
         DismissChecks(engine);
         return engine;
     }
@@ -439,7 +448,8 @@ public static class SamplePc
     /// two changes made between them: Fortnite's 1% lows rose ("Better"), Counter-Strike 2's average FPS fell ("Worse",
     /// with the RTX 3080 running slower and hotter after the changes, so its report shows possible throttling),
     /// VALORANT has one session since ("Not enough play yet"), and The Witcher 3 updated with the changes ("Started again
-    /// after an update"). Then Fortnite yesterday, GPU-bound, and VALORANT today, a capture that stopped early while the
+    /// after an update"), where an on-off test has since had two sessions with its change on and three with it off.
+    /// Then Fortnite yesterday, GPU-bound, and VALORANT today, a capture that stopped early while the
     /// RTX 3080 throttled from heat and OneDrive uploaded 1.2 GB (two in-game findings, with a tray note for the heat had
     /// anyone been asking). Every game is sampled as it runs, so each measured minute keeps its temperatures and clocks.
     /// Times are from now, so the window says "Yesterday" and "Today". VALORANT is running again now, "Playing now" with
@@ -453,7 +463,7 @@ public static class SamplePc
     /// so the before-and-afters come out the same. Builds that start while the first is still recording wait for it
     /// rather than all recording at once, which on a small CI machine made each one take many seconds.
     /// </summary>
-    private static void PlayGames(Engine engine, FakeGameSources games, LiveFeed live, FakeNvml nvml)
+    private static void PlayGames(Engine engine, FakeGameSources games, LiveFeed live, FakeNvml nvml, IProfileStore profiles)
     {
         if (Volatile.Read(ref _recorded) is null)
         {
@@ -461,17 +471,18 @@ public static class SamplePc
             {
                 if (_recorded is null)
                 {
-                    PlayGames(engine, games, live, nvml, recorded: null);
+                    PlayGames(engine, games, live, nvml, profiles, recorded: null);
                     return;
                 }
             }
         }
-        PlayGames(engine, games, live, nvml, _recorded);
+        PlayGames(engine, games, live, nvml, profiles, _recorded);
     }
 
     private static readonly Lock Recording = new();
 
-    private static void PlayGames(Engine engine, FakeGameSources games, LiveFeed live, FakeNvml nvml, RecordedSessions? recorded)
+    private static void PlayGames(
+        Engine engine, FakeGameSources games, LiveFeed live, FakeNvml nvml, IProfileStore profiles, RecordedSessions? recorded)
     {
         var events = new FakeProcessEvents();
         // What is sampled beside each game: the RTX 3080 hard at work, through NVML and v1's sensor source, and the
@@ -527,6 +538,14 @@ public static class SamplePc
                 Play(Valorant, Played(120, 91, minutes: 3));
                 Play(Witcher3, Played(60, 42, minutes: 3));
             }
+            else if (fortnite == 121)
+            {
+                // The Witcher 3's on-off test, part-way: on in two sessions and off in three, its 1% lows a little up
+                // with it on. Played before Counter-Strike 2's last session, so the games stay in the same order.
+                Check(engine.StartOnOffTest(Witcher3, OnOffTested).Succeeded, $"starting an on-off test of {OnOffTested}");
+                foreach (var on in new[] { false, true, false, false, true })
+                    Play(Witcher3, Played(60, on ? 44 : 42, minutes: 3), TimeSpan.FromHours(1.5), onOff: on);
+            }
         }
 
         // Yesterday Fortnite was GPU-bound, with stutters; today VALORANT's capture stopped early.
@@ -574,20 +593,26 @@ public static class SamplePc
             ];
         }
 
-        // During: what else happens on the PC while the game runs.
-        void Play(string exe, IEnumerable<FrameRow> frames, TimeSpan? breakAfter = null, string? stopsEarly = null, Action? during = null)
+        // During: what else happens on the PC while the game runs. With onOff, the game's on-off test drew the change on
+        // or off for the session.
+        void Play(string exe, IEnumerable<FrameRow> frames, TimeSpan? breakAfter = null, string? stopsEarly = null, Action? during = null,
+            bool? onOff = null)
         {
             played++;
             if (recorded is not null)
             {
                 var (session, frameTimes, readings) = recorded.Sessions[played - 1];
                 var moved = now - recorded.Now;
+                if (onOff is { } drawn)
+                    Draw(drawn, session.StartedAt + moved);
                 engine.SavePlaySession(session with { StartedAt = session.StartedAt + moved, EndedAt = session.EndedAt + moved }, frameTimes,
                     readings is null ? null : readings with { StartedAt = readings.StartedAt + moved, EndedAt = readings.EndedAt + moved });
                 return;
             }
             var rows = frames.ToList();
             capture.Next(rows, stopsEarly);
+            if (onOff is { } on)
+                Draw(on, clock.GetUtcNow());
             events.Start(++pid, exe, User);
             Online(exe);
             during?.Invoke();
@@ -604,6 +629,11 @@ public static class SamplePc
         }
 
         static FrameRow Slow(double? ms, FrameRow frame) => ms is { } slow ? frame with { FrameTimeMs = slow, DisplayedTimeMs = slow } : frame;
+
+        // What the profile runner keeps as the game's profile starts: the on-off test's draw for the session. The tour
+        // has no runner, and the side is scripted rather than drawn at random, so the pictures are the same every time.
+        void Draw(bool on, DateTimeOffset at) => profiles.Save(User, [.. profiles.Load(User)
+            .Select(p => p.OnOffTest is { } test ? p with { OnOffTest = test with { Draw = new OnOffDraw(on, at) } } : p)]);
     }
 
     /// <summary>The play sessions the first sample PC of a test run saved, untagged, and the "now" they were played to.</summary>

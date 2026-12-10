@@ -22,6 +22,8 @@ public sealed partial class Engine
 
     public ProfileResult SaveProfile(GameProfile profile)
     {
+        // A running on-off test stays as it is: only its own commands start or end it.
+        profile = profile with { OnOffTest = ProfileFor(profile.ExePath)?.OnOffTest };
         if (WhyNotInProfile(profile) is { } problem)
             return ProfileResult.Failed($"{problem} The profile wasn't saved.");
 
@@ -37,7 +39,14 @@ public sealed partial class Engine
         if (kept.Count == saved.Count)
             return ProfileResult.Failed("There is no profile for that game.");
         _profiles.Save(user, kept);
-        return new(true, "Deleted the profile.", null, []);
+        // Its on-off test ends with it, and the change goes back to the user's own setting.
+        if (saved.First(p => WinPath.Same(p.ExePath, exePath)).OnOffTest is not { } test)
+            return new(true, "Deleted the profile.", null, []);
+        var name = NameOfTweak(test.TweakId);
+        var problems = PutBack(test);
+        return problems.Count == 0
+            ? new(true, $"Deleted the profile and stopped its on-off test of {name}. {AsYouHadIt(test)}", null, [])
+            : new(false, $"Deleted the profile and stopped its on-off test. {string.Join(" ", problems)}", null, []);
     }
 
     /// <summary>The user's profile for this .exe, or null when there is none.</summary>
@@ -70,6 +79,8 @@ public sealed partial class Engine
             }
             Note(ApplyTweak(tweak, ApplyOptions.Default, temporary: true), problems);
         }
+        if (profile.OnOffTest is { } test)
+            DrawOnOff(profile, test, problems);
 
         var installed = TryGameOf(exePath);
         CloseApps(profile, processId, installed, problems);
@@ -96,6 +107,7 @@ public sealed partial class Engine
     public ProfileRunResult StopProfile(string exePath)
     {
         var problems = new List<string>();
+        EndOnOffDraw(exePath);
         Try(system.Timer.Release, "Couldn't release the timer resolution", problems);
         StopProfileTuning(problems);
         problems.AddRange(UndoTemporaryChanges());
@@ -224,6 +236,13 @@ public sealed partial class Engine
         if (!PerGameTweak.IsProgramPath(profile.ExePath))
             return $"'{profile.ExePath}' isn't a full path to a game's .exe.";
 
+        // The change an on-off test switches on and off can't also be on in every session, nor clash with the profile's own.
+        var test = profile.OnOffTest ?? ProfileFor(profile.ExePath)?.OnOffTest;
+        if (test is not null && profile.TweakIds.Contains(test.TweakId))
+            return $"'{NameOfTweak(test.TweakId)}' is in an on-off test in this game, which switches it on and off itself. Stop the test " +
+                "before adding it to the profile.";
+        IReadOnlyList<string> ids = test is null || !catalogue.TryGet(test.TweakId, out _) ? profile.TweakIds : [.. profile.TweakIds, test.TweakId];
+
         foreach (var id in profile.TweakIds)
         {
             if (!catalogue.TryGet(id, out var tweak))
@@ -233,7 +252,7 @@ public sealed partial class Engine
         }
 
         // Two options of one pick-one choice (two power plans) fight, and the second would win, so only one may go in.
-        foreach (var options in profile.TweakIds.Where(id => catalogue.ChoiceOf(id) is not null).GroupBy(id => catalogue.ChoiceOf(id)!))
+        foreach (var options in ids.Where(id => catalogue.ChoiceOf(id) is not null).GroupBy(id => catalogue.ChoiceOf(id)!))
         {
             if (options.Distinct().Take(2).ToList() is [var first, var second])
                 return $"A profile can set only one {char.ToLowerInvariant(options.Key.Name[0])}{options.Key.Name[1..]}: " +
@@ -241,7 +260,7 @@ public sealed partial class Engine
         }
 
         // A power mode only exists on the Balanced plan, so a plan that hides it would leave the mode doing nothing.
-        var tweaks = profile.TweakIds.Select(id => catalogue.Get(id)).ToList();
+        var tweaks = ids.Select(id => catalogue.Get(id)).ToList();
         if (tweaks.FirstOrDefault(t => t.Steps.Any(s => s is Power.PowerModeStep)) is { } mode &&
             tweaks.FirstOrDefault(t => t.Steps.OfType<Power.PowerPlanStep>().Any(p => Power.PowerModes.PlansWithoutModes.Contains(p.Plan))) is { } plan)
             return $"'{mode.Name}' only works on the Balanced power plan, and '{plan.Name}' switches away from it, so a profile can't have both.";

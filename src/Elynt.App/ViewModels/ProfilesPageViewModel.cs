@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using Elynt.Core.Games;
 using Elynt.Core.Ipc;
+using Elynt.Core.Measuring;
 using Elynt.Core.Profiles;
 using Elynt.Core.Tuning.Cpu;
 using Elynt.Core.Tweaks;
@@ -15,13 +16,15 @@ namespace Elynt.App.ViewModels;
 /// profile editor for the selected game, which the detail pane shows. The editor holds instant changes (the power plan,
 /// Game Mode and the like), background apps to close or lower, the game's priority, Efficiency mode and cores (where the
 /// processor offers a choice), the timer resolution, one app's upload cap and GPU/CPU tuning; the service applies them
-/// when the game starts.
+/// when the game starts. A game's on-off test shows there too, with how far along it is and Stop.
 /// Anti-cheat warnings for the game show while editing.
 /// </summary>
 /// <param name="client">The current connection to the service, or null while disconnected.</param>
 public sealed class ProfilesPageViewModel(Func<EnginePipeClient?> client) : ObservableObject
 {
     private IReadOnlyList<GameProfile> _saved = [];
+    private IReadOnlyList<OnOffTestView> _onOffTests = [];
+    private OnOffTestLine? _onOffTest;
     private string _filter = "";
     private GameRow? _selectedGame;
     private string? _chosenExe;
@@ -237,6 +240,22 @@ public sealed class ProfilesPageViewModel(Func<EnginePipeClient?> client) : Obse
                 ("EDC", tune.EdcAmps, " A"), ("PL1", tune.Pl1Watts, " W"), ("PL2", tune.Pl2Watts, " W"),
             }.Where(p => p.Value is not null).Select(p => $"{p.Name} {p.Value}{p.Unit}"));
 
+    /// <summary>
+    /// The game's running on-off test: the change its profile switches on in a random half of the play sessions, and how
+    /// far along it is. Null while it has none.
+    /// </summary>
+    public OnOffTestLine? OnOffTest
+    {
+        get => _onOffTest;
+        private set
+        {
+            if (Set(ref _onOffTest, value))
+                OnPropertyChanged(nameof(HasOnOffTest));
+        }
+    }
+
+    public bool HasOnOffTest => OnOffTest is not null;
+
     /// <summary>Anti-cheat warnings for this game and the profile as edited so far. They warn; saving still works.</summary>
     public string? Warnings
     {
@@ -271,6 +290,7 @@ public sealed class ProfilesPageViewModel(Func<EnginePipeClient?> client) : Obse
             var cores = await engine.ProfileCoreChoiceAsync();
             var saved = await engine.ListProfilesAsync();
             var games = await engine.ListGamesAsync();
+            var tests = await engine.ListOnOffTestsAsync();
             // A load started since (a PC checks fix's, while the page's own was under way) shows in its place.
             if (load != Volatile.Read(ref _loads))
                 return;
@@ -288,6 +308,7 @@ public sealed class ProfilesPageViewModel(Func<EnginePipeClient?> client) : Obse
             OnPropertyChanged(nameof(CoreOptionNote));
 
             _saved = saved;
+            _onOffTests = tests;
             var selected = SelectedGame;
             Games.Clear();
             foreach (var row in GameRow.All(games, _saved))
@@ -540,6 +561,14 @@ public sealed class ProfilesPageViewModel(Func<EnginePipeClient?> client) : Obse
         UploadCap = UploadCapApp is { } app ? new UploadCap(app, UploadRate.BitsPerSecond) : null,
     };
 
+    /// <summary>Stop: ends the game's on-off test now and puts the change back as the user had it.</summary>
+    public async Task StopOnOffTestAsync()
+    {
+        if (client() is not { } engine || ExePath is not { } exe || !HasOnOffTest)
+            return;
+        await RunAsync(() => engine.StopOnOffTestAsync(exe));
+    }
+
     public async Task DeleteAsync()
     {
         if (client() is not { } engine || ExePath is not { } exe)
@@ -591,6 +620,7 @@ public sealed class ProfilesPageViewModel(Func<EnginePipeClient?> client) : Obse
         _cpuTuning = profile?.CpuTuning;
         OnPropertyChanged(nameof(GpuTuningSummary));
         OnPropertyChanged(nameof(CpuTuningSummary));
+        OnOffTest = ExePath is { } path && _onOffTests.FirstOrDefault(t => WinPathSame(t.ExePath, path)) is { } test ? OnOffTestLine.Of(test) : null;
         _ = RefreshWarningsAsync();
         // A game that needs its .exe first says so in its own note.
         Message = !CanEdit ? null : profile is null ? "This game has no profile yet." : null;

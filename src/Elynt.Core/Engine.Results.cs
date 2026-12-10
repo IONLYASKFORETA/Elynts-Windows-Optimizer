@@ -101,6 +101,7 @@ public sealed partial class Engine
             session.Game, user, session.Totals?.Minutes ?? 0, session.Failure is null ? "" : $", failed: {session.Failure}");
         TellVerdict(session.GameId);
         TellUrgent(found);
+        FinishOnOffTest(session);
     }
 
     /// <summary>The findings among a game's results, each with the key of the PC checks row it shows as.</summary>
@@ -218,6 +219,7 @@ public sealed partial class Engine
             Comparisons = compared.Comparisons,
             StartedAgain = compared.StartedAgain,
             WithoutBefore = compared.WithoutBefore,
+            OnOffTests = OnOffTestsOf(book, gameId),
         };
     }
 
@@ -233,6 +235,7 @@ public sealed partial class Engine
         {
             var compared = Compare(book, gameId, newestOnly: false);
             var name = NameOf(book, gameId);
+            var exe = book.Sessions.Where(s => SameGame(s.GameId, gameId)).MaxBy(s => s.StartedAt)?.ExePath;
             for (var i = compared.Comparisons.Count - 1; i >= 0; i--)
             {
                 var comparison = compared.Comparisons[i];
@@ -243,7 +246,7 @@ public sealed partial class Engine
                         games[change.Id] = row = (change, []);
                     // Made once, so compared once in each game; the newest stands if the history says otherwise.
                     row.Games.RemoveAll(g => SameGame(g.GameId, gameId));
-                    row.Games.Add(new ChangeInGame(gameId, name, comparison, since));
+                    row.Games.Add(new ChangeInGame(gameId, name, comparison, since) { ExePath = exe });
                 }
             }
         }
@@ -258,6 +261,7 @@ public sealed partial class Engine
                     WhereItLives(row.Change.TweakId), row.Games)
                 {
                     CanUndo = entry is not null && History.IsNewest(entry) && !History.IsDestructive(entry),
+                    CanTestOnOff = CanTestOnOff(row.Change.TweakId),
                 };
             })
             .ToList();
@@ -305,7 +309,10 @@ public sealed partial class Engine
             .ToList();
         var profile = ProfileFor(session.ExePath);
         return new SessionTags(changes, ProfileKey(profile), TuningKey(profile), Read(() => system.System.OsBuild), Read(GpuDriver),
-            Read(() => (system.Games ?? NoGameSources.Instance).FileVersion(session.ExePath)));
+            Read(() => (system.Games ?? NoGameSources.Instance).FileVersion(session.ExePath)))
+        {
+            OnOff = OnOffTagFor(session, profile),
+        };
 
         string? Read(Func<string?> read)
         {

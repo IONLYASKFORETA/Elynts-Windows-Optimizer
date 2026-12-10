@@ -159,6 +159,18 @@ internal static partial class Tour
                     ?? throw new InvalidOperationException("The sample PC has no game without an .exe.");
                 await SettleAsync();
                 Shoot(window, folder, $"{name}-game-without-exe", screen);
+
+                // The game with an on-off test part-way, so the editor draws its progress and Stop.
+                foreach (var game in model.Profiles.Games)
+                {
+                    model.Profiles.SelectedGame = game;
+                    if (model.Profiles.HasOnOffTest)
+                        break;
+                }
+                if (!model.Profiles.HasOnOffTest)
+                    throw new InvalidOperationException("No game on the sample PC has an on-off test.");
+                await SettleAsync();
+                Shoot(window, folder, $"{name}-on-off-test", screen);
             }
             // The game being played, so the report draws its live readout at the top, mid-game, with its connection
             // check and the download using the connection now. A game that's played keeps the window out of its way: it
@@ -198,6 +210,18 @@ internal static partial class Tour
                     ?? throw new InvalidOperationException("The sample PC has no game an update started again."));
                 await SettleAsync();
                 Shoot(window, folder, $"{name}-started-again", screen);
+
+                // The game with an on-off test part-way, so the report draws the test's progress.
+                foreach (var game in model.Results.Games.ToList())
+                {
+                    await model.Results.SelectAsync(game);
+                    if (model.Results.Report is { HasOnOffTests: true })
+                        break;
+                }
+                if (model.Results.Report is not { HasOnOffTests: true })
+                    throw new InvalidOperationException("No game's report on the sample PC has an on-off test.");
+                await SettleAsync();
+                Shoot(window, folder, $"{name}-on-off-test", screen);
             }
             // A dismissed finding and a check that can't tell, so the detail pane draws Show again and the plain state.
             if (model.HasCheckSelection)
@@ -679,8 +703,8 @@ internal static partial class Tour
     }
 
     /// <summary>
-    /// A confirmation dialog: the one a destructive tweak asks before it is applied, over the window at its default
-    /// size. Shown without waiting for an answer, then closed.
+    /// Confirmation dialogs: the one a destructive tweak asks before it is applied, and the one an on-off test asks
+    /// before it starts, over the window at its default size. Each shown without waiting for an answer, then closed.
     /// </summary>
     private static async Task ShootConfirmationAsync(MainWindow window, MainViewModel model, string output)
     {
@@ -703,6 +727,15 @@ internal static partial class Tour
         await SettleAsync();
         Shoot(dialog, Path.Combine(output, size.Name), "confirmation-destructive-tweak", screen: true);
         dialog.Close();
+        await SettleAsync();
+
+        // As By change asks it, for the sample PC's first change in its first game.
+        var change = model.Results.Changes.FirstOrDefault() ?? throw new InvalidOperationException("The sample PC's results by change didn't load.");
+        var onOff = new ConfirmDialog(window, Question.OnOffTest(change.Name, change.Games[0].Game));
+        onOff.Show();
+        await SettleAsync();
+        Shoot(onOff, Path.Combine(output, size.Name), "confirmation-on-off-test", screen: true);
+        onOff.Close();
         await SettleAsync();
     }
 

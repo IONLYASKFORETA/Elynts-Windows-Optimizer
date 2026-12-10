@@ -24,6 +24,16 @@ public class ConfirmationTests
     }
 
     [Fact]
+    public void Starting_an_on_off_test_first_says_the_change_will_be_off_in_some_sessions()
+    {
+        var question = Question.OnOffTest("Use the Ultimate Performance power plan", "Fortnite");
+
+        Assert.Equal(("Run an on-off test in Fortnite?", "Start the test", ConfirmRisk.Ordinary), (question.Title, question.GoAhead, question.Risk));
+        Assert.Contains("off in some of your Fortnite sessions", question.Message);
+        Assert.Contains("Stop", question.Message);
+    }
+
+    [Fact]
     public void An_ordinary_question_draws_its_go_ahead_as_the_primary_button()
     {
         var confirmation = new Confirmation(new Question("Turn on PawnIO?", "It installs a driver.", "Install PawnIO"));

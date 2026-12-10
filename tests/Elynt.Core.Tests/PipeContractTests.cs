@@ -1104,6 +1104,26 @@ public sealed class PipeContractTests : IAsyncLifetime
     }
 
     [Fact(Timeout = 10_000)]
+    public async Task On_off_test_commands_arrive_unchanged()
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+
+        var started = await _client.StartOnOffTestAsync(@"C:\Steam\cs2.exe", "gaming.best-performance-power-mode", cancellation);
+        Assert.Equal(@"StartOnOffTest C:\Steam\cs2.exe gaming.best-performance-power-mode", _engine.LastCall);
+        AssertSameJson(_engine.StartOnOffTest(@"C:\Steam\cs2.exe", "gaming.best-performance-power-mode"), started);
+        Assert.True(started.Profile?.OnOffTest?.WasOn);
+
+        var stopped = await _client.StopOnOffTestAsync(@"C:\Steam\cs2.exe", cancellation);
+        Assert.Equal(@"StopOnOffTest C:\Steam\cs2.exe", _engine.LastCall);
+        AssertSameJson(_engine.StopOnOffTest(@"C:\Steam\cs2.exe"), stopped);
+
+        var tests = await _client.ListOnOffTestsAsync(cancellation);
+        Assert.Equal("ListOnOffTests", _engine.LastCall);
+        AssertSameJson(_engine.ListOnOffTests(), tests);
+        Assert.Equal((5, 8), (tests.Single().Sessions, tests.Single().AboutSessions));
+    }
+
+    [Fact(Timeout = 10_000)]
     public async Task A_standard_account_is_refused_with_a_plain_message_and_no_command_runs()
     {
         _administrators.ConnectingAccountIsAdministrator = false;
@@ -1727,6 +1747,32 @@ public sealed class PipeContractTests : IAsyncLifetime
                     TweakId = "gaming.high-priority-at-launch",
                 },
             ];
+
+        public static readonly OnOffTestView OnOffTest = new(
+            Guid.Parse("6f1c2b3a-0000-4000-8000-000000000129"), @"C:\Steam\cs2.exe", "Counter-Strike 2", "gaming.best-performance-power-mode",
+            "Best performance power mode", new DateTimeOffset(2026, 11, 20, 18, 0, 0, TimeSpan.Zero), new ComparedPlay(3, 24), new ComparedPlay(2, 15))
+        {
+            Running = true,
+            AboutSessions = 8,
+        };
+
+        public ProfileResult StartOnOffTest(string exePath, string tweakId)
+        {
+            LastCall = $"StartOnOffTest {exePath} {tweakId}";
+            return new ProfileResult(true, "Started an on-off test.", Profile with { OnOffTest = new(OnOffTest.Id, tweakId, OnOffTest.StartedAt, WasOn: true) }, []);
+        }
+
+        public ProfileResult StopOnOffTest(string exePath)
+        {
+            LastCall = $"StopOnOffTest {exePath}";
+            return new ProfileResult(true, "Stopped the on-off test.", Profile, []);
+        }
+
+        public IReadOnlyList<OnOffTestView> ListOnOffTests()
+        {
+            LastCall = "ListOnOffTests";
+            return [OnOffTest];
+        }
 
         // Service-side commands with no pipe request: on IEngine so the service reaches them through the seam.
         public GameProfile? ProfileFor(string exePath) => null;

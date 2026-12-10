@@ -21,7 +21,11 @@ namespace Elynt.App.ViewModels;
 /// <param name="undone">
 /// Told when "Undo this change" undid a change, so the switches and the Undo history show it undone too.
 /// </param>
-public sealed class ResultsPageViewModel(Func<EnginePipeClient?> client, TimeProvider? clock = null, Func<CommandResult, Task>? undone = null)
+/// <param name="testStarted">
+/// Told when an on-off test started, which turns off a change the user had on, so the switches and the Undo history show it.
+/// </param>
+public sealed class ResultsPageViewModel(
+    Func<EnginePipeClient?> client, TimeProvider? clock = null, Func<CommandResult, Task>? undone = null, Func<Task>? testStarted = null)
     : ObservableObject
 {
     /// <summary>The page's name in the sidebar.</summary>
@@ -313,6 +317,42 @@ public sealed class ResultsPageViewModel(Func<EnginePipeClient?> client, TimePro
         }
     }
 
+    /// <summary>
+    /// "Run an on-off test…" on the By change tab, once the window has asked: starts one of the change in that game's
+    /// profile, and says what was done under the change.
+    /// </summary>
+    public async Task RunOnOffTestAsync(ChangeVerdictView game)
+    {
+        if (await StartOnOffTestAsync(game) is { } message)
+            ChangeMessage = message;
+    }
+
+    /// <summary>
+    /// Starts an on-off test of the change in the game's profile, as the By change tab and a tweak's "On this PC" offer
+    /// it, and reads the results again. Returns the service's answer, or null when there was nothing to ask.
+    /// </summary>
+    public async Task<string?> StartOnOffTestAsync(ChangeVerdictView game)
+    {
+        if (game is not { CanTestOnOff: true, ExePath: { } exe } || client() is not { } engine)
+            return null;
+        try
+        {
+            var result = await engine.StartOnOffTestAsync(exe, game.TweakId);
+            Log.Information("On-off test of {Tweak} in {Game}: {Succeeded} {Message}", game.TweakId, exe, result.Succeeded, result.Message);
+            if (result.Succeeded && testStarted is not null)
+                await testStarted();
+            // A read already running may have started before the test.
+            await _loading;
+            await LoadAsync();
+            return result.Message;
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Starting an on-off test of {Tweak} in {Game} failed", game.TweakId, exe);
+            return $"Couldn't start the test: {ex.Message}";
+        }
+    }
+
     /// <summary>Selects a game and reads its report for the detail pane.</summary>
     public async Task SelectAsync(ResultRow? row)
     {
@@ -574,8 +614,14 @@ public sealed class ResultsPageViewModel(Func<EnginePipeClient?> client, TimePro
         /// <summary>Its page, and its group there: "Gaming · Graphics driver".</summary>
         public string Where => change.Where;
 
-        /// <summary>Its verdict in each game, the newest played first.</summary>
-        public IReadOnlyList<ChangeVerdictView> Games { get; } = [.. change.Games.Select(g => ChangeVerdictView.Of(g, today, zone))];
+        /// <summary>Its verdict in each game, the newest played first, each offering an on-off test there when it can run one.</summary>
+        public IReadOnlyList<ChangeVerdictView> Games { get; } = [.. change.Games.Select(g => ChangeVerdictView.Of(g, today, zone) with
+        {
+            TweakId = change.TweakId,
+            ChangeName = change.Name,
+            ExePath = g.ExePath,
+            CanTestOnOff = change.CanTestOnOff && g.ExePath is not null,
+        })];
 
         /// <summary>It is still in place, so "Undo this change" can undo it.</summary>
         public bool CanUndo => change.CanUndo;
@@ -592,6 +638,21 @@ public sealed class ResultsPageViewModel(Func<EnginePipeClient?> client, TimePro
 /// <param name="Detail">Why, over how many play sessions, and that it can't say which change did it when others share it.</param>
 public sealed record ChangeVerdictView(string GameId, string Game, VerdictPill Pill, string With, string Detail, IReadOnlyList<RangeBar> Ranges)
 {
+    /// <summary>The change, which an on-off test here would switch.</summary>
+    public string TweakId { get; init; } = "";
+
+    /// <summary>What the change is called, for the question asked before an on-off test.</summary>
+    public string ChangeName { get; init; } = "";
+
+    /// <summary>The .exe the game last ran as, whose profile would run an on-off test.</summary>
+    public string? ExePath { get; init; }
+
+    /// <summary>The change is instant, so the game's profile can switch it on and off in an on-off test.</summary>
+    public bool CanTestOnOff { get; init; }
+
+    /// <summary>The button under a tweak's "On this PC", which names the game.</summary>
+    public string RunOnOffTestIn => $"Run an on-off test in {Game}…";
+
     public bool HasWith => With.Length > 0;
 
     public bool HasRanges => Ranges.Count > 0;
@@ -686,6 +747,11 @@ public sealed record GameReportView(
 
     public bool HasSensors => Sensors.Count > 0;
 
+    /// <summary>The game's on-off tests: the running one first, then those that ended, the newest first.</summary>
+    public IReadOnlyList<OnOffTestLine> OnOffTests { get; init; } = [];
+
+    public bool HasOnOffTests => OnOffTests.Count > 0;
+
     public bool HasPill => Pill is not null;
 
     public bool HasVerdictReason => VerdictReason is not null;
@@ -753,6 +819,7 @@ public sealed record GameReportView(
             Transfers = [.. (latest?.Transfers ?? []).Select(t => $"{t.Moved} during this match")],
             Throttling = newest?.Throttling,
             Sensors = [.. (report.LastMeasured?.Sensors ?? []).Select(SensorOf)],
+            OnOffTests = [.. report.OnOffTests.Select(OnOffTestLine.Of)],
         };
     }
 
@@ -803,6 +870,43 @@ public sealed record GameReportView(
         var points = string.Join(" ", chart.SlowestMs.Select((ms, i) =>
             string.Create(CultureInfo.InvariantCulture, $"{i * step:0.##},{Y(ms):0.##}")));
         return (points, Math.Round(Y(chart.MedianMs), 2));
+    }
+}
+
+/// <summary>
+/// An on-off test as the profile editor and a game's report show it: the change under test, how far along it is and,
+/// once it has ended, its verdict, with the change off as "before" and on as "after".
+/// </summary>
+/// <param name="Progress">"5 of about 15 play sessions so far" while it runs; once it has ended, how many it took.</param>
+/// <param name="Sides">"On in 2, off in 3": the play sessions that count on each side.</param>
+/// <param name="Fraction">How far along it is, 0 to 1, for its meter.</param>
+public sealed record OnOffTestLine(string Title, string Progress, string Sides, double Fraction, bool Running)
+{
+    /// <summary>An ended test's verdict pill; null while it runs.</summary>
+    public VerdictPill? Pill { get; init; }
+
+    /// <summary>Why, once it has ended.</summary>
+    public string? Reason { get; init; }
+
+    public bool HasPill => Pill is not null;
+
+    public static OnOffTestLine Of(OnOffTestView test)
+    {
+        var sides = $"On in {test.On.Sessions}, off in {test.Off.Sessions}";
+        if (test.Running || test.Result is not { } result)
+        {
+            var progress = test.Sessions == 0
+                ? $"No play sessions yet: it needs about {test.AboutSessions}"
+                : $"{test.Sessions} of about {test.AboutSessions} play sessions so far";
+            return new($"Testing: {test.Name}", progress, sides,
+                test.AboutSessions == 0 ? 0 : Math.Min(1, (double)test.Sessions / test.AboutSessions), Running: true);
+        }
+        var settled = result.Verdict != Verdict.NotEnoughPlay;
+        return new($"Tested on and off: {test.Name}", $"Ended after {test.Sessions} play session{(test.Sessions == 1 ? "" : "s")}", sides, 1, Running: false)
+        {
+            Pill = settled ? VerdictPill.Of(result.Verdict) : new VerdictPill(PillLook.Dim, "No verdict", null),
+            Reason = settled ? $"{result.Reason}, with it on compared with off." : $"{result.Reason}.",
+        };
     }
 }
 

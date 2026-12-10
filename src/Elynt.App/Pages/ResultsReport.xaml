@@ -1,6 +1,6 @@
 <!-- The selected game's report on Results, in the detail pane, in the mock-up's order: the live readout while the game
      runs, its verdict and why (with signs of throttling beside "Worse"), the changes compared, before-and-after range
-     bars (or its last measured session's numbers until there are some), what limited it, its last measured session's
+     bars (or its last measured session's numbers until there are some), its on-off tests, what limited it, its last measured session's
      temperatures and clocks and frame times, its last session's connection check and what else used the connection, its
      play sessions, then its own switch and Clear. -->
 <UserControl x:Class="Elynt.App.Pages.ResultsReport"
@@ -138,6 +138,34 @@
                 </StackPanel>
                 <ItemsControl ItemsSource="{Binding Ranges}" ItemTemplate="{StaticResource RangeRow}" Focusable="False" />
                 <TextBlock Style="{StaticResource Text.Dim}" Margin="0,6,0,0" Text="{Binding RangeNote}" />
+            </StackPanel>
+
+            <!-- The game's on-off tests: the running one with how far along it is, then those that ended, with their verdicts
+                 (the change on compared with off). -->
+            <StackPanel Visibility="{Binding HasOnOffTests, Converter={StaticResource Visible}}">
+                <TextBlock Style="{StaticResource Text.Label}" Text="ON-OFF TESTS" />
+                <ItemsControl ItemsSource="{Binding OnOffTests}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:OnOffTestLine}">
+                            <Border Style="{StaticResource Card}" Padding="14,10" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource Text.Body}" FontWeight="SemiBold" Foreground="{StaticResource Theme.Text}" Text="{Binding Title}" />
+                                    <DockPanel Margin="0,6,0,0" Visibility="{Binding HasPill, Converter={StaticResource Visible}}">
+                                        <ContentControl DockPanel.Dock="Left" Margin="0,0,10,0" VerticalAlignment="Top" Focusable="False" Content="{Binding Pill}"
+                                                        ContentTemplate="{StaticResource VerdictPillTemplate}" />
+                                        <TextBlock Style="{StaticResource Text.Body}" VerticalAlignment="Center" Text="{Binding Reason}" />
+                                    </DockPanel>
+                                    <TextBlock Style="{StaticResource Text.Dim}" Margin="0,6,0,0" Text="{Binding Progress}" />
+                                    <ProgressBar Style="{StaticResource Meter}" Margin="0,8,0,0" Value="{Binding Fraction, Mode=OneWay}"
+                                                 Visibility="{Binding Running, Converter={StaticResource Visible}}" />
+                                    <TextBlock Style="{StaticResource Text.Dim}" Margin="0,6,0,0" Text="{Binding Sides}" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Style="{StaticResource Text.Dim}" Margin="0,2,0,0"
+                           Text="An on-off test checks one change alone: the game's profile switches it on in a random half of the play sessions and leaves it off in the rest. Stop a running test in the game's profile." />
             </StackPanel>
 
             <StackPanel Visibility="{Binding HasNumbers, Converter={StaticResource Visible}}">

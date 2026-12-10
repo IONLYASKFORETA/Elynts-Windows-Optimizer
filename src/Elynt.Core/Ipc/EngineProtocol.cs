@@ -82,6 +82,9 @@ namespace Elynt.Core.Ipc;
 [JsonDerivedType(typeof(DeleteProfileRequest), "deleteProfile")]
 [JsonDerivedType(typeof(TakeProfileNotesRequest), "takeProfileNotes")]
 [JsonDerivedType(typeof(ProfileCoreChoiceRequest), "profileCoreChoice")]
+[JsonDerivedType(typeof(StartOnOffTestRequest), "startOnOffTest")]
+[JsonDerivedType(typeof(StopOnOffTestRequest), "stopOnOffTest")]
+[JsonDerivedType(typeof(ListOnOffTestsRequest), "listOnOffTests")]
 [JsonDerivedType(typeof(AcceptGpuWarningRequest), "acceptGpuWarning")]
 [JsonDerivedType(typeof(GetPawnIoRequest), "getPawnIo")]
 [JsonDerivedType(typeof(InstallPawnIoRequest), "installPawnIo")]
@@ -302,6 +305,7 @@ public sealed record EngineResponse(
     IReadOnlyList<GameProfile>? Profiles = null,
     ProfileResult? ProfileResult = null,
     IReadOnlyList<ProfileNote>? ProfileNotes = null,
+    IReadOnlyList<OnOffTestView>? OnOffTests = null,
     CpuTuningReport? CpuTuning = null,
     CpuTuningResult? CpuResult = null,
     PcOverview? Overview = null,
@@ -411,6 +415,9 @@ public static class EngineProtocol
         ProfileCoreChoiceRequest => new(CoreChoice: engine.ProfileCoreChoice()),
         DeleteProfileRequest delete => new(ProfileResult: engine.DeleteProfile(delete.ExePath)),
         TakeProfileNotesRequest => new(ProfileNotes: engine.TakeProfileNotes()),
+        StartOnOffTestRequest start => new(ProfileResult: engine.StartOnOffTest(start.ExePath, start.TweakId)),
+        StopOnOffTestRequest stop => new(ProfileResult: engine.StopOnOffTest(stop.ExePath)),
+        ListOnOffTestsRequest => new(OnOffTests: engine.ListOnOffTests()),
         AcceptGpuWarningRequest accept => new(Tuning: engine.AcceptGpuWarning(accept.DeviceId)),
         GetPawnIoRequest => new(PawnIo: engine.GetPawnIo()),
         InstallPawnIoRequest install => new(PawnIoResult: engine.InstallPawnIo(install.AcceptFaceitWarning)),
