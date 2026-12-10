@@ -1392,12 +1392,12 @@ public sealed class MainViewModel(
         catch (EngineServiceException ex)
         {
             Log.Error(ex, "The service couldn't set the choice {Choice}", choice.Id);
-            row.Message = $"The service couldn't do this: {ex.Message}";
+            row.Message = Failed(ex);
         }
         catch (Exception ex)
         {
             Log.Error(ex, "Setting the choice {Choice} failed", choice.Id);
-            row.Message = $"Couldn't reach the service: {ex.Message}";
+            row.Message = Failed(ex);
             await LostAsync();
         }
         finally
@@ -1405,5 +1405,8 @@ public sealed class MainViewModel(
             row.IsBusy = false;
             OnPropertyChanged(nameof(PageSummary));
         }
+
+        string Failed(Exception ex) => ServiceFailure.Words(ex, $"Couldn't switch to {choice.LabelOf(tweakId)}",
+            "The app can't tell whether anything was changed: the Undo history shows it.");
     }
 }

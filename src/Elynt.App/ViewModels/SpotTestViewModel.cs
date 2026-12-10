@@ -286,7 +286,9 @@ public sealed class SpotTestViewModel(Func<EnginePipeClient?> client, ISpotTestH
         catch (Exception ex)
         {
             Log.Error(ex, "Running run {Run} of the spot test in {Game} again failed", run.Number, gameId);
-            Message = $"Couldn't set run {run.Number} to run again: {ex.Message}";
+            Message = ServiceFailure.Words(ex, $"Couldn't set run {run.Number} to run again",
+                "The app can't tell whether the change was switched for it: its own page shows whether it's on now. Press Run again " +
+                "to try once more.");
         }
     }
 
@@ -308,7 +310,9 @@ public sealed class SpotTestViewModel(Func<EnginePipeClient?> client, ISpotTestH
         catch (Exception ex)
         {
             Log.Error(ex, "Ending the spot test failed");
-            Message = $"Couldn't end the spot test: {ex.Message}";
+            Message = ServiceFailure.Words(ex, "Couldn't end the spot test",
+                "The app can't tell whether the change went back as you had it: its own page shows whether it's on now. Press " +
+                "\"End the spot test\" to try once more.");
         }
     }
 

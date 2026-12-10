@@ -418,7 +418,8 @@ public sealed class ResultsPageViewModel(
         catch (Exception ex)
         {
             Log.Error(ex, "Starting an on-off test of {Tweak} in {Game} failed", tweakId, exe);
-            return $"Couldn't start the test: {ex.Message}";
+            return ServiceFailure.Words(ex, "Couldn't start the on-off test",
+                "The app can't tell whether anything was changed: the game's profile and the Undo history show where things stand.");
         }
     }
 
@@ -562,7 +563,7 @@ public sealed class ResultsPageViewModel(
         catch (Exception ex)
         {
             Log.Error(ex, "Couldn't switch measuring");
-            Show($"Couldn't switch measuring: {ex.Message}");
+            Show(ServiceFailure.Words(ex, "Couldn't switch measuring", "Measuring wasn't changed. Try again, and restart the PC if it keeps failing."));
             PutBack();
         }
         if (gameId is null && Report is not null)
@@ -584,7 +585,10 @@ public sealed class ResultsPageViewModel(
         catch (Exception ex)
         {
             Log.Error(ex, "Clearing the play sessions of {Game} failed", row.Name);
-            ReportMessage = $"Couldn't clear {row.Name}'s play sessions: {ex.Message}";
+            // The list as the service has it, however far the clear got. The game may have left it, so the words show on the page.
+            await LoadAsync();
+            Message = ServiceFailure.Words(ex, $"Couldn't clear {row.Name}'s play sessions",
+                "The app can't tell whether any were cleared: the list shows the games whose play sessions are still kept.");
         }
     }
 
