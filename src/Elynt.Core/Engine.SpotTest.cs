@@ -13,16 +13,18 @@ namespace Elynt.Core;
 public partial interface IEngine
 {
     /// <summary>
-    /// The changes a spot test can try in a game: off now, instant ones first (the app switches them between runs), then
-    /// those that need a restart (the user makes them part-way). Changes that can't be undone, are set for one game at a
-    /// time, sit in the game's per-game profile or would switch security by themselves are left out.
+    /// The changes a spot test can try in a game: instant ones first (the app switches them between runs, and one the app
+    /// made that is on now too), then those that need a restart and are off (the user makes them part-way). Changes that
+    /// can't be undone, are set for one game at a time, sit in the game's per-game profile, would switch security by
+    /// themselves or are on without the app's own change to undo are left out.
     /// </summary>
     IReadOnlyList<SpotTestChange> ListSpotTestChanges(string gameId);
 
     /// <summary>
-    /// Starts a spot test of one change in one game, for this account. The change must be off: an instant change gets a
-    /// warm-up run, then runs off and on in turn, three of each, the app switching it between runs; a change that needs
-    /// a restart gets three runs, then the user's change and a restart, then three more. One test runs at a time.
+    /// Starts a spot test of one change in one game, for this account. An instant change gets a warm-up run, then runs
+    /// off and on in turn, three of each, the app switching it between runs; one the user has on is switched off now and
+    /// back on once the test ends. A change that needs a restart must be off: it gets three runs, then the user's change
+    /// and a restart, then three more. One test runs at a time.
     /// </summary>
     SpotTestResult StartSpotTest(string gameId, string tweakId);
 
@@ -40,7 +42,7 @@ public partial interface IEngine
     SpotTestResult RunSpotTestAgain(string gameId, int run);
 
     /// <summary>
-    /// Ends the running spot test now. An instant change goes back off, as the user had it; a change that needs a
+    /// Ends the running spot test now. An instant change goes back as the user had it, off or on; a change that needs a
     /// restart stays as the user set it. A test whose runs were all done keeps its result; one ended part-way has none.
     /// </summary>
     SpotTestResult EndSpotTest();
@@ -54,7 +56,10 @@ public sealed partial class Engine
 
     public IReadOnlyList<SpotTestChange> ListSpotTestChanges(string gameId) => catalogue.Tweaks
         .Where(tweak => WhyNoSpotTest(tweak, gameId) is null)
-        .Select(tweak => new SpotTestChange(tweak.Id, tweak.Name, WhereItLives(tweak.Id), tweak.Risks.HasFlag(RiskFlags.NeedsReboot)))
+        .Select(tweak => new SpotTestChange(tweak.Id, tweak.Name, WhereItLives(tweak.Id), tweak.Risks.HasFlag(RiskFlags.NeedsReboot))
+        {
+            OnNow = SafeDetect(tweak) == TweakState.On,
+        })
         .OrderBy(change => change.NeedsRestart)
         .ToList();
 
@@ -71,17 +76,24 @@ public sealed partial class Engine
 
         var game = NameOf(book, gameId);
         var needsRestart = tweak.Risks.HasFlag(RiskFlags.NeedsReboot);
+        // The user's own change, on now: undone for the runs with it off, and made again once the test ends.
+        var wasOn = SafeDetect(tweak) == TweakState.On;
+        if (wasOn && SwitchOffUsersChange(tweak) is { } notOff)
+            return new(false, notOff, null);
         var runs = needsRestart
             ? new[] { SpotSide.Off, SpotSide.Off, SpotSide.Off, SpotSide.On, SpotSide.On, SpotSide.On }.Select((side, i) => new SpotRun(i + 1, side))
             : new[] { SpotSide.Off, SpotSide.Off, SpotSide.On, SpotSide.Off, SpotSide.On, SpotSide.Off, SpotSide.On }
                 .Select((side, i) => new SpotRun(i + 1, side) { WarmUp = i == 0 });
-        var test = new SpotTest(Guid.NewGuid(), gameId, game, tweak.Id, tweak.Name, needsRestart, _clock.GetUtcNow(), [.. runs]);
+        var test = new SpotTest(Guid.NewGuid(), gameId, game, tweak.Id, tweak.Name, needsRestart, _clock.GetUtcNow(), [.. runs]) { WasOn = wasOn };
         SaveSpotTest(book, test);
         _log.LogInformation("Started a spot test of {Tweak} in {Game} for {User}", tweak.Id, gameId, user);
         var how = needsRestart
             ? "three runs as it is now, then you switch it on and restart the PC, then three more runs."
-            : "a warm-up run that isn't counted, then three runs with it off and three with it on, in turn. The app switches it " +
-              "between runs and puts it back off after.";
+            : wasOn
+                ? "a warm-up run that isn't counted, then three runs with it off and three with it on, in turn. The app switches it " +
+                  "between runs. It's off now for the runs with it off, and comes back on after, as you have it."
+                : "a warm-up run that isn't counted, then three runs with it off and three with it on, in turn. The app switches it " +
+                  "between runs and puts it back off after.";
         return new(true, $"Started a spot test of '{tweak.Name}' in {game}: {how} Go to one spot in the game, or start its built-in " +
             "benchmark, and press the hotkey for each 60-second run.", View(test));
     }
@@ -108,13 +120,23 @@ public sealed partial class Engine
             if (Refusal(tweak, ApplyOptions.Default) is { } refused)
                 return refused.Message;
         }
-        if (SafeDetect(tweak) == TweakState.On)
-            return $"{name} is on now, and a spot test starts with the change off, to compare runs with it off and on. Switch it off " +
-                   "on its page first, or pick another change. Nothing was changed.";
         if (_profiles.Load(user).FirstOrDefault(p => p.TweakIds.Contains(tweak.Id) && (WinPath.Same(p.ExePath, gameId) || WinPath.IsInside(p.ExePath, gameId))) is not null)
             return $"{name} is in {NameOf(_sessions.Load(user), gameId)}'s per-game profile, which switches it on whenever the game runs, so a " +
                    "spot test can't switch it off. Take it out of the profile first. Nothing was changed.";
-        return null;
+        if (SafeDetect(tweak) != TweakState.On)
+            return null;
+        // On now: an instant change the app made is switched off for the runs with it off; nothing else can be.
+        if (tweak.Risks.HasFlag(RiskFlags.NeedsReboot))
+            return $"{name} is on now. It needs a restart, so its spot test starts with it off, to compare runs before and after you " +
+                   "switch it on. Undo it on its page and restart first, or pick another change. Nothing was changed.";
+        return History.Newest(tweak.Id) switch
+        {
+            null => $"{name} is on, set by Windows or another program rather than by this app, so the app can't switch it off for the " +
+                    "runs with it off. Nothing was changed.",
+            { Temporary: true } => $"{name} is on for a running game's profile right now. Start the test once the game has closed. " +
+                                   "Nothing was changed.",
+            _ => null,
+        };
     }
 
     public async Task<SpotTestResult> RunSpotTestAsync(IProgress<SpotRunProgress>? progress = null, CancellationToken cancellation = default)
@@ -173,8 +195,14 @@ public sealed partial class Engine
                 return new(false, $"Run {run} was with the change {side}, and it isn't {side} now. It would take undoing it and another " +
                     "restart, so the run can't go again. Nothing was changed.", View(test));
         }
-        else if (SetSpotSide(test, flagged, tweak) is { } problem)
-            return new(false, problem, View(test));
+        else
+        {
+            // An ended test of a change the user had on put it back on: it goes off again until the test ends again.
+            if (!test.Running && test.WasOn && SwitchOffUsersChange(tweak) is { } notOff)
+                return new(false, notOff, View(test));
+            if (SetSpotSide(test, flagged, tweak) is { } problem)
+                return new(false, problem, View(test));
+        }
 
         test = test with { Again = run, EndedAt = null };
         SaveSpotTest(book, test);
@@ -190,9 +218,9 @@ public sealed partial class Engine
 
         var after = test.NeedsRestart
             ? $" '{test.Change}' stays as you set it: undo it on its page if you don't want it."
-            : (catalogue.TryGet(test.TweakId, out var tweak) ? PutBackSpotChange(tweak) : null) is { } problem
+            : (catalogue.TryGet(test.TweakId, out var tweak) ? PutBackAfterSpotTest(test, tweak) : null) is { } problem
                 ? $" {problem}"
-                : " The change is back off, as you had it.";
+                : $" {BackAsYouHadIt(test)}";
         test = test with { EndedAt = _clock.GetUtcNow(), Again = null };
         SaveSpotTest(book, test);
         _log.LogInformation("Ended the spot test of {Tweak} in {Game} for {User}", test.TweakId, test.GameId, user);
@@ -225,9 +253,9 @@ public sealed partial class Engine
         else
         {
             test = test with { EndedAt = _clock.GetUtcNow(), Result = SpotRuns.Compare(test.Runs) };
-            var putBack = test.NeedsRestart ? null : PutBackSpotChange(tweak);
+            var putBack = test.NeedsRestart ? null : PutBackAfterSpotTest(test, tweak);
             message = $"Run {done.Number} of {test.Runs.Count} done: {numbers}.{farOff} The spot test is done." +
-                (test.NeedsRestart ? "" : putBack is null ? " The change is back off, as you had it." : $" {putBack}");
+                (test.NeedsRestart ? "" : $" {putBack ?? BackAsYouHadIt(test)}");
         }
         SaveSpotTest(book, test);
         var view = View(test);
@@ -267,6 +295,29 @@ public sealed partial class Engine
             ? $"'{test.Change}' was switched on outside the test, so the test can't switch it off for run {run.Number}. Switch it off " +
               "on its page, or end the test. Nothing was measured."
             : null;
+    }
+
+    /// <summary>
+    /// As the test ends: an instant change back the way the user had it, off, or on again as their own change (the run's
+    /// temporary change becomes theirs, or theirs is made again). Returns why it couldn't be.
+    /// </summary>
+    private string? PutBackAfterSpotTest(SpotTest test, TweakDefinition tweak)
+    {
+        if (!test.WasOn)
+            return PutBackSpotChange(tweak);
+        var made = ApplyTweak(tweak, ApplyOptions.Default);
+        return made.Succeeded ? null : $"Couldn't switch '{tweak.Name}' back on: {made.Message} Switch it on from its page.";
+    }
+
+    private static string BackAsYouHadIt(SpotTest test) => $"The change is back {(test.WasOn ? "on" : "off")}, as you had it.";
+
+    /// <summary>Undoes the user's own change for a test's runs with it off. Returns why it couldn't, in plain words.</summary>
+    private string? SwitchOffUsersChange(TweakDefinition tweak)
+    {
+        if (History.Newest(tweak.Id) is not { Temporary: false } change)
+            return null;
+        var undone = History.Undo(change);
+        return undone.Succeeded ? null : $"Couldn't switch '{tweak.Name}' off for the test: {undone.Message}";
     }
 
     /// <summary>The change was made or undone since Windows last started, so it hasn't taken effect yet.</summary>

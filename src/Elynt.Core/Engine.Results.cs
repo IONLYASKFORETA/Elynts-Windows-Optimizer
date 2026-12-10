@@ -224,7 +224,10 @@ public sealed partial class Engine
             },
             Comparisons = compared.Comparisons,
             StartedAgain = compared.StartedAgain,
-            WithoutBefore = compared.WithoutBefore,
+            WithoutBefore = [.. compared.WithoutBefore
+                .Where(c => c.TweakId is not null)
+                .Select(c => new ChangeWithoutBefore(c.TweakId!, c.Name) { CanTestOnOff = CanTestOnOff(c.TweakId!) })],
+            ExePath = sessions.FirstOrDefault()?.ExePath,
             OnOffTests = OnOffTestsOf(book, gameId),
             SpotTest = SpotTestOf(book, gameId),
         };

@@ -142,6 +142,32 @@ public sealed class SpotTestPanelTests : IAsyncLifetime
     }
 
     [Fact(Timeout = 10_000)]
+    public async Task A_change_on_since_before_measuring_can_be_picked_and_is_switched_off_for_the_test_and_back_on_after()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        Assert.True(NewEngine().Apply(GameMode).Succeeded);
+        var spot = (await OpenAsync(ct)).Spot;
+
+        await spot.PickAsync().WaitAsync(ct);
+
+        var gameMode = Assert.Single(spot.Changes, c => c.TweakId == GameMode);
+        Assert.Equal("Instant, and on now: the app switches it off for the runs with it off, and back on after.", gameMode.How);
+        spot.SelectedChange = gameMode;
+        await spot.StartAsync().WaitAsync(ct);
+
+        Assert.Contains("It's off now for the runs with it off, and comes back on after, as you have it.", spot.Message);
+        Assert.Equal("Instant, and on now: the app switches it off for the runs with it off, and back on after.", spot.Test!.How);
+        Assert.False(IsOn(GameMode));
+
+        await spot.EndAsync().WaitAsync(ct);
+
+        Assert.Equal("Ended the spot test of 'Keep Game Mode on' in VALORANT. The change is back on, as you had it.", spot.Message);
+        Assert.True(IsOn(GameMode));
+    }
+
+    private bool IsOn(string tweakId) => NewEngine().ListTweaks().Single(t => t.Id == tweakId).State == TweakState.On;
+
+    [Fact(Timeout = 10_000)]
     public async Task Cancel_closes_the_picker_and_starts_nothing()
     {
         var ct = TestContext.Current.CancellationToken;

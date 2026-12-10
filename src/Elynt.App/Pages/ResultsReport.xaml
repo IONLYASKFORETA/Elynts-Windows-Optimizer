@@ -1,6 +1,7 @@
 <!-- The selected game's report on Results, in the detail pane, in the mock-up's order: the live readout while the game
      runs, its verdict and why (with signs of throttling beside "Worse"), the changes compared, before-and-after range
-     bars (or its last measured session's numbers until there are some), its on-off tests, what limited it, its last measured session's
+     bars (or its last measured session's numbers until there are some), the changes with no before (an on-off test for
+     each instant one), its on-off tests, what limited it, its last measured session's
      temperatures and clocks and frame times, its last session's connection check and what else used the connection, its
      play sessions, then its own switch and Clear. Its spot test comes just after the live readout, which plays beside it. -->
 <UserControl x:Class="Elynt.App.Pages.ResultsReport"
@@ -137,6 +138,28 @@
                 <ContentControl Template="{StaticResource RangeKey}" Focusable="False" Margin="0,18,0,6" />
                 <ItemsControl ItemsSource="{Binding Ranges}" ItemTemplate="{StaticResource RangeRow}" Focusable="False" />
                 <TextBlock Style="{StaticResource Text.Dim}" Margin="0,6,0,0" Text="{Binding RangeNote}" />
+            </StackPanel>
+
+            <!-- Changes on with no before-and-after (on since before the game was first measured, or made with an update): each
+                 instant one with "Run an on-off test…", then the rest by name. -->
+            <StackPanel Visibility="{Binding HasWithoutBefore, Converter={StaticResource Visible}}">
+                <TextBlock Style="{StaticResource Text.Label}" Text="CHANGES WITH NO BEFORE" />
+                <TextBlock Style="{StaticResource Text.Dim}" Margin="0,0,0,8"
+                           Text="On since before this game was first measured, or made with an update, so there's no play from before them to compare. An on-off test checks an instant one alone, and a spot test can try one in one spot of the game." />
+                <ItemsControl ItemsSource="{Binding OnOffTestable}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:ChangeWithoutBeforeLine}">
+                            <DockPanel Margin="0,0,0,6">
+                                <Button DockPanel.Dock="Right" Content="Run an on-off test…" Click="RunOnOffTest" Padding="12,4" Margin="12,0,0,0"
+                                        VerticalAlignment="Center" AutomationProperties.Name="{Binding RunOnOffTestOf, TargetNullValue=''}" />
+                                <TextBlock Style="{StaticResource Text.Body}" Foreground="{StaticResource Theme.Text}" VerticalAlignment="Center"
+                                           Text="{Binding Name}" />
+                            </DockPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Style="{StaticResource Text.Dim}" Margin="0,2,0,0" Text="{Binding AlsoWithoutBefore}"
+                           Visibility="{Binding HasAlsoWithoutBefore, Converter={StaticResource Visible}}" />
             </StackPanel>
 
             <!-- The game's on-off tests: the running one with how far along it is, then those that ended, with their verdicts

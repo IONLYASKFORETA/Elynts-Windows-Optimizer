@@ -414,6 +414,29 @@ public sealed class ResultsPageTests : IAsyncLifetime
     }
 
     [Fact(Timeout = 10_000)]
+    public async Task A_games_report_lists_the_changes_on_since_before_it_was_measured_and_an_instant_one_runs_an_on_off_test()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var page = await OpenAsync(ct);
+        await page.SelectAsync(page.Games.Single(g => g.Name == "Counter-Strike 2")).WaitAsync(ct);
+
+        var report = page.Report!;
+        Assert.True(report.HasWithoutBefore);
+        // Made before the sample PC's games were first measured: an on-off test can check the instant ones alone.
+        Assert.Equal(["Keep Game Mode on", "Use the High performance power plan"], report.OnOffTestable.Select(c => c.Name));
+        Assert.StartsWith("Also on: Turn off Enhance pointer precision, Stop these apps being installed for new accounts, ", report.AlsoWithoutBefore);
+        Assert.EndsWith(". A game's profile can't switch these on and off with each play session, so an on-off test can't check them.", report.AlsoWithoutBefore);
+        var instant = report.OnOffTestable[0];
+        Assert.EndsWith("cs2.exe", instant.ExePath);
+
+        await page.RunOnOffTestAsync(instant).WaitAsync(ct);
+
+        Assert.StartsWith($"Started an on-off test of {instant.Name} in Counter-Strike 2.", page.ReportMessage);
+        var test = Assert.Single(await _client.ListOnOffTestsAsync(ct), t => t.Game == "Counter-Strike 2");
+        Assert.Equal((instant.TweakId, true), (test.TweakId, test.Running));
+    }
+
+    [Fact(Timeout = 10_000)]
     public async Task A_tweak_with_results_shows_each_games_verdict_on_this_PC_and_one_without_shows_none()
     {
         var ct = TestContext.Current.CancellationToken;

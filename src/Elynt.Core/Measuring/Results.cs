@@ -102,6 +102,18 @@ public sealed record ChangeInGame(string GameId, string Game, Comparison Compari
     public int OtherChanges => Comparison.Changes.Count - 1;
 }
 
+/// <summary>
+/// A change on in a game's newest play session with no before-and-after: made before the game was first measured, or
+/// with an update. Its report offers an on-off test for an instant one; the spot test can try any it can switch.
+/// </summary>
+/// <param name="TweakId">What it changed, as the tweak lists have it.</param>
+/// <param name="Name">What it is called, as the Undo history names it.</param>
+public sealed record ChangeWithoutBefore(string TweakId, string Name)
+{
+    /// <summary>Its tweak is an instant change undo can put back, so an on-off test in the game can check it alone.</summary>
+    public bool CanTestOnOff { get; init; }
+}
+
 /// <summary>A play session as the window shows it: when, and its numbers or why it couldn't be measured.</summary>
 /// <param name="Failure">Why it couldn't be measured, or null when it was.</param>
 /// <param name="Totals">Its numbers over its measured minutes, or null when no minute was measured.</param>
@@ -149,7 +161,10 @@ public sealed record GameReport(string GameId, string Name, bool Measured, bool 
     /// Changes on in the newest play session with no before-and-after: made before the game was first measured, or
     /// with an update. Only an on-off test or a spot test can check them.
     /// </summary>
-    public IReadOnlyList<ComparedChange> WithoutBefore { get; init; } = [];
+    public IReadOnlyList<ChangeWithoutBefore> WithoutBefore { get; init; } = [];
+
+    /// <summary>The .exe the game last ran as, which names its per-game profile and so where an on-off test runs; null with no play session.</summary>
+    public string? ExePath { get; init; }
 
     /// <summary>The game's on-off tests: the running one first, then those that have ended, the newest first.</summary>
     public IReadOnlyList<OnOffTestView> OnOffTests { get; init; } = [];

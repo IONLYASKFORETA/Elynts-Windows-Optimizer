@@ -79,7 +79,7 @@ public sealed class SpotTestViewModel(Func<EnginePipeClient?> client, ISpotTestH
         }
     }
 
-    /// <summary>The changes a spot test can try in the shown game: off now, instant ones first.</summary>
+    /// <summary>The changes a spot test can try in the shown game: instant ones first, then those that need a restart.</summary>
     public ObservableCollection<SpotChangeRow> Changes { get; } = [];
 
     /// <summary>The change to try.</summary>
@@ -177,8 +177,8 @@ public sealed class SpotTestViewModel(Func<EnginePipeClient?> client, ISpotTestH
             SelectedChange = Changes.FirstOrDefault();
             if (Changes.Count == 0)
             {
-                Message = "No change can be tried here: a spot test tries a change that is off now, and every one it could try is on " +
-                          "already or in this game's profile.";
+                Message = "No change can be tried here: every one a spot test could try is in this game's profile, was set by Windows " +
+                          "or another program, or needs a restart and is on already.";
                 return;
             }
             Message = null;
@@ -361,12 +361,14 @@ public sealed class SpotChangeRow(SpotTestChange change)
 
     public bool NeedsRestart => change.NeedsRestart;
 
-    public string How => HowOf(NeedsRestart);
+    public string How => HowOf(NeedsRestart, change.OnNow);
 
-    /// <summary>How a test of a change goes, by whether it needs a restart.</summary>
-    public static string HowOf(bool needsRestart) => needsRestart
+    /// <summary>How a test of a change goes, by whether it needs a restart and, for an instant one, whether it is on now.</summary>
+    public static string HowOf(bool needsRestart, bool onNow) => needsRestart
         ? "Needs a restart: three runs, then you switch it on and restart the PC, then three more."
-        : "Instant: the app switches it between runs and puts it back off after.";
+        : onNow
+            ? "Instant, and on now: the app switches it off for the runs with it off, and back on after."
+            : "Instant: the app switches it between runs and puts it back off after.";
 }
 
 /// <summary>
@@ -405,7 +407,7 @@ public sealed record SpotTestView(string Change, string How, string Status, bool
         var status = test.Running || test.EndedAt is not { } ended
             ? $"Started {ResultsPageViewModel.When(test.StartedAt, today, zone)} · {done} of {test.Runs.Count} runs done"
             : $"Finished {ResultsPageViewModel.When(ended, today, zone)}";
-        var view = new SpotTestView(test.Change, SpotChangeRow.HowOf(test.NeedsRestart), status, test.Running,
+        var view = new SpotTestView(test.Change, SpotChangeRow.HowOf(test.NeedsRestart, test.WasOn), status, test.Running,
             [.. test.Runs.Select(r => SpotRunLine.Of(r, test.Again, runAgain))], test.Next, test.MakeTheChange);
         if (test.Result is not { } result)
             return view;

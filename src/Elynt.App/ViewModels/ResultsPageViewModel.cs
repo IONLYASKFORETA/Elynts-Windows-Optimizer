@@ -383,17 +383,31 @@ public sealed class ResultsPageViewModel(
     }
 
     /// <summary>
+    /// "Run an on-off test…" beside a change with no before-and-after in a game's report, once the window has asked:
+    /// starts one of the change in that game's profile, and says what was done under the report.
+    /// </summary>
+    public async Task RunOnOffTestAsync(ChangeWithoutBeforeLine change)
+    {
+        if (change is { CanTestOnOff: true, ExePath: { } exe } && await StartOnOffTestAsync(exe, change.TweakId) is { } message)
+            ReportMessage = message;
+    }
+
+    /// <summary>
     /// Starts an on-off test of the change in the game's profile, as the By change tab and a tweak's "On this PC" offer
     /// it, and reads the results again. Returns the service's answer, or null when there was nothing to ask.
     /// </summary>
-    public async Task<string?> StartOnOffTestAsync(ChangeVerdictView game)
+    public Task<string?> StartOnOffTestAsync(ChangeVerdictView game) => game is { CanTestOnOff: true, ExePath: { } exe }
+        ? StartOnOffTestAsync(exe, game.TweakId)
+        : Task.FromResult<string?>(null);
+
+    private async Task<string?> StartOnOffTestAsync(string exe, string tweakId)
     {
-        if (game is not { CanTestOnOff: true, ExePath: { } exe } || client() is not { } engine)
+        if (client() is not { } engine)
             return null;
         try
         {
-            var result = await engine.StartOnOffTestAsync(exe, game.TweakId);
-            Log.Information("On-off test of {Tweak} in {Game}: {Succeeded} {Message}", game.TweakId, exe, result.Succeeded, result.Message);
+            var result = await engine.StartOnOffTestAsync(exe, tweakId);
+            Log.Information("On-off test of {Tweak} in {Game}: {Succeeded} {Message}", tweakId, exe, result.Succeeded, result.Message);
             if (result.Succeeded && testStarted is not null)
                 await testStarted();
             // A read already running may have started before the test.
@@ -403,7 +417,7 @@ public sealed class ResultsPageViewModel(
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "Starting an on-off test of {Tweak} in {Game} failed", game.TweakId, exe);
+            Log.Error(ex, "Starting an on-off test of {Tweak} in {Game} failed", tweakId, exe);
             return $"Couldn't start the test: {ex.Message}";
         }
     }
@@ -809,6 +823,24 @@ public sealed record GameReportView(
     /// <summary>The game's on-off tests: the running one first, then those that ended, the newest first.</summary>
     public IReadOnlyList<OnOffTestLine> OnOffTests { get; init; } = [];
 
+    /// <summary>
+    /// Changes on in the newest play session with no before-and-after (on since before the game was first measured, or
+    /// made with an update), each offering an on-off test when it is instant.
+    /// </summary>
+    public IReadOnlyList<ChangeWithoutBeforeLine> WithoutBefore { get; init; } = [];
+
+    public bool HasWithoutBefore => WithoutBefore.Count > 0;
+
+    /// <summary>The instant ones among <see cref="WithoutBefore"/>, each a row with "Run an on-off test…".</summary>
+    public IReadOnlyList<ChangeWithoutBeforeLine> OnOffTestable => [.. WithoutBefore.Where(c => c.CanTestOnOff)];
+
+    /// <summary>"Also on: Turn off Enhance pointer precision, …": the rest, which no on-off test can switch; null with none.</summary>
+    public string? AlsoWithoutBefore => WithoutBefore.Where(c => !c.CanTestOnOff).Select(c => c.Name).ToList() is { Count: > 0 } names
+        ? $"Also on: {string.Join(", ", names)}. A game's profile can't switch these on and off with each play session, so an on-off test can't check them."
+        : null;
+
+    public bool HasAlsoWithoutBefore => AlsoWithoutBefore is not null;
+
     public bool HasOnOffTests => OnOffTests.Count > 0;
 
     public bool HasPill => Pill is not null;
@@ -879,6 +911,8 @@ public sealed record GameReportView(
             Throttling = newest?.Throttling,
             Sensors = [.. (report.LastMeasured?.Sensors ?? []).Select(SensorOf)],
             OnOffTests = [.. report.OnOffTests.Select(OnOffTestLine.Of)],
+            WithoutBefore = [.. report.WithoutBefore.Select(c => new ChangeWithoutBeforeLine(c.TweakId, c.Name, report.Name, report.ExePath,
+                c.CanTestOnOff && report.ExePath is not null))],
         };
     }
 
@@ -930,6 +964,19 @@ public sealed record GameReportView(
             string.Create(CultureInfo.InvariantCulture, $"{i * step:0.##},{Y(ms):0.##}")));
         return (points, Math.Round(Y(chart.MedianMs), 2));
     }
+}
+
+/// <summary>
+/// A change on in a game's newest play session with no before-and-after, as its report lists it: its name and, for an
+/// instant change, "Run an on-off test…" in the game's profile.
+/// </summary>
+/// <param name="Game">The game's name, for the question asked before an on-off test.</param>
+/// <param name="ExePath">The .exe the game last ran as, whose profile would run the test.</param>
+/// <param name="CanTestOnOff">The change is instant, so the game's profile can switch it on and off by session.</param>
+public sealed record ChangeWithoutBeforeLine(string TweakId, string Name, string Game, string? ExePath, bool CanTestOnOff)
+{
+    /// <summary>The button's name for a screen reader, which names the change.</summary>
+    public string RunOnOffTestOf => $"Run an on-off test of {Name}…";
 }
 
 /// <summary>
