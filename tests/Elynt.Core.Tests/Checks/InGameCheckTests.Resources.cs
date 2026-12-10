@@ -78,4 +78,63 @@ public sealed partial class InGameCheckTests
         Assert.Equal((CheckState.Found, $"{Name} ran in a power-saving mode"), (row.State, row.Title));
         Assert.Equal((CheckFixKind.Tweak, GamingTweaks.BestPerformancePowerMode.Id), (row.Fix.Kind, row.Fix.TweakId));
     }
+
+    private const long Gb = 1L << 30;
+
+    /// <summary>Memory as Windows' counters give it: in use, promised to programs of the most it can promise, and page reads.</summary>
+    private void Memory(int load, double committedGb, double pageReads = 2) =>
+        _memory.Now = new MemoryReading(load, (long)(committedGb * Gb), 40 * Gb, pageReads);
+
+    [Fact]
+    public void Memory_nearly_full_for_a_good_part_of_the_game_is_running_out_of_memory()
+    {
+        Start(Minutes(10));
+        Playing(Minutes(6), () => Memory(load: 62, committedGb: 20));
+        Playing(Minutes(4), () => Memory(load: 94, committedGb: 30, pageReads: 180));
+        Close();
+
+        var row = Assert.Single(Rows(PlayChecks.RunningOutOfMemory));
+
+        Assert.Equal((CheckState.Found, $"Memory ran short in {Name}"), (row.State, row.Title));
+        Assert.Equal(
+            "For 40% of the game over 90% of the memory was in use, so Windows moved parts of programs to the disk and read " +
+            "them back when they were needed, which shows as stutter.", row.Line);
+        Assert.Contains("Windows read memory back from the disk about 180 times a second while it was short, 2 otherwise.", row.WhatItRead);
+    }
+
+    [Fact]
+    public void Programs_promised_nearly_all_the_memory_Windows_can_give_is_running_out_of_memory()
+    {
+        Start(Minutes(10));
+        Playing(Minutes(10), () => Memory(load: 80, committedGb: 37));
+        Close();
+
+        var row = Assert.Single(Rows(PlayChecks.RunningOutOfMemory));
+
+        Assert.Equal(CheckState.Found, row.State);
+        Assert.StartsWith("For 100% of the game programs had been promised over 90% of the memory Windows can give", row.Line);
+    }
+
+    [Fact]
+    public void Memory_full_for_a_moment_is_not_running_out()
+    {
+        Start(Minutes(10));
+        Playing(Minutes(9.5), () => Memory(load: 70, committedGb: 22));
+        Playing(Minutes(0.5), () => Memory(load: 96, committedGb: 30));
+        Close();
+
+        var row = Assert.Single(Rows(PlayChecks.RunningOutOfMemory));
+
+        Assert.Equal((CheckState.Ok, "Memory to spare in your last game"), (row.State, row.Title));
+    }
+
+    [Fact]
+    public void Memory_that_couldnt_be_read_cant_tell()
+    {
+        Start(Minutes(10));
+        Playing(Minutes(10));
+        Close();
+
+        Assert.Equal(CheckState.CantTell, Assert.Single(Rows(PlayChecks.RunningOutOfMemory)).State);
+    }
 }

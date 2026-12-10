@@ -1,3 +1,5 @@
+using System.Globalization;
+using Elynt.Core.Connection;
 using Elynt.Core.Tweaks;
 
 namespace Elynt.Core.Checks;
@@ -83,6 +85,97 @@ public static partial class PlayChecks
             Fixes = [.. PowerFixes(onBattery, withSaver)],
         };
     }
+
+    /// <summary>
+    /// Memory this full counts as short: over 90% of the memory fitted in use, or of what Windows can promise programs
+    /// (the commit limit) promised. Past it Windows starts moving parts of programs to the disk.
+    /// </summary>
+    private const double ShortOfMemoryPercent = 90;
+
+    public static CheckDefinition RunningOutOfMemory { get; } = DuringPlay(new(
+        Id: "memory.running-out",
+        Name: "Running out of memory",
+        Area: CheckCatalogue.Areas.Memory,
+        Reads: "Every 5 seconds while a game runs: how much memory is in use, how much programs have been promised against " +
+               "the most Windows can promise, and how often Windows reads memory back from the disk.",
+        RunsIn: CheckRunsIn.DuringAGame,
+        Cost: new(
+            "Stutter: when memory runs out, Windows moves parts of programs to the disk and reads them back when they're " +
+            "needed, and a game waiting on the disk misses frames."),
+        Evidence:
+            "Windows' own memory counters: the memory load, the commit charge against the commit limit, and page reads, the " +
+            "times Windows read memory back from the disk. Memory over 90% in use, or programs promised over 90% of what " +
+            "Windows can give, for at least a tenth of the game and a minute in all, is a finding. Page reads alone aren't: " +
+            "games also read their own files that way.",
+        Sources:
+        [
+            new("Microsoft: MEMORYSTATUSEX", "https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/ns-sysinfoapi-memorystatusex"),
+            new("Microsoft: Memory performance counters (Page Reads/sec)",
+                "https://learn.microsoft.com/en-us/troubleshoot/windows-server/performance/troubleshoot-page-file-and-memory-issues"),
+        ],
+        Fix: new(CheckFixKind.Advice,
+            "Close the programs you don't need while you play: a game's profile can close them for you each time it starts. " +
+            "Browsers with many tabs take a lot. If it keeps happening, the PC needs more memory."),
+        Judge: _ => []), JudgeRunningOutOfMemory);
+
+    private static IEnumerable<CheckOutcome> JudgeRunningOutOfMemory(PlayReadings play)
+    {
+        var memory = play.Samples.Select(sample => sample.Memory).OfType<MemoryReading>().ToList();
+        if (memory.Count == 0)
+        {
+            yield return new("", CheckState.CantTell, "Can't tell whether memory ran short in your last game",
+                $"Windows' memory counters couldn't be read while {play.Game} ran.",
+                $"Windows' memory counters couldn't be read while {play.Game} ran.", "");
+            yield break;
+        }
+
+        var full = memory.Count(Full);
+        var promised = memory.Count(Promised);
+        var shortOf = memory.Where(Short).ToList();
+        var ranShort = Meaningful(shortOf.Count, memory.Count, play.Every);
+        var fullest = memory.MaxBy(m => m.CommittedBytes)!;
+        var reads = ranShort ? PageReads(shortOf, [.. memory.Where(m => !Short(m))]) : "";
+        var read = $"Read every {Seconds(play.Every)} seconds while {play.Game} ran for {Length(play.EndedAt - play.StartedAt)}: " +
+                   $"memory in use peaked at {memory.Max(m => m.LoadPercent)}% (usually {(int)Percentile(memory.Select(m => (double)m.LoadPercent), 0.5)}%), " +
+                   $"and programs were promised up to {ConnectionUse.Size(fullest.CommittedBytes)} of the {ConnectionUse.Size(fullest.CommitLimitBytes)} " +
+                   $"Windows can give.{reads}";
+        if (!ranShort)
+        {
+            yield return new("", CheckState.Ok, "Memory to spare in your last game",
+                $"{play.Game} never ran short of memory for long.", read, "ok");
+            yield break;
+        }
+
+        var meaningfulFull = Meaningful(full, memory.Count, play.Every);
+        var meaningfulPromised = Meaningful(promised, memory.Count, play.Every);
+        var what = (meaningfulFull, meaningfulPromised) switch
+        {
+            (true, true) => "over 90% of the memory was in use and programs had been promised over 90% of what Windows can give",
+            (false, true) => "programs had been promised over 90% of the memory Windows can give",
+            _ => "over 90% of the memory was in use",
+        };
+        yield return new("", CheckState.Found, $"Memory ran short in {play.Game}",
+            $"For {Percent(shortOf.Count, memory.Count)} of the game {what}, so Windows moved parts of programs to the disk and read " +
+            "them back when they were needed, which shows as stutter.", read,
+            (meaningfulFull, meaningfulPromised) switch { (true, true) => "full+promised", (false, true) => "promised", _ => "full" });
+
+        static bool Short(MemoryReading m) => Full(m) || Promised(m);
+        static bool Full(MemoryReading m) => m.LoadPercent >= ShortOfMemoryPercent;
+        static bool Promised(MemoryReading m) => m.CommitLimitBytes > 0 && 100.0 * m.CommittedBytes / m.CommitLimitBytes >= ShortOfMemoryPercent;
+    }
+
+    /// <summary>" Windows read memory back from the disk about 180 times a second while it was short, 2 otherwise."</summary>
+    private static string PageReads(IReadOnlyList<MemoryReading> whileShort, IReadOnlyList<MemoryReading> otherwise)
+    {
+        var during = whileShort.Select(m => m.PageReadsPerSecond).OfType<double>().ToList();
+        if (during.Count == 0)
+            return "";
+        var others = otherwise.Select(m => m.PageReadsPerSecond).OfType<double>().ToList();
+        return $" Windows read memory back from the disk about {Whole(Percentile(during, 0.5))} times a second while it was short" +
+               (others.Count == 0 ? "." : $", {Whole(Percentile(others, 0.5))} otherwise.");
+    }
+
+    private static string Whole(double value) => Math.Round(value).ToString(CultureInfo.InvariantCulture);
 
     /// <summary>Plugging in and turning battery saver off come first where they apply; Best performance always fits.</summary>
     private static IEnumerable<CheckFix> PowerFixes(bool onBattery, bool withSaver)
