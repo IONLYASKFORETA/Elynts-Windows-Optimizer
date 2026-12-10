@@ -97,7 +97,8 @@ WPF can't run on Linux, so a cloud session can only compile the XAML. The real c
 sample PC or the fakes:
 
 - It opens the real window against a made-up PC (`tests/Elynt.Core.Tests/SamplePc.cs`) and shoots every page, every
-  other tab, every fold opened and the detail pane at its fullest, at 1600×1000, 900×520 and 2560×1400.
+  other tab, every fold opened and the detail pane at its fullest, at 1600×1000, 900×520 and 2560×1400. Its last
+  steps show the window without its service (first run, then the sample service stopped) and as a refused account.
 - **Any WPF binding error fails the run.** They fail silently in the app, so check every `{Binding X}` against the view
   model it reads from before pushing.
 - The pictures go to the branch `screenshots/<branch>`. Look at them:
