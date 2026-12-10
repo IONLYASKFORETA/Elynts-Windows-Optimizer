@@ -167,6 +167,7 @@ public sealed class LongJobs : ObservableObject
         }
     }
 
+    /// <summary>A job has started, moved on or ended (<paramref name="failed"/> when it ended without doing its work).</summary>
     internal void Changed(LongJob job, bool failed = false)
     {
         _jobs.Remove(job);
