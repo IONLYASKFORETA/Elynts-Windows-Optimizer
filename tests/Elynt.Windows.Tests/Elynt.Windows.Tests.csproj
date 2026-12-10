@@ -22,6 +22,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The bundled PresentMon, for the round trip that starts and stops a capture as the service does. -->
+    <None Include="..\..\third-party\presentmon\PresentMon-2.6.0-x64.exe" Link="presentmon\PresentMon-2.6.0-x64.exe" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Elynt.Core\Elynt.Core.csproj" />
     <ProjectReference Include="..\..\src\Elynt.Windows\Elynt.Windows.csproj" />
   </ItemGroup>
