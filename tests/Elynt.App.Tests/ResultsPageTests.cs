@@ -43,6 +43,22 @@ public sealed class ResultsPageTests : IAsyncLifetime
         return page;
     }
 
+    /// <summary>
+    /// US 30's order, read from the report's XAML because WPF doesn't run here: "Start a spot test…" comes at the end
+    /// of the game's report, after its play sessions. The tour's spot-test shots show how it looks.
+    /// </summary>
+    [Fact]
+    public void A_games_spot_test_comes_after_its_play_sessions()
+    {
+        var report = File.ReadAllText(Path.Combine(WidthRuleTests.RepoRoot(), "src", "Elynt.App", "Pages", "ResultsReport.xaml"));
+
+        var sessions = report.IndexOf("Text=\"PLAY SESSIONS\"", StringComparison.Ordinal);
+        var spotTest = report.IndexOf("<local:SpotTestPanel", StringComparison.Ordinal);
+
+        Assert.InRange(sessions, 0, int.MaxValue);
+        Assert.True(spotTest > sessions, "The spot test comes before the play sessions.");
+    }
+
     [Fact(Timeout = 10_000)]
     public async Task The_page_lists_games_newest_played_first_with_their_newest_verdicts()
     {

@@ -779,7 +779,7 @@ internal static partial class Tour
     }
 
     /// <summary>
-    /// Scrolls the detail pane to the game's spot test, which sits below the live readout, shoots it, and scrolls back
+    /// Scrolls the detail pane to the game's spot test, which sits after the play sessions, shoots it, and scrolls back
     /// to the top for the shots after it.
     /// </summary>
     private static async Task ShootSpotTestAsync(MainWindow window, string folder, string name, bool screen)

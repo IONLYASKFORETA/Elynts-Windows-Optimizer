@@ -3,7 +3,7 @@
      bars (or its last measured session's numbers until there are some), the changes with no before (an on-off test for
      each instant one), its on-off tests, what limited it, its last measured session's
      temperatures and clocks and frame times, its last session's connection check and what else used the connection, its
-     play sessions, then its own switch and Clear. Its spot test comes just after the live readout, which plays beside it. -->
+     play sessions, its spot test (or "Start a spot test…"), then its own switch and Clear. -->
 <UserControl x:Class="Elynt.App.Pages.ResultsReport"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -98,9 +98,6 @@
                 </StackPanel>
             </StackPanel>
         </Border>
-
-        <!-- The game's spot test, or "Start a spot test…". -->
-        <local:SpotTestPanel Margin="0,12,0,0" DataContext="{Binding Spot}" />
 
         <StackPanel DataContext="{Binding Report}">
 
@@ -262,6 +259,9 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
         </StackPanel>
+
+        <!-- The game's spot test, or "Start a spot test…", after its play sessions. -->
+        <local:SpotTestPanel Margin="0,12,0,0" DataContext="{Binding Spot}" />
 
         <!-- The game's own switch: the words on the left, the switch on the right. -->
         <DockPanel Margin="0,10,0,0">

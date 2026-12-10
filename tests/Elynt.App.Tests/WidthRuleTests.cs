@@ -60,7 +60,7 @@ public class WidthRuleTests
         || file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}");
 
     /// <summary>The repository the tests were built from: the folder above the test's output that holds the solution.</summary>
-    private static string RepoRoot()
+    internal static string RepoRoot()
     {
         for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
         {
