@@ -1,0 +1,19 @@
+<!-- Advice the app can't act on itself, one fold each, closed so each takes one line until opened: its words, then its
+     sources. Above a page's list (Xbox mode) and under a group's header (Network's notes). -->
+<UserControl x:Class="Elynt.App.Pages.AdviceFolds"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ItemsControl ItemsSource="{Binding}" Focusable="False">
+        <ItemsControl.ItemTemplate>
+            <DataTemplate>
+                <Expander Style="{StaticResource GuideFold}" Header="{Binding Title}" Margin="0,0,0,6">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource Text.Body}" Text="{Binding Text}" />
+                        <ItemsControl ItemsSource="{Binding Sources}" ItemTemplate="{StaticResource SourceLink}"
+                                      Hyperlink.RequestNavigate="OpenLink" Margin="0,8,0,0" Focusable="False" />
+                    </StackPanel>
+                </Expander>
+            </DataTemplate>
+        </ItemsControl.ItemTemplate>
+    </ItemsControl>
+</UserControl>

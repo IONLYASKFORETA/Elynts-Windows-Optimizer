@@ -39,7 +39,7 @@ public sealed class WindowsKernelDrivers : IKernelDrivers
     }
 
     /// <summary>Turns the forms ImagePath takes (\SystemRoot\…, System32\…, \??\C:\…, %SystemRoot%\…) into a file path.</summary>
-    private static string Resolve(string? image, string service, string windows)
+    internal static string Resolve(string? image, string service, string windows)
     {
         if (string.IsNullOrWhiteSpace(image))
             return Path.Combine(windows, "System32", "drivers", service + ".sys");

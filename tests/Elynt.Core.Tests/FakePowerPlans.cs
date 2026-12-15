@@ -14,6 +14,20 @@ public sealed class FakePowerPlans : IPowerPlans
 
     public void Remove(Guid plan) => _plans.Remove(plan);
 
+    /// <summary>Adds a plan the PC has, such as one another tool created.</summary>
+    public void Add(Guid plan)
+    {
+        if (!_plans.Contains(plan))
+            _plans.Add(plan);
+    }
+
+    private readonly Dictionary<PowerSource, Guid> _modes = [];
+
+    /// <summary>Starts at the slider's middle (Balanced, no overlay), plugged in and on battery.</summary>
+    public Guid GetMode(PowerSource source) => _modes.GetValueOrDefault(source, PowerModes.Balanced);
+
+    public void SetMode(PowerSource source, Guid mode) => _modes[source] = mode;
+
     Guid IPowerPlans.GetActive() => Active;
 
     public void SetActive(Guid plan)

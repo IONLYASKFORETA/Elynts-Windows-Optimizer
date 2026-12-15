@@ -9,6 +9,7 @@ public sealed class FakeGameSources : IGameSources
     private readonly Dictionary<string, byte[]> _files = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _directories = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Dictionary<string, string>> _keys = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _versions = new(StringComparer.OrdinalIgnoreCase);
 
     public string ProgramData { get; set; } = @"C:\ProgramData";
 
@@ -45,6 +46,15 @@ public sealed class FakeGameSources : IGameSources
             _keys[keyPath][name] = value;
         return this;
     }
+
+    /// <summary>Gives an .exe a file version, as a game update does when it replaces the .exe.</summary>
+    public FakeGameSources Version(string exePath, string version)
+    {
+        _versions[Normalize(exePath)] = version;
+        return this;
+    }
+
+    public string? FileVersion(string path) => _versions.GetValueOrDefault(Normalize(path));
 
     public bool FileExists(string path) => _files.ContainsKey(Normalize(path));
 

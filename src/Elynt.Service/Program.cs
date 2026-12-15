@@ -51,6 +51,15 @@ try
     builder.Services.AddSingleton<AdlxGpuTuning>();
     builder.Services.AddSingleton<IgclGpuTuning>();
     builder.Services.AddSingleton<NvmlLibrary>();
+    builder.Services.AddSingleton<NvapiDrs>();
+    // One per GPU vendor, shared by every connection and the per-game profiles, so each takes turns on its driver.
+    builder.Services.AddSingleton<IReadOnlyList<Elynt.Core.Drivers.IDriverSettings>>(sp =>
+    [
+        new Elynt.Core.Drivers.NvidiaDriverSettings(sp.GetRequiredService<NvapiDrs>()),
+        new Elynt.Core.Drivers.IntelDriverSettings(sp.GetRequiredService<IgclGpuTuning>()),
+        // AMD's shares the tuning's ADLX session, which also counts ADLX's settings-changed events for live drift.
+        new Elynt.Core.Drivers.AmdDriverSettings(sp.GetRequiredService<AdlxGpuTuning>()),
+    ]);
     builder.Services.AddSingleton(sp => new GpuTuning(
         [
             sp.GetRequiredService<AdlxGpuTuning>(),
@@ -73,6 +82,39 @@ try
     builder.Services.AddSingleton<ProfileNotes>();
     builder.Services.AddSingleton<WindowsProcesses>();
     builder.Services.AddSingleton<WindowsTimerResolution>();
+    builder.Services.AddSingleton<Elynt.Core.Measuring.ISessionStore>(new Elynt.Core.Measuring.JsonFileSessionStore(ServicePaths.Sessions));
+    // The game being measured now: the session recorder feeds it, and each window's Engine streams it as the live readout.
+    builder.Services.AddSingleton<Elynt.Core.Measuring.LiveFeed>();
+    builder.Services.AddSingleton<Elynt.Core.Measuring.IFrameCapture>(sp => new PresentMonCapture(
+        new Elynt.Core.Measuring.PresentMonTool(ServicePaths.BundledPresentMon, ServicePaths.PresentMon),
+        sp.GetRequiredService<ILogger<PresentMonCapture>>()));
+    // What every play session's connection check reads and pings: kernel network events, ICMP and the routing table.
+    // Each window's Engine shares them too, for the connection tests the user starts and the Wi-Fi check.
+    builder.Services.AddSingleton(sp => new Elynt.Core.Connection.NetworkAdapters(
+        new KernelNetworkEvents(sp.GetRequiredService<ILogger<KernelNetworkEvents>>()), new WindowsPinger(), new WindowsNetworkInterfaces()));
+    // What is sampled beside every play session, for the checks that run during a game and each minute's temperatures
+    // and clocks: v1's sensor sources (best first), each GPU vendor's slowdown reasons and live PCIe link, Windows'
+    // event 37, which graphics chip the game runs on, the power source, memory, and the other programs' processor use.
+    // The counter readers are singletons so the host disposes their queries.
+    builder.Services.AddSingleton<WindowsGameGpuUse>();
+    builder.Services.AddSingleton<WindowsMemoryUse>();
+    builder.Services.AddSingleton(sp => new Elynt.Core.Checks.PlayAdapters(
+        [new NvmlSensors(sp.GetRequiredService<NvmlLibrary>()), new WindowsSensors()],
+        [
+            new Elynt.Core.Checks.NvidiaGpuSpeed(sp.GetRequiredService<NvmlLibrary>(), sp.GetRequiredService<NvapiDrs>()),
+            sp.GetRequiredService<IgclGpuTuning>(),
+            sp.GetRequiredService<AdlxGpuTuning>(),
+        ],
+        new WindowsCpuSpeedLimits())
+    {
+        GpuUse = sp.GetRequiredService<WindowsGameGpuUse>(),
+        Power = new WindowsPowerState(),
+        Memory = sp.GetRequiredService<WindowsMemoryUse>(),
+        Programs = new WindowsProgramCpu(),
+    });
+    builder.Services.AddSingleton<Elynt.Core.Checks.IPlayCheckStore>(new Elynt.Core.Checks.JsonFilePlayCheckStore(ServicePaths.PlayChecks));
+    // This PC's readings, whole-PC: the This PC host keeps them, and each window's Engine compares them.
+    builder.Services.AddSingleton<Elynt.Core.Measuring.IThisPcStore>(new Elynt.Core.Measuring.JsonFileThisPcStore(ServicePaths.ThisPc));
     // Before the pipe: temporary changes left behind by a crash or reboot are undone before any command arrives.
     builder.Services.AddSingleton<ProfileHost>();
     builder.Services.AddHostedService(sp => sp.GetRequiredService<ProfileHost>());
@@ -80,6 +122,7 @@ try
     builder.Services.AddHostedService<WeeklyCleanupService>();
     builder.Services.AddHostedService<StandbyListCleanerHost>();
     builder.Services.AddHostedService<CpuReapplyHost>();
+    builder.Services.AddHostedService<ThisPcHost>();
 
     builder.Build().Run();
     return 0;

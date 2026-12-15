@@ -1,0 +1,16 @@
+<!-- Above a tweak page's list: Gaming's note on what to expect, then each piece of advice for this PC as a fold. -->
+<UserControl x:Class="Elynt.App.Pages.PageNotes"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Elynt.App.Pages">
+    <StackPanel DataContext="{Binding Notes}">
+        <!-- Plain words rather than a card, so the list keeps its room at the narrowest window. -->
+        <TextBlock Style="{StaticResource Text.Dim}" Margin="0,0,0,8"
+                   Visibility="{Binding HasWhatToExpect, Converter={StaticResource Visible}}">
+            <Run Text="What to expect." FontWeight="SemiBold" Foreground="{StaticResource Theme.TextBody}" />
+            <Run Text="{Binding WhatToExpect, Mode=OneWay}" />
+        </TextBlock>
+        <!-- Advice the app can't act on itself; folded, so it takes one line until opened. -->
+        <local:AdviceFolds DataContext="{Binding Advice}" />
+    </StackPanel>
+</UserControl>

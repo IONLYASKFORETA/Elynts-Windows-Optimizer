@@ -3,6 +3,7 @@ using System.Windows.Threading;
 using Elynt.Core.Ipc;
 using Elynt.Core.LowLevel;
 using Elynt.Core.Sensors;
+using Elynt.Core.Tweaks;
 using Serilog;
 
 namespace Elynt.App.ViewModels;
@@ -23,12 +24,17 @@ public sealed class SensorsPageViewModel : ObservableObject
     private bool _refreshing;
 
     private readonly Func<Task> _driverChanged;
+    // Installing or removing PawnIO reports no steps, so the taskbar button's bar keeps moving until it ends.
+    private readonly LongJob? _job;
 
     /// <param name="driverChanged">Called after PawnIO is installed or removed, so readouts that depend on it (PBO) are re-read.</param>
-    public SensorsPageViewModel(Func<EnginePipeClient?> client, PawnIoReport pawnIo, SensorReport sensors, Func<Task> driverChanged)
+    /// <param name="jobs">The window's long jobs, which show an install or uninstall as a dot on Overclocking and on the taskbar button.</param>
+    public SensorsPageViewModel(Func<EnginePipeClient?> client, PawnIoReport pawnIo, SensorReport sensors, Func<Task> driverChanged,
+        LongJobs? jobs = null)
     {
         _client = client;
         _driverChanged = driverChanged;
+        _job = jobs?.For(Sections.Overclocking);
         _pawnIo = pawnIo;
         Show(sensors);
         _tick.Tick += async (_, _) => await RefreshSensorsAsync();
@@ -107,9 +113,11 @@ public sealed class SensorsPageViewModel : ObservableObject
 
         IsBusy = true;
         Message = working;
+        _job?.Start(working);
         try
         {
             var result = await command(client);
+            _job?.End(result.Succeeded);
             Log.Information("PawnIO command: {Succeeded} {Message}", result.Succeeded, result.Message);
             _pawnIo = result.Report;
             Message = result.Message;
@@ -120,7 +128,9 @@ public sealed class SensorsPageViewModel : ObservableObject
         catch (Exception ex)
         {
             Log.Warning(ex, "A PawnIO command failed");
-            Message = $"Couldn't reach the service: {ex.Message}";
+            _job?.End(succeeded: false);
+            // A lost connection already says, in full, whether anything was changed.
+            Message = ex is ServiceConnectionLostException ? ex.Message : $"Couldn't reach the service: {ex.Message}";
         }
         finally
         {

@@ -1,3 +1,4 @@
+using Elynt.Core.Drivers;
 using Elynt.Core.Journal;
 using Elynt.Core.Power;
 using Elynt.Core.Tweaks;
@@ -16,6 +17,11 @@ public class EngineTests
     private readonly InMemoryJournalStore _store = new();
     private readonly FakeRemovableApps _apps = new();
     private readonly FakeOptionalFeatures _features = new();
+    private readonly FakeNvidiaDrs _drs = new();
+    private readonly FakeIntel3dFeatures _intel = new();
+    private readonly FakeAdlx3dSettings _amd = new();
+    private readonly FakeQosPolicies _qos = new();
+    private readonly FakeMemoryCompression _memory = new();
     private FakeSystemInfo _system = new();
 
     private Engine NewEngine() => NewEngineWith(_store);
@@ -38,8 +44,16 @@ public class EngineTests
         var tweak = Catalogue.Default.Get(tweakId);
         _system = FakeSystemInfo.Fitting(tweak.Applicability);
         Seed(tweak, start);
+        var nvidia = _drs.Describe();
+        var intel = _intel.Describe();
+        var amd = _amd.Describe();
 
         CatalogueRoundTrip.Run(NewEngine(), Adapters(), tweak);
+
+        // Each driver's whole settings, profiles the app made and games' own settings included.
+        Assert.Equal(nvidia, _drs.Describe());
+        Assert.Equal(intel, _intel.Describe());
+        Assert.Equal(amd, _amd.Describe());
     }
 
     [Fact]
@@ -248,6 +262,9 @@ public class EngineTests
         ScanExclusions = _exclusions,
         // Tamper Protection off, so the Defender-off tweak's round trip can run; on a real PC the user clears it by hand.
         DefenderState = new FakeDefenderState { TamperProtectionOn = false },
+        DriverSettings = [new NvidiaDriverSettings(_drs), new IntelDriverSettings(_intel), new AmdDriverSettings(_amd)],
+        Qos = _qos,
+        MemoryCompression = _memory,
     };
 
     private Engine NewEngineWith(IJournalStore store) => new(Catalogue.Default, Adapters(), new ChangeJournal(store), "S-1-5-21-test");
@@ -264,11 +281,72 @@ public class EngineTests
         DifferentType,
     }
 
+    /// <summary>
+    /// An Intel setting starts in each form undo puts back: another value set in Intel Graphics Software (for a game,
+    /// on its own settings, which differ from all games'), a game on the settings for all games, a game on its own
+    /// settings with only another of its values set, and a game back on the settings for all games with an old value
+    /// of its own left over.
+    /// </summary>
+    private void SeedIntel(DriverSettingTarget intel, StartingState start)
+    {
+        var another = intel.Setting == IntelIgclSettings.FrameLimit ? IntelIgclSettings.LowLatency : IntelIgclSettings.FrameLimit;
+        if (start == StartingState.OtherValue)
+            _intel.SetInIntelApp(intel.Setting, intel.Value + 1, intel.Game);
+        if (start is StartingState.OtherValue or StartingState.ValuesAbsent && intel.Game is not null)
+            _intel.SetInIntelApp(another, 3, intel.Game);
+        if (start == StartingState.DifferentType && intel.Game is not null)
+        {
+            _intel.SetInIntelApp(intel.Setting, intel.Value + 2, intel.Game);
+            _intel.UseGlobalInIntelApp(intel.Game);
+        }
+    }
+
+    /// <summary>
+    /// An AMD setting starts in each form undo puts back: on in AMD Software with another value of its own (or, with
+    /// none, a setting that clashes with it on), with the driver's defaults, with every setting in its clash group on,
+    /// and off with another value of its own.
+    /// </summary>
+    private void SeedAmd(DriverSettingTarget amd, StartingState start)
+    {
+        var clashes = new AmdDriverSettings(_amd).Clashes(amd.Setting);
+        switch (start)
+        {
+            case StartingState.OtherValue when amd.Setting == AmdAdlxSettings.AntiLag:
+                _amd.SetInAmdSoftware(amd.Setting, enabled: true, AmdAdlxSettings.AntiLagNextLevel);
+                break;
+            case StartingState.OtherValue when amd.Setting == AmdAdlxSettings.FrameRateTargetControl:
+                _amd.SetInAmdSoftware(amd.Setting, enabled: true, 90);
+                break;
+            case StartingState.OtherValue when amd.Setting == AmdAdlxSettings.WaitForVerticalRefresh:
+                _amd.SetInAmdSoftware(amd.Setting, enabled: true, AmdAdlxSettings.VsyncOnUnlessAppSpecifies);
+                break;
+            case StartingState.OtherValue:
+                _amd.SetInAmdSoftware(clashes[0], enabled: true, ClashingOn(clashes[0]));
+                break;
+            case StartingState.KeysAbsent:
+                foreach (var other in clashes)
+                    _amd.SetInAmdSoftware(other, enabled: true, ClashingOn(other));
+                break;
+            case StartingState.DifferentType when amd.Setting == AmdAdlxSettings.AntiLag:
+                _amd.SetInAmdSoftware(amd.Setting, enabled: false, AmdAdlxSettings.AntiLagNextLevel);
+                break;
+            case StartingState.DifferentType when amd.Setting == AmdAdlxSettings.FrameRateTargetControl:
+                _amd.SetInAmdSoftware(amd.Setting, enabled: false, 90);
+                break;
+        }
+
+        // A setting that clashes, turned on as AMD Software turns it on: VSync by its mode.
+        int ClashingOn(uint other) => other == AmdAdlxSettings.WaitForVerticalRefresh ? AmdAdlxSettings.VsyncAlwaysOn : _amd.Get(other)!.Value;
+    }
+
     private void Seed(TweakDefinition tweak, StartingState start)
     {
-        // Apps a tweak removes start out installed, so there is something to remove and reinstall.
+        // Apps a tweak removes start out installed, so there is something to remove and reinstall; so does an app
+        // whose own settings a tweak changes, which it applies to only then.
         foreach (var step in tweak.Steps.OfType<AppRemovalStep>())
             _apps.Install(step.App.PackageName);
+        if (tweak.ForApp is { } app)
+            _apps.Install(app.PackageName);
         // Features a tweak switches start out the other way, on a PC that has them.
         foreach (var step in tweak.Steps.OfType<OptionalFeatureStep>())
             _features.Add(step.Feature, enabled: !step.Enabled);
@@ -278,15 +356,44 @@ public class EngineTests
         {
             if (target is BootSettingTarget boot)
                 _boot.Set(boot.Element, boot.Value is null ? "Yes" : "Other");
+            if (target is MemoryCompressionTarget memory)
+                _memory.Enabled = !memory.Enabled;
             if (target is DeviceTarget device)
                 _devices.Add($@"{device.HardwareId}\0", device.HardwareId, enabled: !device.Enabled);
-            if (target is PowerSettingTarget setting && start == StartingState.OtherValue)
+            // A setting the tweak sets to 0, which the fake reads for one never set, starts away from it every time.
+            if (target is PowerSettingTarget setting && (start == StartingState.OtherValue || setting.Value == 0))
             {
                 _power.SetSetting(PowerPlans.Balanced, setting.Subgroup, setting.Setting, PowerSource.Ac, 50);
                 _power.SetSetting(PowerPlans.Balanced, setting.Subgroup, setting.Setting, PowerSource.Dc, 25);
             }
             if (target is PowerPlanTarget)
                 _power.Active = start == StartingState.OtherValue ? PowerPlans.PowerSaver : PowerPlans.Balanced;
+            if (target is PowerModeTarget && start == StartingState.OtherValue)
+            {
+                _power.SetMode(PowerSource.Ac, PowerModes.BestPowerEfficiency);
+                _power.SetMode(PowerSource.Dc, PowerModes.Balanced);
+            }
+            // A driver setting starts in each form undo puts back: a value set in the NVIDIA app, no value of its own
+            // (for a game, on a profile the user made, or with no profile at all), and NVIDIA's own value.
+            // A QoS policy of the same name is already there: one with another mark, or one that only limits sending.
+            if (target is QosPolicyTarget qos && start == StartingState.OtherValue)
+                _qos.Set(qos.Policy with { Dscp = 8 }, qos.Store);
+            if (target is QosPolicyTarget qosLimit && start == StartingState.DifferentType)
+                _qos.Set(qosLimit.Policy with { Dscp = null, ThrottleBitsPerSecond = 1_000_000 }, qosLimit.Store);
+            if (target is DriverSettingTarget { Vendor: GpuVendor.Intel } intel)
+                SeedIntel(intel, start);
+            if (target is DriverSettingTarget { Vendor: GpuVendor.Amd } amd)
+                SeedAmd(amd, start);
+            if (target is DriverSettingTarget { Vendor: GpuVendor.Nvidia } driver)
+            {
+                var another = driver.Setting == NvidiaDrsSettings.FrameRateLimiter ? NvidiaDrsSettings.PrerenderLimit : NvidiaDrsSettings.FrameRateLimiter;
+                if (start == StartingState.OtherValue)
+                    _drs.SetInNvidiaApp(driver.Setting, driver.Value + 1, driver.Game);
+                if (start == StartingState.ValuesAbsent && driver.Game is not null)
+                    _drs.SetInNvidiaApp(another, 3, driver.Game);
+                if (start == StartingState.DifferentType)
+                    _drs.Predefine(driver.Setting, driver.Value + 2, driver.Game);
+            }
         }
 
         // Per-device and per-interface steps get one matching key, set up like a plain value below.

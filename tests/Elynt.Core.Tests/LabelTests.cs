@@ -112,6 +112,44 @@ public class LabelTests
         { "WebView2", new PackageTarget("Microsoft.EdgeWebView2Runtime") },
         { "closing Explorer", new ProcessTarget(@"C:\Windows\explorer.exe") },
         { "closing a System32 program", new ProcessTarget(@"c:\windows\System32\dwm.exe") },
+        // Gaming round 2 (#95, #98): security that games gain nothing from turning off, and online play.
+        { "Spectre and Meltdown mitigations off", Reg(MemoryManagement, "FeatureSettingsOverride", 3) },
+        { "Spectre and Meltdown mitigation mask", Reg(MemoryManagement, "FeatureSettingsOverrideMask", 3) },
+        { "Spectre and Meltdown settings", Reg(MemoryManagement, "FeatureSettings", 1) },
+        { "Control Flow Guard off for the whole PC", RegBinary(Kernel, "MitigationOptions", [0, 0, 0, 0, 0, 0x20, 0, 0]) },
+        { "exploit protection audit for the whole PC", RegBinary(Kernel, "MitigationAuditOptions", [0, 0, 0, 0, 0, 0, 0, 0]) },
+        { "SEHOP off", Reg(Kernel, "DisableExceptionChainValidation") },
+        { "ASLR off", Reg(MemoryManagement, "MoveImages", 0) },
+        { "DEP off", new BootSettingTarget("nx", "AlwaysOff") },
+        { "exploit protection off for one game", RegBinary(Ifeo + @"\VALORANT.exe", "MitigationOptions", [0, 0, 0, 0, 0, 0x20, 0, 0]) },
+        { "exploit protection off for one game by its full path", RegBinary(Ifeo + @"\VALORANT.exe\0", "MitigationAuditOptions", [0]) },
+        { "exploit protection off for a 32-bit game", RegBinary(@"SOFTWARE\WOW6432Node\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\game.exe", "MitigationOptions", [0]) },
+        { "exploit protection off for every program via a pattern", new RegistryPatternTarget(
+            new(RegistryRoot.LocalMachine, Ifeo + @"\*", "MitigationOptions"), new RegistryValue(RegistryValueKind.Binary, [0])) },
+        { "exploit protection settings by policy", RegString(@"SOFTWARE\Policies\Microsoft\Windows Defender ExploitGuard\Exploit Protection", "ExploitProtectionSettings", @"C:\settings.xml") },
+        { "a game started under a debugger", RegString(Ifeo + @"\VALORANT.exe", "Debugger", @"C:\Tools\hook.exe") },
+        { "IPv6 off", Reg(Tcpip6, "DisabledComponents", 0xFF) },
+        { "IPv6 off on every adapter", Reg(Tcpip6, "DisabledComponents", 0x10) },
+        { "Teredo off through IPv6's settings", Reg(Tcpip6, "DisabledComponents", 0x08) },
+        { "every IPv6 tunnel off, Teredo included", Reg(Tcpip6, "DisabledComponents", 0x01) },
+        { "IPv6 set to something that isn't a number", RegString(Tcpip6, "DisabledComponents", "255") },
+        { "Teredo off by policy", RegString(@"SOFTWARE\Policies\Microsoft\Windows\TCPIP\v6Transition", "Teredo_State", "Disabled") },
+        { "the IP Helper service, which runs Teredo", new ServiceTarget("iphlpsvc", ServiceStart.Disabled) },
+        { "Teredo off through netsh's own settings", Reg(@"SYSTEM\CurrentControlSet\Services\iphlpsvc\Teredo", "Type", 4) },
+        { "Wi-Fi AutoConfig off", new ServiceTarget("WlanSvc", ServiceStart.Disabled) },
+        { "Wi-Fi AutoConfig off via the registry", Reg(@"SYSTEM\CurrentControlSet\Services\WlanSvc", "Start", 4) },
+        { "a firewall rule that blocks a relay", new FirewallRuleTarget("Block a relay", FirewallAction.Block, null, "155.133.248.0/24") },
+        { "a firewall rule that blocks a game's servers", new FirewallRuleTarget("Pick a server", FirewallAction.Block, @"C:\Games\cs2.exe", "162.254.192.0/21") },
+        { "a block rule written straight into the registry", RegString(FirewallRules, "{0b4f1e2a-0000-4000-8000-000000000001}",
+            "v2.31|Action=Block|Active=TRUE|Dir=Out|RA4=155.133.248.0/24|Name=Block a relay|") },
+        { "a block rule written into the firewall's policy", RegString(@"SOFTWARE\Policies\Microsoft\WindowsFirewall\FirewallRules", "relay",
+            "v2.31|Action=Block|Active=TRUE|Dir=In|RA6=2602:801:f000::/40|Name=Block a relay|") },
+        { "Npcap", new DriverTarget("npcap.sys") },
+        { "WinPcap", new DriverTarget(@"C:\Windows\System32\drivers\npf.sys") },
+        { "WinDivert", new DriverTarget(@"C:\Tools\WinDivert64.sys") },
+        { "Npcap's service", new ServiceTarget("npcap", ServiceStart.System) },
+        { "WinDivert's service", new ServiceTarget("WinDivert", ServiceStart.Manual) },
+        { "Npcap's service via the registry", Reg(@"SYSTEM\CurrentControlSet\Services\npcap", "Start", 1) },
     };
 
     [Theory]
@@ -139,6 +177,18 @@ public class LabelTests
         { "a signed vendor driver", new DriverTarget("PawnIO.sys") },
         { "closing an ordinary program", new ProcessTarget(@"C:\Program Files\Discord\Discord.exe") },
         { "closing a program in a folder named like Windows", new ProcessTarget(@"C:\WindowsApps-tools\tool.exe") },
+        { "a game's priority at launch", Reg(Ifeo + @"\VALORANT.exe\PerfOptions", "CpuPriorityClass", 3) },
+        { "a game's disk priority at launch", Reg(Ifeo + @"\VALORANT.exe\PerfOptions", "IoPriority", 3) },
+        { "another memory management value", Reg(MemoryManagement, "ClearPageFileAtShutdown", 0) },
+        { "preferring IPv4 over IPv6", Reg(Tcpip6, "DisabledComponents", 0x20) },
+        { "IPv6 back to Windows' default", Reg(Tcpip6, "DisabledComponents", 0) },
+        { "Teredo on Windows' default by policy", RegString(@"SOFTWARE\Policies\Microsoft\Windows\TCPIP\v6Transition", "Teredo_State", "Default") },
+        { "a firewall rule that lets a game in", new FirewallRuleTarget("Allow a game", FirewallAction.Allow, @"C:\Games\cs2.exe", null) },
+        { "a firewall rule that blocks one program", new FirewallRuleTarget("Block an updater", FirewallAction.Block, @"C:\Tools\updater.exe", null) },
+        { "an allow rule written into the registry", RegString(FirewallRules, "allow",
+            "v2.31|Action=Allow|Active=TRUE|Dir=In|App=C:\\Games\\cs2.exe|Name=Allow a game|") },
+        { "Windows' own packet monitor", new DriverTarget("PktMon.sys") },
+        { "an ordinary network service", new ServiceTarget("SharedAccess", ServiceStart.Manual) },
     };
 
     [Theory]
@@ -304,6 +354,18 @@ public class LabelTests
 
     private static RegistryTarget Reg(string key, string name, uint value = 1) =>
         new(new RegistryLocation(RegistryRoot.LocalMachine, key, name), RegistryValue.DWord(value));
+
+    private static RegistryTarget RegString(string key, string name, string value) =>
+        new(new RegistryLocation(RegistryRoot.LocalMachine, key, name), RegistryValue.String(value));
+
+    private static RegistryTarget RegBinary(string key, string name, byte[] value) =>
+        new(new RegistryLocation(RegistryRoot.LocalMachine, key, name), new RegistryValue(RegistryValueKind.Binary, value));
+
+    private const string MemoryManagement = @"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management";
+    private const string Kernel = @"SYSTEM\CurrentControlSet\Control\Session Manager\kernel";
+    private const string Ifeo = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options";
+    private const string Tcpip6 = @"SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters";
+    private const string FirewallRules = @"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules";
 
     /// <summary>A step that only declares what it would change. The hard rules must stop it before it runs.</summary>
     private sealed record DeclaredStep(ChangeTarget Declared) : TweakStep

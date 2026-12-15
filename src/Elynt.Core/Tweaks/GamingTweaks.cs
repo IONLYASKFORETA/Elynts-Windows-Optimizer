@@ -37,6 +37,7 @@ public static class GamingTweaks
         ],
         Refresh: SessionRefresh.MouseSettings)
     {
+        Summary = "Stops Windows speeding the pointer up, so your aim matches how far your hand moves.",
         Reversibility = Reversibility.Reversible,
         Risks = RiskFlags.None,
         Applicability = Applicability.Always,
@@ -87,6 +88,7 @@ public static class GamingTweaks
             new RegistryValueStep(new(RegistryRoot.CurrentUser, @"Software\Microsoft\GameBar", "AutoGameModeEnabled"), RegistryValue.DWord(1)),
         ])
     {
+        Summary = "Keeps Game Mode on, so Windows holds back update installs and restart notifications while you play.",
         ProfileEligible = true,
         HardwareNotes = [X3dCoreParking],
     };
@@ -132,6 +134,7 @@ public static class GamingTweaks
                 RegistryValue.DWord(2)),
         ])
     {
+        Summary = "Lets the graphics card schedule its own work instead of Windows doing it on the CPU.",
         Risks = RiskFlags.NeedsReboot,
         Applicability = new(RequiresAny: HardwareTraits.NvidiaGpu | HardwareTraits.AmdGpu | HardwareTraits.IntelGpu),
         HardwareNotes = [FrameGenerationNeedsHags],
@@ -167,6 +170,7 @@ public static class GamingTweaks
                 RegistryValue.DWord(1)),
         ])
     {
+        Summary = "Lets a finer timer that a game or timer tool asks for apply to the whole PC, as before Windows 10 2004.",
         Risks = RiskFlags.NeedsReboot,
         HardwareNotes = [LaptopPower],
     };
@@ -200,7 +204,228 @@ public static class GamingTweaks
             new RegistryListItemStep(
                 new(RegistryRoot.CurrentUser, @"Software\Microsoft\DirectX\UserGpuPreferences", "DirectXUserGlobalSettings"),
                 RegistryListFormat.SemicolonPairs, "SwapEffectUpgradeEnable", "1"),
-        ]);
+        ])
+    {
+        Summary = "Gives older windowed and borderless games lower latency, variable refresh rate and Auto HDR.",
+    };
+
+    private const string UserGpuPreferences = @"Software\Microsoft\DirectX\UserGpuPreferences";
+
+    private static readonly RegistryLocation DirectXUserGlobalSettings =
+        new(RegistryRoot.CurrentUser, UserGpuPreferences, "DirectXUserGlobalSettings");
+
+    private static readonly Source GraphicsSettingsPage = new(
+        "Microsoft DirectX blog: Navigating the redesigned Graphics settings page",
+        "https://devblogs.microsoft.com/directx/navigating-the-redesigned-graphics-settings-page");
+
+    public static TweakDefinition VariableRefreshRateOn { get; } = new(
+        Id: "gaming.variable-refresh-rate-on",
+        Section: Sections.Gaming,
+        Name: "Turn on Windows' variable refresh rate",
+        WhatItDoes:
+            "Turns on Settings > System > Display > Graphics > Variable refresh rate. DirectX 11 games that run full " +
+            "screen without their own variable refresh rate support then get it from Windows, so the screen waits for " +
+            "each frame instead of tearing. Other graphics settings stored next to it are left as they are. Games pick " +
+            "it up the next time they start.",
+        Evidence:
+            "Microsoft says the switch \"enables VRR support for DirectX 11 full screen games that do not support VRR " +
+            "natively\", with FreeSync, G-SYNC and VESA Adaptive-Sync, and that it only appears with a VRR display. " +
+            "When it helps: older DirectX 11 games played full screen on a VRR monitor. Games with their own VRR " +
+            "support, DirectX 12 and Vulkan games, and windowed games aren't affected. It smooths the picture; it " +
+            "doesn't raise FPS. Where Windows stores it (VRROptimizeEnable in DirectXUserGlobalSettings) comes from " +
+            "community guides, not from Microsoft.",
+        Sources:
+        [
+            GraphicsSettingsPage,
+            new("ElevenForum: Enable or disable variable refresh rate for games in Windows 11",
+                "https://www.elevenforum.com/t/enable-or-disable-variable-refresh-rate-for-games-in-windows-11.12052"),
+        ],
+        Tier: EvidenceTier.Situational,
+        Undo:
+            "Puts back exactly the value that was there before. If you changed other graphics settings since, those are " +
+            "kept and only this one goes back.",
+        Steps: [new RegistryListItemStep(DirectXUserGlobalSettings, RegistryListFormat.SemicolonPairs, "VRROptimizeEnable", "1")])
+    {
+        Summary = "Gives older DirectX 11 games without their own variable refresh rate support VRR from Windows.",
+        Applicability = new(RequiresAll: HardwareTraits.VrrDisplay),
+    };
+
+    private const string AutoHdrWhatItDoes =
+        "Auto HDR makes DirectX 11 and 12 games that were made for ordinary screens show in HDR, with brighter " +
+        "highlights and richer colour. It changes how games look, not how fast they run, and it turns on Optimizations " +
+        "for windowed games with it.";
+
+    private const string AutoHdrEvidence =
+        "Microsoft says Auto HDR \"automatically upgrades the rendering of color in existing DirectX 10 thru DirectX 12 " +
+        "games\" on an HDR display. It is extra work for the graphics card after each frame, so it may cost a little " +
+        "FPS; no measurement was found. In Windows 11 24H2 it made some games crash or show wrong colours until a fix " +
+        "in early 2025, so keep Windows updated. When it helps: an HDR display and games with no HDR of their own, if " +
+        "you like the look. Where Windows stores it (AutoHDREnable in DirectX's graphics settings) comes from " +
+        "community guides, not from Microsoft.";
+
+    private static readonly IReadOnlyList<Source> AutoHdrSources =
+    [
+        GraphicsSettingsPage,
+        new("Microsoft Support: Optimizations for windowed games in Windows 11",
+            "https://support.microsoft.com/en-us/topic/3f006843-2c7e-4ed0-9a5e-f9389e535952"),
+        new("PCWorld: Windows 11's Auto HDR works again",
+            "https://www.pcworld.com/article/2593590/windows-11s-auto-hdr-works-again-but-you-have-to-manually-update-first.html"),
+    ];
+
+    public static TweakDefinition AutoHdrOn { get; } = new(
+        Id: "gaming.auto-hdr-on",
+        Section: Sections.Gaming,
+        Name: "Turn on Auto HDR for all games",
+        WhatItDoes:
+            AutoHdrWhatItDoes + " This turns on Settings > System > Display > HDR > Auto HDR for every game. Other " +
+            "graphics settings stored next to it are left as they are. Games pick it up the next time they start.",
+        Evidence: AutoHdrEvidence,
+        Sources: AutoHdrSources,
+        Tier: EvidenceTier.Situational,
+        Undo:
+            "Puts back exactly the value that was there before. If you changed other graphics settings since, those are " +
+            "kept and only this one goes back.",
+        Steps: [new RegistryListItemStep(DirectXUserGlobalSettings, RegistryListFormat.SemicolonPairs, "AutoHDREnable", "1")])
+    {
+        Summary = "Shows games made for ordinary screens in HDR on an HDR display: a picture setting, not a speed one.",
+        Purpose = TweakPurpose.Picture,
+        Applicability = new(RequiresAll: HardwareTraits.HdrDisplay),
+    };
+
+    public static TweakDefinition IdleGameFullSpeedOnBattery { get; } = new(
+        Id: "gaming.idle-game-full-speed-on-battery",
+        Section: Sections.Gaming,
+        Name: "Keep an idle game at full speed on battery",
+        WhatItDoes:
+            "On battery, Windows lowers a game in front to a slower, power-saving class when you haven't touched the " +
+            "keyboard or mouse for a while, such as during a cutscene or an in-game benchmark. This stops it doing that. " +
+            "Takes effect after a restart.",
+        Evidence:
+            "Microsoft documents that \"Windows may lower the QoS policy of a foreground application to Medium QoS after " +
+            "a period of user inactivity\" on battery, and that it \"should be disabled when testing on battery (for " +
+            "example, running performance benchmarks)\". It arrived in Windows 11 24H2 in 2025. Whether controller " +
+            "input counts as you being there isn't documented. When it helps: laptops and handhelds playing on battery, " +
+            "in cutscenes, benchmarks and controller play. It uses more battery. Whether it needs the restart is " +
+            "checked on a real PC before it reaches the stable channel.",
+        Sources:
+        [
+            new("Microsoft: Quality of Service", "https://learn.microsoft.com/en-us/windows/win32/procthread/quality-of-service"),
+        ],
+        Tier: EvidenceTier.Situational,
+        Undo: "Puts back exactly the value that was there before (normally it doesn't exist), then needs a restart.",
+        Steps:
+        [
+            new RegistryValueStep(
+                new(RegistryRoot.LocalMachine, @"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", "DisableUserPresenceQos"),
+                RegistryValue.DWord(1)),
+        ])
+    {
+        Summary = "Stops Windows slowing a game on battery when you haven't touched the keyboard or mouse for a while.",
+        Risks = RiskFlags.NeedsReboot,
+        Applicability = new(RequiresAny: HardwareTraits.Laptop | HardwareTraits.Handheld),
+    };
+
+    public static TweakDefinition CommunicationsDuckingOff { get; } = new(
+        Id: "gaming.communications-ducking-off",
+        Section: Sections.Gaming,
+        Name: "Stop Windows lowering game sound during voice chat",
+        WhatItDoes:
+            "Sets the Sound control panel's Communications tab to \"Do nothing\". By default, when Windows sees a voice " +
+            "call starting (Discord, in-game voice), it turns every other sound down by 80%, the game included. With " +
+            "this, the game keeps its volume. It applies to the next call.",
+        Evidence:
+            "This is about hearing the game, not FPS. Windows' default reduces other sounds by 80% when it detects " +
+            "communications audio; \"Do nothing\" is the Communications tab's own choice (UserDuckingPreference 3). " +
+            "When it helps: anyone using voice chat while they play.",
+        Sources:
+        [
+            new("Wisechecker: Disable communications ducking in Windows 11",
+                "https://wisechecker.com/disable-communications-ducking-globally-windows-11/"),
+            new("Winhance docs: Sound settings", "https://winhance.net/docs/features/optimizations/sound.html"),
+        ],
+        Tier: EvidenceTier.Situational,
+        Undo: "Puts back exactly the choice that was there before (normally none, which Windows reads as reduce by 80%).",
+        Steps:
+        [
+            new RegistryValueStep(new(RegistryRoot.CurrentUser, @"Software\Microsoft\Multimedia\Audio", "UserDuckingPreference"), RegistryValue.DWord(3)),
+        ])
+    {
+        Summary = "Keeps game sound at full volume when voice chat starts, instead of Windows turning it down by 80%.",
+    };
+
+    /// <summary>The "hotkey active" bit of Sticky Keys' and Filter Keys' flags (SKF_HOTKEYACTIVE, FKF_HOTKEYACTIVE).</summary>
+    private const uint ShortcutFlag = 0x4;
+
+    public static TweakDefinition AccessibilityShortcutsOff { get; } = new(
+        Id: "gaming.accessibility-shortcuts-off",
+        Section: Sections.Gaming,
+        Name: "Turn off the Sticky Keys and Filter Keys shortcuts",
+        WhatItDoes:
+            "Stops pressing Shift five times from opening the Sticky Keys prompt, and holding right Shift for eight " +
+            "seconds from opening the Filter Keys one. Either prompt pulls you out of a full-screen game. Sticky Keys " +
+            "and Filter Keys themselves, and their other settings, stay as they are, so you can still switch them on in " +
+            "Settings > Accessibility > Keyboard. It takes effect at once.",
+        Evidence:
+            "It fixes a real interruption in games that use Shift a lot, and has no effect on FPS. Microsoft documents " +
+            "each shortcut as one bit of the feature's settings (SKF_HOTKEYACTIVE and FKF_HOTKEYACTIVE); only that bit " +
+            "changes. When it helps: anyone who holds or taps Shift in games.",
+        Sources:
+        [
+            new("Microsoft: STICKYKEYS structure", "https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-stickykeys"),
+            new("Microsoft: FILTERKEYS structure", "https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-filterkeys"),
+        ],
+        Tier: EvidenceTier.Proven,
+        Undo:
+            "Puts back exactly the values that were there before. If you changed other accessibility settings since, " +
+            "those are kept and only the shortcuts come back.",
+        Steps:
+        [
+            // Windows' defaults when the values are missing: 510 and 126, both with the shortcut on.
+            new RegistryFlagStep(new(RegistryRoot.CurrentUser, @"Control Panel\Accessibility\StickyKeys", "Flags"), ShortcutFlag, On: false, WindowsDefault: 510),
+            new RegistryFlagStep(new(RegistryRoot.CurrentUser, @"Control Panel\Accessibility\Keyboard Response", "Flags"), ShortcutFlag, On: false, WindowsDefault: 126),
+        ],
+        Refresh: SessionRefresh.AccessibilityShortcuts)
+    {
+        Summary = "Stops the Sticky Keys and Filter Keys prompts popping up and pulling you out of a game when you hold Shift.",
+    };
+
+    public static TweakDefinition MultiplaneOverlayOff { get; } = new(
+        Id: "gaming.multiplane-overlay-off",
+        Section: Sections.Gaming,
+        Name: "Turn off multiplane overlay",
+        WhatItDoes:
+            "Turns off multiplane overlay (MPO), the display hardware feature Windows uses to put windows, video and the " +
+            "desktop on screen without the graphics card redrawing them. Only for flicker, black or white screens, or " +
+            "desktop and browser stutter, often with more than one monitor. It is a fix, not a speed tweak: the " +
+            "graphics card does that work again, which costs a little power. Takes effect after a restart.",
+        Evidence:
+            "Microsoft documents MPO as composing the screen in display hardware \"without having to involve the CPU or " +
+            "use up other system resources\". Reports of flicker and black screens with it go back to 2021, when NVIDIA " +
+            "shipped its own fix. No source claims an FPS gain. Users report that this value (DisableOverlays) works on " +
+            "current Windows 11 and that NVIDIA's older one no longer does; one says it broke variable refresh rate. " +
+            "When it helps: only on a PC with those display problems. It is checked on a real PC before it reaches the " +
+            "stable channel.",
+        Sources:
+        [
+            new("Microsoft: Multiplane overlay support",
+                "https://learn.microsoft.com/en-us/windows-hardware/drivers/display/multiplane-overlay-support"),
+            new("Neowin: Microsoft, AMD and NVIDIA are all sleeping on Windows 11 MPO display issues",
+                "https://www.neowin.net/amp/microsoft-amd-nvidia-are-all-sleeping-on-windows-11-mpo-display-issues/"),
+            new("Guru3D forums: Disabling MPO in 2025", "https://forums.guru3d.com/goto/post?id=6305178"),
+        ],
+        Tier: EvidenceTier.Situational,
+        Undo: "Puts back exactly the value that was there before (normally it doesn't exist), then needs a restart.",
+        Steps:
+        [
+            new RegistryValueStep(
+                new(RegistryRoot.LocalMachine, @"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "DisableOverlays"),
+                RegistryValue.DWord(1)),
+        ])
+    {
+        Summary = "A fix for flicker, black screens or desktop stutter, not a speed tweak: turns off multiplane overlay.",
+        Purpose = TweakPurpose.Fix,
+        Risks = RiskFlags.NeedsReboot,
+    };
 
     public static TweakDefinition UsePlatformClockRemoved { get; } = new(
         Id: "gaming.useplatformclock-removed",
@@ -225,6 +450,7 @@ public static class GamingTweaks
         Undo: "Sets useplatformclock back to exactly the value it had before, then needs a restart.",
         Steps: [new BootSettingStep("useplatformclock", null)])
     {
+        Summary = "Removes a boot setting some guides force, so Windows goes back to choosing its own faster timer.",
         Risks = RiskFlags.NeedsReboot,
     };
 
@@ -238,13 +464,17 @@ public static class GamingTweaks
         "idle power and heat. On dual-CCD Ryzen X3D CPUs it makes games slower, because core parking needs Balanced. " +
         "When it helps: desktops with stutter you can measure. Measure 1% lows before and after.";
 
+    private const string PlanHidesPowerModes =
+        "Windows' power modes only exist on the Balanced plan, so power mode Best performance stops applying while this " +
+        "plan is on.";
+
     public static TweakDefinition HighPerformancePlan { get; } = new(
         Id: "gaming.high-performance-plan",
         Section: Sections.Gaming,
         Name: "Use the High performance power plan",
         WhatItDoes:
             "Switches to Windows' High performance power plan, which keeps the CPU at higher clocks and stops it saving " +
-            "power as aggressively between bursts of work.",
+            "power as aggressively between bursts of work. " + PlanHidesPowerModes,
         Evidence: PowerPlanEvidence,
         Sources:
         [
@@ -256,6 +486,7 @@ public static class GamingTweaks
         Undo: "Switches back to exactly the plan that was active before.",
         Steps: [new PowerPlanStep(PowerPlans.HighPerformance, "High performance")])
     {
+        Summary = "Switches to the High performance power plan, which keeps the CPU at higher clocks between bursts of work.",
         ProfileEligible = true,
         HardwareNotes = [X3dCoreParking, LaptopPower],
     };
@@ -266,7 +497,8 @@ public static class GamingTweaks
         Name: "Use the Ultimate Performance power plan",
         WhatItDoes:
             "Adds Windows' hidden Ultimate Performance plan and switches to it. It goes further than High performance, " +
-            "removing the small delays of fine-grained power management. Microsoft made it for workstations, not games.",
+            "removing the small delays of fine-grained power management. Microsoft made it for workstations, not games. " +
+            PlanHidesPowerModes,
         Evidence: PowerPlanEvidence,
         Sources:
         [
@@ -282,8 +514,49 @@ public static class GamingTweaks
             new PowerPlanStep(PowerPlans.ElyntUltimatePerformance, "Ultimate Performance", PowerPlans.UltimatePerformanceTemplate),
         ])
     {
+        Summary = "Adds Windows' hidden Ultimate Performance power plan, made for workstations, and switches to it.",
         ProfileEligible = true,
         HardwareNotes = [X3dCoreParking, LaptopPower],
+    };
+
+    /// <summary>Only one power plan can be active, so the two plans are one pick-one row.</summary>
+    public static ChoiceGroup PowerPlanChoice { get; } = new(
+        Id: "gaming.power-plan",
+        Name: "Power plan",
+        Summary: "Which plan Windows runs. High performance keeps the CPU at full speed sooner.",
+        DefaultLabel: "Windows default",
+        Options: [new(HighPerformancePlan.Id, "High performance"), new(UltimatePerformancePlan.Id, "Ultimate")]);
+
+    public static TweakDefinition BestPerformancePowerMode { get; } = new(
+        Id: "gaming.best-performance-power-mode",
+        Section: Sections.Gaming,
+        Name: "Power mode: Best performance",
+        WhatItDoes:
+            "Sets Windows' power mode (Settings > System > Power & battery > Power mode) to Best performance, plugged in " +
+            "and on battery, on top of the Balanced plan. Windows stops power throttling for every app and favours speed " +
+            "over saving power; on a laptop the maker can raise its own power limits with it. It takes effect at once. " +
+            "The plan stays Balanced, so Ryzen X3D core parking keeps working. Power modes only exist on the Balanced " +
+            "plan: with the power plan set to High performance or Ultimate, this doesn't apply.",
+        Evidence:
+            "Microsoft documents the power slider as overlays on the Balanced plan, and says that in Best performance " +
+            "all apps are opted out of power throttling. No reputable FPS test was found, and on laptops the effect " +
+            "depends on each maker's settings. When it helps: laptops, and desktops on the Balanced plan, in CPU-limited " +
+            "games. It costs battery and heat. A game held back by the graphics card won't gain. Microsoft documents no " +
+            "supported way for an app to set it, so it is checked on a real PC before it reaches the stable channel.",
+        Sources:
+        [
+            new("Microsoft: Customize the Windows performance power slider",
+                "https://learn.microsoft.com/en-us/windows-hardware/customize/desktop/customize-power-slider"),
+            new("Windows blog: Introducing Power Throttling",
+                "https://blogs.windows.com/windowsexperience/2017/04/18/introducing-power-throttling/"),
+        ],
+        Tier: EvidenceTier.Situational,
+        Undo: "Puts back exactly the power mode that was set before, plugged in and on battery.",
+        Steps: [new PowerModeStep(PowerModes.BestPerformance)])
+    {
+        Summary = "Sets Windows' power slider to its top setting while keeping the Balanced plan; takes effect at once.",
+        ProfileEligible = true,
+        HardwareNotes = [LaptopPower],
     };
 
     public static PerGameTweak FullscreenOptimizationsOff { get; } = new(
@@ -309,7 +582,10 @@ public static class GamingTweaks
             Undo:
                 "Puts back exactly what the game's compatibility settings were. If you changed other compatibility " +
                 "settings since, those are kept.",
-            Steps: []),
+            Steps: [])
+        {
+            Summary = "Runs one game in true exclusive fullscreen instead of Windows' optimized borderless mode.",
+        },
         exePath =>
         [
             new RegistryListItemStep(
@@ -317,12 +593,98 @@ public static class GamingTweaks
                 RegistryListFormat.CompatibilityLayers, "DISABLEDXMAXIMIZEDWINDOWEDMODE", null),
         ]);
 
+    /// <summary>
+    /// One game's graphics settings: Windows keeps them in a value named after the game's .exe, as a list of items
+    /// (GPU choice, Auto HDR), so each per-game tweak sets only its own item.
+    /// </summary>
+    private static RegistryLocation GameGraphicsSettings(string exePath) => new(RegistryRoot.CurrentUser, UserGpuPreferences, exePath);
+
+    public static PerGameTweak GpuPreferenceHighPerformance { get; } = new(
+        new TweakDefinition(
+            Id: "gaming.gpu-preference-high-performance",
+            Section: Sections.Gaming,
+            Name: "Run a game on the graphics card",
+            WhatItDoes:
+                "Sets one game's choice in Settings > System > Display > Graphics to \"High performance\", so Windows " +
+                "runs it on the graphics card instead of the integrated graphics. Choose the game's .exe; its other " +
+                "graphics settings are kept. The game picks it up the next time it starts.",
+            Evidence:
+                "On a PC with two GPUs, Windows decides which one each game runs on, and NVIDIA says Windows' choice " +
+                "overrides the NVIDIA Control Panel. Windows sometimes leaves a game on the integrated graphics, which is " +
+                "many times slower. The value follows DirectX's documented GPU preference, where 2 means high " +
+                "performance. When it helps: laptops with integrated and dedicated graphics, and desktops with two " +
+                "GPUs, for a game that runs on the wrong one. With one GPU it does nothing.",
+            Sources:
+            [
+                GraphicsSettingsPage,
+                new("NVIDIA Control Panel help: Setting the preferred graphics processor",
+                    "https://www.nvidia.com/content/Control-Panel-Help/vLatest/en-us/mergedProjects/nv3d/Setting_the_preferred_graphics_processor.htm"),
+                new("Microsoft: DXGI_GPU_PREFERENCE",
+                    "https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_6/ne-dxgi1_6-dxgi_gpu_preference"),
+            ],
+            Tier: EvidenceTier.Proven,
+            Undo:
+                "Puts back exactly the GPU choice the game had (usually \"Let Windows decide\"). Its other graphics " +
+                "settings are kept.",
+            Steps: [])
+        {
+            Summary = "Makes Windows run the games you pick on the graphics card, not the integrated graphics.",
+            Applicability = new(RequiresAll: HardwareTraits.MultipleGpus),
+        },
+        exePath => [new RegistryListItemStep(GameGraphicsSettings(exePath), RegistryListFormat.SemicolonPairs, "GpuPreference", "2")]);
+
+    public static PerGameTweak AutoHdrForGame { get; } = new(
+        new TweakDefinition(
+            Id: "gaming.auto-hdr-for-game",
+            Section: Sections.Gaming,
+            Name: "Turn on Auto HDR for a game",
+            WhatItDoes:
+                AutoHdrWhatItDoes + " This turns it on for one game in Settings > System > Display > Graphics. Choose " +
+                "the game's .exe; its other graphics settings are kept. The game picks it up the next time it starts.",
+            Evidence: AutoHdrEvidence + " Which value Windows writes for one game is not confirmed yet.",
+            Sources: AutoHdrSources,
+            Tier: EvidenceTier.Situational,
+            Undo: "Puts back exactly the Auto HDR choice the game had. Its other graphics settings are kept.",
+            Steps: [])
+        {
+            Summary = "Shows one game in HDR on an HDR display: a picture setting, not a speed one.",
+            Purpose = TweakPurpose.Picture,
+            Applicability = new(RequiresAll: HardwareTraits.HdrDisplay),
+        },
+        exePath => [new RegistryListItemStep(GameGraphicsSettings(exePath), RegistryListFormat.SemicolonPairs, "AutoHDREnable", "1")]);
+
     /// <summary>Tweaks applied one game at a time.</summary>
-    public static IReadOnlyList<PerGameTweak> PerGame { get; } = [FullscreenOptimizationsOff];
+    public static IReadOnlyList<PerGameTweak> PerGame { get; } = [FullscreenOptimizationsOff, GpuPreferenceHighPerformance, AutoHdrForGame];
+
+    /// <summary>Windows has no documented switch for Xbox mode, so the app can only point to it (#95).</summary>
+    public static Advice XboxModeAdvice { get; } = new(
+        Id: "gaming.xbox-mode",
+        Section: Sections.Gaming,
+        Title: "Try Xbox mode",
+        Text:
+            "Xbox mode is Windows' full-screen Xbox home for games. It shows your library and recent games and keeps " +
+            "background apps and notifications out of the way, which leaves a little more memory and CPU for the game. " +
+            "On a handheld or a PC with 16 GB of memory or less, that can matter. Turn it on from the Xbox app or the " +
+            "Game Bar (press Windows + G). The app can't switch it for you: Windows has no documented way to.",
+        Sources:
+        [
+            new("Windows blog: Xbox mode rolls out to Windows 11 PCs (30 April 2026)",
+                "https://blogs.windows.com/windowsexperience/2026/04/30/windows-11-pc-gamers-xbox-mode-rolls-out-and-rog-xbox-ally-updates-include-auto-sr-preview/"),
+            new("ASUS ROG: How to enable Xbox mode to reduce RAM usage",
+                "https://rog.asus.com/me-en/articles/guides/how-to-enable-xbox-mode-to-reduce-ram-usage-when-gaming-on-windows/"),
+        ])
+    {
+        Applicability = new(RequiresAny: HardwareTraits.Handheld | HardwareTraits.LowMemory),
+    };
+
+    /// <summary>The Gaming page's advice, in the order it shows.</summary>
+    public static IReadOnlyList<Advice> Advice { get; } = [XboxModeAdvice];
 
     public static IReadOnlyList<TweakDefinition> All { get; } =
     [
         WindowedGamesOptimizationsOn, EnhancePointerPrecisionOff, UsePlatformClockRemoved, HighPerformancePlan,
-        UltimatePerformancePlan, GlobalTimerResolution, HardwareGpuSchedulingOn, GameModeOn,
+        UltimatePerformancePlan, BestPerformancePowerMode, GlobalTimerResolution, HardwareGpuSchedulingOn, GameModeOn,
+        VariableRefreshRateOn, AutoHdrOn, IdleGameFullSpeedOnBattery, CommunicationsDuckingOff, AccessibilityShortcutsOff,
+        MultiplaneOverlayOff,
     ];
 }

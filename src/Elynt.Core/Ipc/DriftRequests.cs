@@ -10,6 +10,8 @@ public sealed record GetDriftSettingsRequest : EngineRequest;
 
 public sealed record SetAutoReapplyRequest(bool Enabled) : EngineRequest;
 
+public sealed record DriverSettingsChangesRequest : EngineRequest;
+
 /// <summary>The drift commands' side of the UI's client.</summary>
 public sealed partial class EnginePipeClient
 {
@@ -24,4 +26,8 @@ public sealed partial class EnginePipeClient
 
     public async Task<DriftSettings> SetAutoReapplyAsync(bool enabled, CancellationToken cancellation = default) =>
         (await SendAsync(new SetAutoReapplyRequest(enabled), cancellation)).DriftSettings ?? throw Missing("drift settings");
+
+    /// <summary>How many changes the graphics drivers have reported to their settings; when it goes up, check for drift.</summary>
+    public async Task<long> DriverSettingsChangesAsync(CancellationToken cancellation = default) =>
+        (await SendAsync(new DriverSettingsChangesRequest(), cancellation)).DriverSettingsChanges ?? throw Missing("driver settings changes");
 }

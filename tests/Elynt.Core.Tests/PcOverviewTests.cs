@@ -117,6 +117,74 @@ public class PcOverviewTests
     }
 
     [Fact]
+    public void Showing_the_overview_again_does_not_read_every_tweak_again()
+    {
+        var engine = EngineFor(Tweak("test.one"), Tweak("test.two"));
+        engine.GetPcOverview();
+        var readsBefore = _registry.Reads;
+
+        var again = engine.GetPcOverview();
+
+        Assert.Equal(readsBefore, _registry.Reads);
+        Assert.Equal((0, 2), (again.TweaksOn, again.TweaksApplicable));
+    }
+
+    [Fact]
+    public void A_change_made_since_the_last_overview_is_counted()
+    {
+        var reboot = Tweak("test.reboot") with { Risks = RiskFlags.NeedsReboot };
+        var engine = EngineFor(reboot, Tweak("test.off"));
+        engine.GetPcOverview();
+
+        engine.Apply(reboot.Id);
+        var after = engine.GetPcOverview();
+
+        Assert.Equal((1, 1), (after.TweaksOn, after.PendingReboots));
+        Assert.Equal(new SectionCount(Sections.Gaming, On: 1, Total: 2), after.Sections.Single(s => s.Section == Sections.Gaming));
+    }
+
+    [Fact]
+    public void A_change_made_from_another_connection_is_counted()
+    {
+        var on = Tweak("test.on");
+        var window = EngineFor(on, Tweak("test.off"));
+        window.GetPcOverview();
+        // A profile, the drift re-apply or the tray: the service gives each connection its own Engine on one journal.
+        var tray = EngineFor(on, Tweak("test.off"));
+
+        tray.Apply(on.Id);
+
+        Assert.Equal(1, window.GetPcOverview().TweaksOn);
+    }
+
+    [Fact]
+    public void The_hardware_is_read_once_however_often_the_overview_is_shown()
+    {
+        var hardware = new FakeHardwareInfo();
+        var engine = EngineOn(new SystemAdapters(_registry, _system, hardware));
+        engine.GetPcOverview();
+
+        engine.Apply("test.plain");
+        var again = engine.GetPcOverview();
+
+        Assert.Equal(1, hardware.Reads);
+        Assert.Equal("13th Gen Intel(R) Core(TM) i7-13700K", again.Hardware.Cpu);
+    }
+
+    [Fact]
+    public void Hardware_that_could_not_be_read_is_tried_again_next_time()
+    {
+        var hardware = new FakeHardwareInfo { Fail = new IOException("No SMBIOS table yet.") };
+        var engine = EngineOn(new SystemAdapters(_registry, _system, hardware));
+        engine.GetPcOverview();
+        hardware.Fail = null;
+
+        var again = engine.GetPcOverview();
+
+        Assert.Equal("13th Gen Intel(R) Core(TM) i7-13700K", again.Hardware.Cpu);
+    }
+
+    [Fact]
     public void Describes_the_board_CPU_GPUs_and_memory()
     {
         var hardware = new FakeHardwareInfo

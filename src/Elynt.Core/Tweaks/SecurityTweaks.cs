@@ -47,6 +47,7 @@ public static class SecurityTweaks
             new RegistryValueStep(new(RegistryRoot.LocalMachine, HvciKey, "Enabled"), RegistryValue.DWord(0)),
         ])
     {
+        Summary = "Turns off a Windows security protection that can cost FPS, though VALORANT and League of Legends need it.",
         Risks = RiskFlags.SecurityRisk | RiskFlags.NeedsReboot,
         AntiCheat =
         [
@@ -84,6 +85,7 @@ public static class SecurityTweaks
             Undo: "Removes the folder from the exclusions again, unless it was already excluded before the app added it.",
             Steps: [])
         {
+            Summary = "Stops Microsoft Defender scanning one game's folder, for smoother loading but less protection there.",
             Risks = RiskFlags.SecurityRisk,
             ProfileEligible = false,
         },
@@ -137,11 +139,13 @@ public static class SecurityTweaks
             PolicyOne(RealTimeKey, "DisableScanOnRealtimeEnable"),
         ])
     {
+        Summary = "Turns off Microsoft Defender's real-time antivirus, so nothing scans your files unless you run another one.",
         Risks = RiskFlags.SecurityRisk | RiskFlags.NeedsReboot,
         ApplyWarning =
             "This turns Microsoft Defender's real-time antivirus off. Your PC will have no antivirus scanning unless " +
             "you have installed another one. Only do this if you have chosen to run a different antivirus or you " +
             "understand the risk. You can turn Defender back on here with one click at any time.",
+        ConfirmButton = "Turn off Defender",
         Guard = TamperProtectionGuard.Instance,
         ProfileEligible = false,
     };

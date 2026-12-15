@@ -14,6 +14,13 @@ public sealed record DriftState(
     IReadOnlyDictionary<string, UnsupportedMark> Unsupported)
 {
     public static DriftState Initial { get; } = new(null, false, new Dictionary<string, UnsupportedMark>());
+
+    /// <summary>
+    /// Each graphics card and its driver's version at the last check. A driver install changes it, which makes the
+    /// next check a full one that re-reads every driver setting. Null before the first check, and in files from
+    /// before it was kept.
+    /// </summary>
+    public string? LastGraphicsDrivers { get; init; }
 }
 
 public interface IDriftStore

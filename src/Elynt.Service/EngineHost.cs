@@ -2,6 +2,7 @@ using System.IO.Pipes;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using Elynt.Core;
+using Elynt.Core.Checks;
 using Elynt.Core.Cleanup;
 using Elynt.Core.Drivers;
 using Elynt.Core.Games;
@@ -32,11 +33,19 @@ internal sealed class EngineHost(
     Elynt.Core.Drift.IDriftStore driftStore,
     IProfileStore profiles,
     ProfileNotes profileNotes,
+    Elynt.Core.Measuring.ISessionStore sessions,
+    Elynt.Core.Measuring.LiveFeed live,
     WindowsProcesses processes,
     WindowsTimerResolution timer,
     ProfileHost profileHost,
     Elynt.Core.CommandLane commandLane,
     NvmlLibrary nvml,
+    IReadOnlyList<IDriverSettings> driverSettings,
+    AdlxGpuTuning adlx,
+    IgclGpuTuning igcl,
+    IPlayCheckStore playChecks,
+    Elynt.Core.Connection.NetworkAdapters network,
+    Elynt.Core.Measuring.IThisPcStore thisPc,
     ILoggerFactory loggers) : BackgroundService
 {
     private readonly ISystemInfo _systemInfo = new WindowsSystemInfo();
@@ -47,6 +56,7 @@ internal sealed class EngineHost(
     private readonly WindowsFileSignatures _signatures = new();
     private readonly JsonFileKnownStartupItems _knownStartupItems = new(ServicePaths.KnownStartupItems);
     private readonly WindowsDevices _pnpDevices = new();
+    private readonly WindowsCpuSets _cpuSets = new();
 
     /// <summary>Shared by every vendor's latest-driver lookup.</summary>
     private static readonly HttpClient LookupClient = new() { Timeout = TimeSpan.FromSeconds(20) };
@@ -92,6 +102,20 @@ internal sealed class EngineHost(
     private readonly WindowsPowerPlans _power = new();
     private readonly WindowsScanExclusions _scanExclusions = new();
     private readonly WindowsDefenderState _defenderState = new();
+    private readonly WindowsQosPolicies _qos = new();
+    private readonly WindowsDisks _disks = new();
+    // Windows' log of each start, read for This PC's boot time each time the window asks for its report.
+    private readonly WindowsBootEvents _bootEvents = new();
+
+    // Each vendor's driver, read for the PC checks' Resizable BAR and PCIe slot. NVIDIA's BAR1 rule stays off until it
+    // passes on a real PC, so NVIDIA cards say can't tell for Resizable BAR.
+    private readonly IReadOnlyList<IGpuLinks> _gpuLinks = [new NvidiaGpuLinks(nvml), adlx, igcl];
+    private readonly IDismissalStore _checkDismissals = new JsonFileDismissalStore(ServicePaths.Checks);
+    private readonly ITestResultStore _testResults = new JsonFileTestResultStore(ServicePaths.CheckTests);
+
+    // The driver latency test's kernel trace. Its long job takes turns with every other in the service's long-job lane,
+    // so one trace runs at a time for the whole PC.
+    private readonly KernelLatencyEvents _kernelLatency = new(loggers.CreateLogger<KernelLatencyEvents>());
     private bool _firstPipe = true;
 
     // One "check and install now" for the whole PC, so any app window can follow its progress.
@@ -167,6 +191,13 @@ internal sealed class EngineHost(
                 Power = _power,
                 ScanExclusions = _scanExclusions,
                 DefenderState = _defenderState,
+                Qos = _qos,
+                Disks = _disks,
+                GpuLinks = _gpuLinks,
+                // The play sessions' network adapters, for Check my connection, the bufferbloat test and the Wi-Fi check.
+                Network = network,
+                KernelLatency = _kernelLatency,
+                BootEvents = _bootEvents,
                 Services = _services,
                 Devices = _devices,
                 PnpDevices = _pnpDevices,
@@ -174,11 +205,14 @@ internal sealed class EngineHost(
                     new WindowsStartupSources(sid), _tasks, _signatures, new WindowsStartupImpactLog(sid), _knownStartupItems),
                 Apps = new WindowsRemovableApps(identity!, loggers.CreateLogger<WindowsRemovableApps>()),
                 Features = new WindowsOptionalFeatures(),
+                MemoryCompression = new WindowsMemoryCompression(),
                 Processes = processes,
                 Timer = timer,
+                CpuSets = _cpuSets,
                 PawnIo = _pawnIo,
                 Sensors = _sensors,
                 DriverCleaning = _driverCleaning,
+                DriverSettings = driverSettings,
             },
             journal,
             sid,
@@ -192,6 +226,12 @@ internal sealed class EngineHost(
             windowsUpdate: _windowsUpdate,
             driftStore: driftStore,
             profiles: profiles,
-            profileNotes: profileNotes);
+            profileNotes: profileNotes,
+            sessions: sessions,
+            checkDismissals: _checkDismissals,
+            live: live,
+            playChecks: playChecks,
+            testResults: _testResults,
+            thisPc: thisPc);
     }
 }

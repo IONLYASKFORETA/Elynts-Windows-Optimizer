@@ -11,6 +11,38 @@ public enum Reversibility
     Destructive,
 }
 
+/// <summary>
+/// What a tweak is for, when it isn't speed. It shows as a label, so nobody takes a picture setting or a fix for a
+/// speed tweak.
+/// </summary>
+public enum TweakPurpose
+{
+    /// <summary>Speed, smoothness or input: the usual case, shown with no label.</summary>
+    Speed,
+    /// <summary>Changes how games look, not how fast they run (Auto HDR).</summary>
+    Picture,
+    /// <summary>A fix for a problem some PCs have (flicker, black screens), not a speed tweak to try on every PC.</summary>
+    Fix,
+    /// <summary>Makes a laptop's battery last longer while games run, rather than making them faster (Endurance Gaming).</summary>
+    Battery,
+    /// <summary>Saves power and keeps the graphics card cooler and quieter, at some frame rate (Radeon Chill).</summary>
+    PowerAndHeat,
+}
+
+/// <summary>
+/// When a change reaches what it changes, where that isn't straight away (or after a restart, which
+/// <see cref="RiskFlags.NeedsReboot"/> says). It shows as a label.
+/// </summary>
+public enum TakesEffect
+{
+    /// <summary>Straight away, or after a restart for a tweak that needs one: the usual case, shown with no label.</summary>
+    Usual,
+    /// <summary>A game picks it up the next time it starts, as the graphics driver reads its settings then.</summary>
+    NextGameStart,
+    /// <summary>OneDrive picks it up the next time it starts, as it reads its policies then (its bandwidth caps).</summary>
+    OneDriveRestart,
+}
+
 /// <summary>Risks shown on every tweak they apply to. Anti-cheat conflicts are listed separately, by anti-cheat.</summary>
 [Flags]
 public enum RiskFlags
@@ -67,6 +99,23 @@ public enum HardwareTraits
     DualCcdX3dCpu = 1 << 6,
     /// <summary>A GPU that can run DLSS Frame Generation (NVIDIA RTX 40 or 50 series), which needs HAGS.</summary>
     FrameGenerationGpu = 1 << 7,
+    /// <summary>A connected display that can do variable refresh rate (FreeSync, G-SYNC Compatible, HDMI VRR).</summary>
+    VrrDisplay = 1 << 8,
+    /// <summary>A connected display that can show HDR.</summary>
+    HdrDisplay = 1 << 9,
+    /// <summary>
+    /// Two GPUs or more (a laptop's integrated and dedicated graphics, or two cards), so Windows chooses which one
+    /// each game runs on.
+    /// </summary>
+    MultipleGpus = 1 << 10,
+    /// <summary>A handheld gaming PC (ROG Ally, Legion Go, Steam Deck and the like). It has a battery, so it is a laptop too.</summary>
+    Handheld = 1 << 11,
+    /// <summary>16 GB of memory or less, where what runs beside a game matters most.</summary>
+    LowMemory = 1 << 12,
+    /// <summary>An Intel Core Ultra processor, whose built-in Arc graphics Intel Graphics Software can give more shared memory.</summary>
+    CoreUltraCpu = 1 << 13,
+    /// <summary>A Wi-Fi adapter, so the power plan's Wi-Fi power saving matters.</summary>
+    WifiAdapter = 1 << 14,
 }
 
 /// <summary>A warning shown on a tweak only when this PC has all of <paramref name="When"/>.</summary>
@@ -128,6 +177,13 @@ public sealed record Applicability(
             HardwareTraits.IntelCpu => "an Intel CPU",
             HardwareTraits.DualCcdX3dCpu => "a dual-CCD Ryzen X3D CPU",
             HardwareTraits.FrameGenerationGpu => "an NVIDIA RTX 40 or 50 series GPU",
+            HardwareTraits.VrrDisplay => "a display with variable refresh rate (FreeSync or G-SYNC)",
+            HardwareTraits.HdrDisplay => "an HDR display",
+            HardwareTraits.MultipleGpus => "two graphics chips or cards",
+            HardwareTraits.Handheld => "a handheld gaming PC",
+            HardwareTraits.LowMemory => "16 GB of memory or less",
+            HardwareTraits.CoreUltraCpu => "an Intel Core Ultra CPU",
+            HardwareTraits.WifiAdapter => "a Wi-Fi adapter",
             _ => t.ToString(),
         }));
 }

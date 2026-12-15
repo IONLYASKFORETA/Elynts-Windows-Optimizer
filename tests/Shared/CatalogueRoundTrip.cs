@@ -37,7 +37,10 @@ public static class CatalogueRoundTrip
     }
 }
 
-/// <summary>Everything a tweak touches: registry values, boot settings and power plans.</summary>
+/// <summary>
+/// Everything a tweak touches: registry values, boot settings, power plans, power modes, driver settings, QoS policies
+/// and memory compression.
+/// </summary>
 public static class SystemSnapshot
 {
     public static IReadOnlyList<string> Take(SystemAdapters system, TweakDefinition tweak)
@@ -62,12 +65,29 @@ public static class SystemSnapshot
                         lines.Add($"power setting {setting.Setting} {source} on {active}: " +
                                   system.Power.GetSetting(active, setting.Subgroup, setting.Setting, source));
                     break;
+                case PowerModeTarget:
+                    foreach (var source in Enum.GetValues<Core.Power.PowerSource>())
+                        lines.Add($"power mode {source}: {system.Power!.GetMode(source)}");
+                    break;
                 case PowerPlanTarget plan:
                     lines.Add($"active power plan: {system.Power!.GetActive()}");
                     lines.Add($"power plan {plan.Plan}: {(system.Power.Exists(plan.Plan) ? "present" : "absent")}");
                     break;
+                case QosPolicyTarget qos:
+                    lines.Add($"QoS policy {qos.Policy.Name} in {qos.Store}: {system.Qos!.Find(qos.Policy.Name, qos.Store)?.ToString() ?? "absent"}");
+                    break;
+                case MemoryCompressionTarget:
+                    lines.Add($"memory compression: {system.MemoryCompression.IsEnabled()?.ToString() ?? "unknown"}");
+                    break;
                 case ScanExclusionTarget exclusion:
                     lines.Add($"scan exclusion {exclusion.Folder}: {(system.ScanExclusions!.Contains(exclusion.Folder) ? "present" : "absent")}");
+                    break;
+                case DriverSettingTarget driver:
+                    var settings = system.DriverSettings.Single(s => s.Vendor == driver.Vendor);
+                    lines.Add($"{driver.Vendor} driver setting {driver.Setting:X8} for {driver.Game ?? "all games"}: {settings.Read(driver.Setting, driver.Game)}");
+                    // A clash group snapshots whole: undo puts back every setting the driver switched off with it.
+                    foreach (var other in settings.Clashes(driver.Setting))
+                        lines.Add($"{driver.Vendor} driver setting {other:X8}, which clashes with it, for {driver.Game ?? "all games"}: {settings.Read(other, driver.Game)}");
                     break;
             }
         }

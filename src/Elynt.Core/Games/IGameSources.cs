@@ -33,6 +33,12 @@ public interface IGameSources
 
     /// <summary>An HKLM string value, or null when it doesn't exist.</summary>
     string? Value(string keyPath, string name);
+
+    /// <summary>
+    /// The file version recorded in an .exe (e.g. 9.11.0.2735), or null when it has none or can't be read. A game's
+    /// changes with its updates, which starts its before-and-after again.
+    /// </summary>
+    string? FileVersion(string path);
 }
 
 /// <summary>A PC with no launcher records, for engines built without a games adapter.</summary>
@@ -50,4 +56,5 @@ internal sealed class NoGameSources : IGameSources
     public IReadOnlyList<string> Directories(string directory) => [];
     public IReadOnlyList<string> SubKeys(string keyPath) => [];
     public string? Value(string keyPath, string name) => null;
+    public string? FileVersion(string path) => null;
 }

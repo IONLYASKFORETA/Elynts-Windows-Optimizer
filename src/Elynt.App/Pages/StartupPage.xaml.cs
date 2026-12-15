@@ -9,17 +9,6 @@ public partial class StartupPage : UserControl
 {
     public StartupPage() => InitializeComponent();
 
-    /// <summary>Whether a new startup item raises a tray note. Saved for this user.</summary>
-    public bool NotifyNewStartupItems
-    {
-        get => TrayNoteSettings.Current.NewStartupItems;
-        set
-        {
-            TrayNoteSettings.Current.NewStartupItems = value;
-            TrayNoteSettings.Current.Save();
-        }
-    }
-
     private StartupPageViewModel? Model => DataContext as StartupPageViewModel;
 
     private async void Refresh(object sender, RoutedEventArgs e)

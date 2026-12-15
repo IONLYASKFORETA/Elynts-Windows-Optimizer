@@ -20,10 +20,16 @@ public sealed class FakeRegistry : IRegistry
     /// <summary>Brings the registry back after <see cref="DieAfter"/>, as a restarted service would see it.</summary>
     public void Revive() => _dead = false;
 
-    public RegistryValue? GetValue(RegistryLocation location) =>
-        _keys.TryGetValue((location.Root, location.KeyPath), out var values) && values.TryGetValue(location.ValueName, out var value)
+    /// <summary>How many values were read, so a test can tell whether a command read the tweaks' settings again.</summary>
+    public int Reads { get; private set; }
+
+    public RegistryValue? GetValue(RegistryLocation location)
+    {
+        Reads++;
+        return _keys.TryGetValue((location.Root, location.KeyPath), out var values) && values.TryGetValue(location.ValueName, out var value)
             ? value
             : null;
+    }
 
     public void SetValue(RegistryLocation location, RegistryValue value)
     {

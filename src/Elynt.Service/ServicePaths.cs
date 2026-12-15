@@ -52,6 +52,31 @@ internal static class ServicePaths
     /// <summary>Per-game profiles, one file per user SID.</summary>
     public static string Profiles { get; } = Path.Combine(Root, "profiles");
 
+    /// <summary>PC check findings marked as on purpose, with the reading each was marked on. Whole-PC, like the findings.</summary>
+    public static string Checks { get; } = Path.Combine(Root, "checks.json");
+
+    /// <summary>
+    /// What the checks that run during a game found in the last game played on this PC. Whole-PC, like the findings.
+    /// </summary>
+    public static string PlayChecks { get; } = Path.Combine(Root, "play-checks.json");
+
+    /// <summary>The last result of each test the user starts on PC checks. Whole-PC, like the findings.</summary>
+    public static string CheckTests { get; } = Path.Combine(Root, "check-tests.json");
+
+    /// <summary>Play sessions, one folder per user SID: every session's numbers, and frame times for each game's last 10.</summary>
+    public static string Sessions { get; } = Path.Combine(Root, "sessions");
+
+    /// <summary>
+    /// This PC's readings: each start of Windows and the background load after each sign-in. Whole-PC, like the findings.
+    /// </summary>
+    public static string ThisPc { get; } = Path.Combine(Root, "this-pc.json");
+
+    /// <summary>The PresentMon copy the service runs, checked against its pinned hash. Users can't write here, so it can't be swapped.</summary>
+    public static string PresentMon { get; } = Path.Combine(Root, "tools", "presentmon");
+
+    /// <summary>Where the service's own files carry PresentMon, beside its .exe.</summary>
+    public static string BundledPresentMon { get; } = Path.Combine(AppContext.BaseDirectory, "tools", "presentmon");
+
     /// <summary>
     /// Creates the folders. Only SYSTEM and Administrators may write the journal; users may read it and the logs
     /// (so the app can offer "copy log"), but cannot plant or edit files there.
@@ -87,5 +112,7 @@ internal static class ServicePaths
         Directory.CreateDirectory(PawnIo);
         Directory.CreateDirectory(DriverBackups);
         Directory.CreateDirectory(Ddu);
+        Directory.CreateDirectory(Sessions);
+        Directory.CreateDirectory(PresentMon);
     }
 }

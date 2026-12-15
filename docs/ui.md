@@ -12,31 +12,80 @@ only. Spec: issue #60. Read this before changing anything under `src/Elynt.App/`
   3. `Theme/Theme.xaml`: every colour token and named style. The single source of truth for the look.
 - `MainWindow.xaml` hosts every page: a sidebar, the page, and the detail pane on the right (layout A). Pages are
   UserControls under `Pages/`, each with the window's `MainViewModel` as DataContext (code-behind reads it as `Model`).
+- `ViewModels/Sidebar.cs` lists the sidebar's pages in their groups (PLAY, WINDOWS, TOOLS) and the pinned footer: a
+  new page joins its group with one line there, and gets an icon in `Theme/PageIcon.cs`. The search box at the top
+  of the sidebar opens a page with a row selected through `MainViewModel.Open(PageTarget)`, which a link from one
+  page to a tweak, repair tool or app on another can use too.
+- While the window can't use its service (connecting, first run, setting up, unreachable, lost), a status page shows
+  in place of every page but Settings: why, in plain words, and Retry or "Set up the service", laid out like the
+  administrators-only page. Its words and button come from `ViewModels/ServiceConnection.cs`, tested in App.Tests.
+- A long job (a repair, a cleanup, a driver or app install, a test) reports to `MainViewModel.Jobs` through the
+  `LongJob` that `Jobs.For(page)` gives its view model: an orange dot on the page's sidebar item while it runs, and its
+  progress on the taskbar button, red after a failure until the page is looked at. Its page shows the job's words and
+  a `JobBar`; with no percentage, the words say the step ("Step 2 of 4: …").
 - `Theme/AccentWave.cs` moves the wave; `Theme/TitleBar.cs` paints the title bar.
+- `Assets/elynt.ico` is the app's red "E" icon (the window, taskbar, tray and Start menu). `build/gen_icon.py` draws it
+  (usage in its header). Redraw it there; never edit the .ico by hand.
 
 ## Using the theme
 
 Take colours and styles from `Theme.xaml`. When a page needs a style another page could use, add it to `Theme.xaml`
 rather than to the page's resources (CI fails on a colour outside `Theme/`).
 
-- **Colours:** `Theme.Bg` `Theme.Surface` `Theme.Surface2` `Theme.Hover` `Theme.Stroke` `Theme.StrokeStrong` `Theme.Code`
-  `Theme.Text` `Theme.TextBody` `Theme.TextDim` `Theme.TextFaint` `Theme.Red` `Theme.RedHover` `Theme.Orange`
-  `Theme.RedTint` `Theme.RedEdge` `Theme.OrangeTint` `Theme.OrangeEdge`, and `Theme.Good` for the connection dot only.
+- **Colours:** `Theme.Bg` `Theme.Surface` `Theme.Surface2` `Theme.Hover` `Theme.Stroke` `Theme.StrokeStrong`
+  `Theme.ControlEdge` (an off switch's edge) `Theme.Code` `Theme.Text` `Theme.TextBody` `Theme.TextDim` `Theme.TextFaint`
+  `Theme.Red` `Theme.RedHover` `Theme.RedText` (red text on `RedTint`) `Theme.Orange` `Theme.RedTint` `Theme.RedEdge`
+  `Theme.OrangeTint` `Theme.OrangeEdge`, and `Theme.Good` for the connection dot only. Text reads at 4.5:1 or better on
+  every background, `TextFaint` included; keep it that way.
 - **Accent wave:** `{DynamicResource Theme.AccentWave}`, always DynamicResource (AccentWave swaps in the moving brush at
-  run time; a StaticResource keeps the still one). Only on accents: switches that are on, primary buttons, meters, the
-  selected row's edge, Home's big numbers. Text, backgrounds and cards stay plain.
-- **Text:** `Text.H1` (page title, set by the window), `Text.H2`, `Text.Body`, `Text.Dim`, `Text.Label` (small-caps
-  heading: write the text in CAPITALS), `Text.Icon` (Segoe Fluent Icons glyphs), `Text.Message` (the answer to the last
-  action; takes no room while empty), `Link` (a Hyperlink).
-- **Boxes:** `Card`, `Pill`, `Pill.Warning`, `RestartPill` + `RestartPillText` (a repair tool's restart need),
-  `WarningBox` (orange: read this first), `DangerBox` (red: can't be undone), `CodeBox` (monospace).
+  run time; a StaticResource keeps the still one). Only on accents: switches that are on, meters, the selected row's
+  edge, the top strip, Home's big numbers. Button faces use its twin `Theme.ButtonWave` (through `Button.Primary`),
+  which turns a darker orange so white labels stay readable; it moves in step. Text, backgrounds and cards stay plain.
+- **Text:** `Text.H1` (page title, set by the window), `Text.H2`, `Text.PaneTitle` (the detail pane's title: the
+  selected tweak, check, test, game or change), `Text.Body` and `Text.Dim` (both wrap at the reading
+  width, held to the left), `Text.Label` (small-caps heading: write the text in CAPITALS), `Text.Icon` (Segoe Fluent
+  Icons glyphs), `Text.Lock` (the lock glyph a locked switch and a protected service show), `Text.Message` (the answer
+  to the last action; takes no room while empty), `RowStatus` (a row's own status on its right: an app's install, a
+  repair tool's run), `Link` (a Hyperlink; `LinkGlyph` styles the "opens in the browser" glyph Run at its start),
+  `SourceLink` (a source's Title and Url as a `Link` with that glyph, as the ItemTemplate of a list of sources: give the
+  list `Hyperlink.RequestNavigate="OpenLink"`, which the link's click bubbles up to), `BigNumber` (Home's tile counts and
+  the live readout's FPS, in the accent wave; set `Theme.Text` for a plain one). Nothing smaller than 12 px, Windows'
+  smallest text, glyphs included.
+- **Page:** `PageColumn` (a ContentControl around a page's content: full width up to the rows width, then held to
+  the left; see "Sizes").
+- **Boxes:** `Card`, `Pill` (sets its text to 12 px: leave the TextBlock's size unset), `Pill.Warning` (orange: a risk),
+  `Pill.Danger` (red: "Destructive", "Can't be undone"), `ReversibilityPill` + `LockPill` (a tweak's reversibility and
+  lock, danger or plain), `RestartPill` + `RestartPillText` (a repair tool's restart need), `VerdictPillTemplate` (a
+  verdict, as the template of a ContentControl showing a `VerdictPill`: "Better" in the accent wave's outline with an up
+  arrow, "Worse" orange with a down arrow, "No clear difference" plain, "Not enough play yet" dim), `RangeRow` (a
+  `RangeBar`'s likely range before and after, as the item template of its list: a game's report, a change's result in a
+  game, This PC's report), `RangeKey` (the key over those bars, as a ContentControl's template), `WarningBox` (orange:
+  read this first), `DangerBox` (red: can't be undone), `CodeBox` (monospace), `GuideFold` (an Expander as a card that
+  folds open: a BIOS guide, Gaming's advice).
 - **Lists:**
-  - `CardList`: a ListBox of `Row` cards (hover shade, red edge when selected, text wraps). Any list of things.
+  - `CardList`: a ListBox of `Row` cards (hover shade, red edge when selected, text wraps). Any list of things. On a
+    page that scrolls as one (Results' tabs, Cleanup), give the list `Template="{StaticResource NoScroller}"` so it
+    doesn't scroll by itself and the mouse wheel scrolls the page over it.
   - `CardRows` + `CardRow`: readouts inside one card, split by faint lines (sensor values, BIOS settings).
   - `Table.Header` + `Table.Row`: a table on the page (Undo history, drift). `Table.List` + `Table.ListRow` for one
     long enough to virtualise (the services).
-- **Controls:** `Switch` (a CheckBox as an on/off switch), `Button.Primary` (wave), `Button.Destructive` (red), and a
-  plain Button as the secondary form. `Meter` (thin ProgressBar, Maximum 1). `NavItem` (sidebar). Plain TextBox,
+  - `Fold`: an Expander of rows under a list, with a chevron header (Possible placebo, Home's other proven tweaks).
+    Give the Expander an `AutomationProperties.Name`, which its header takes.
+- **Controls:** `Switch` (a CheckBox as an on/off switch; give a locked one `theme:Switch.IsLocked="{Binding IsLocked}"`
+  so it shows a lock rather than fading like a busy one), `Segmented` + `Segment` (a pick-one row's choice: an
+  ItemsControl of Buttons, the chosen one in the button wave; side by side, or one under another where they don't fit), `Button.Primary` (button wave), `Button.Destructive`
+  (red), `Button.Icon` (a quiet glyph button on a row, such as the "×" that takes an app off a profile; give it an
+  `AutomationProperties.Name`, which is also its tooltip), and a plain Button as the secondary form. One strong button (primary or red) per screen at most, for the next
+  step: a rare action, or one guarded by its own confirmation (Scan, Delete, Restore everything), stays plain. When
+  the next step moves from one button to another, give each plain Button `theme:Primary.When="{Binding ...}"`, which
+  makes it `Button.Primary` while true (Drivers' Check until a newer driver is found, then Download and install).
+  `SearchBox` (a TextBox with a search glyph) for every search and filter: its `AutomationProperties.Name` is also the
+  hint text shown while it's empty, so give it one, and put the result count just under it ("12 apps"). `Meter` (thin
+  ProgressBar, Maximum 1). `JobBar` (a long job's bar, under the line that says what the job is doing: a
+  ContentControl whose Content is the page's `LongJob`; it moves while the job has no percentage and shows only while
+  the job runs). `Slider.FromDefault` (a setting's slider whose fill runs from its default point, marked on
+  the track, to its value; give it `theme:SliderFill.Origin="{Binding Default}"`); Overclocking's rows
+  (`Pages/TuningSliderRow`) pair it with a number box for an exact value. `NavItem` (sidebar). Plain TextBox,
   ComboBox, CheckBox, TabControl, ProgressBar, ScrollBar, ToolTip and ListView already match through FluentColors.xaml.
 - Dim text with `Text.Dim` or `Theme.TextDim`, never with Opacity.
 
@@ -50,6 +99,25 @@ sidebar folds to its icons and the detail pane narrows from 400 to 320.
 - Page content sits in the margin the window gives it (32,26,24,0). Row cards: Margin 0,0,0,6, Padding 16,12,
   CornerRadius 8.
 
+**One width rule** (`Theme/Widths.cs`), so no page is a thin strip on a wide screen or a wall of text:
+
+- **Rows, tables and cards stop at 1176 px** (`Widths.Rows`) and sit on the left. A page wraps its content in a
+  `ContentControl` with `Style="{StaticResource PageColumn}"`: inside its ScrollViewer when the page scrolls as one, so
+  the scroll bar stays at the page's edge (Drivers, Per-game profiles, Results, PC checks, Settings), and around the
+  whole page when its list scrolls by itself (the tweak pages, Windows Update's button included, Apps, Repair, Startup &
+  Services, Undo history).
+- **Reading text wraps at 760 px** (`Widths.Reading`): `Text.Body` and `Text.Dim` stop there wherever they sit, held to
+  the left, so a note or a guide in a wide card stays a comfortable read. Right-aligned text in those styles sets
+  `HorizontalAlignment="Right"` as well (Home's temperatures). The pages shown in place of the others (administrators
+  only, the service's status) are held to it whole.
+- **Wide card pages use a second column rather than empty space:** Home from a 1800 px page (the section cards beside
+  everything else, which stops at the rows width), Overclocking once two 760 px columns fit at 1552 px (sensors and CPU
+  tuning beside GPU tuning and the BIOS settings). Both switch in code-behind (`FitColumns`) and size their columns
+  from `Widths`.
+- **No other page widths.** `WidthRuleTests` (App.Tests) fails on a MaxWidth of 600 px or more outside `Theme/`, and on
+  a page the window shows that uses neither `PageColumn` nor `Widths`.
+- At 900 px every page is narrower than the rows width, so its rows and tables look as they did before the rule.
+
 ## Checking a change: the screenshot tour
 
 WPF can't run on Linux, so a cloud session can only compile the XAML. The real check is CI's screenshot tour
@@ -57,7 +125,8 @@ WPF can't run on Linux, so a cloud session can only compile the XAML. The real c
 sample PC or the fakes:
 
 - It opens the real window against a made-up PC (`tests/Elynt.Core.Tests/SamplePc.cs`) and shoots every page, every
-  other tab, every fold opened and the detail pane at its fullest, at 1600×1000, 900×520 and 2560×1400.
+  other tab, every fold opened and the detail pane at its fullest, at 1600×1000, 900×520 and 2560×1400. Its last
+  steps show the window without its service (first run, then the sample service stopped) and as a refused account.
 - **Any WPF binding error fails the run.** They fail silently in the app, so check every `{Binding X}` against the view
   model it reads from before pushing.
 - The pictures go to the branch `screenshots/<branch>`. Look at them:

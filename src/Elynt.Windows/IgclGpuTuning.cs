@@ -50,21 +50,31 @@ public sealed partial class IgclGpuTuning : IGpuTuningAdapter, IDisposable
         {
             var result = elynt_igcl_init();
             if (result != 0)
+            {
                 UnavailableReason = $"Intel GPU tuning isn't available: the Intel driver's control library didn't start (code 0x{result:X}). It needs an Intel Arc GPU with a current driver.";
+                _settingsUnavailable = $"Intel's driver settings can't be changed: the Intel driver's control library didn't start (code 0x{result:X}).";
+            }
             else
+            {
                 _initialized = true;
+            }
         }
         catch (DllNotFoundException)
         {
             UnavailableReason = "Intel GPU tuning isn't included in this build (the IGCL bridge is missing).";
+            _settingsUnavailable = "Intel's driver settings can't be changed: the app's bridge to Intel's driver is missing from this " +
+                                   "copy of the app. Installing the app again puts it back.";
         }
         catch (EntryPointNotFoundException)
         {
             UnavailableReason = "Intel GPU tuning isn't available: the IGCL bridge is out of date.";
+            _settingsUnavailable = "Intel's driver settings can't be changed: the app's bridge to Intel's driver is out of date. " +
+                                   "Installing the app again brings a current one.";
         }
         catch (Exception ex)
         {
             UnavailableReason = $"Intel GPU tuning isn't available: {ex.Message}";
+            _settingsUnavailable = $"Intel's driver settings can't be changed: {ex.Message}";
         }
     }
 

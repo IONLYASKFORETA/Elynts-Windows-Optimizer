@@ -1,0 +1,72 @@
+<!-- The selected PC check row in the detail pane: what the check read, what it can cost, the evidence, how to fix it with
+     the fix's button (and any other fixes' buttons), and "This is on purpose" (or Show again once it is dismissed). -->
+<UserControl x:Class="Elynt.App.Pages.CheckDetail"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:checks="clr-namespace:Elynt.Core.Checks;assembly=Elynt.Core">
+    <StackPanel>
+        <!-- The row's parts read the row, which is null while nothing is selected. -->
+        <StackPanel DataContext="{Binding SelectedCheck}">
+            <TextBlock Style="{StaticResource Text.PaneTitle}" Text="{Binding Title}" />
+            <TextBlock Style="{StaticResource Text.Dim}" Margin="0,4,0,0" Text="{Binding CheckName}" />
+
+            <!-- Its state, as on its row, and the part of the PC it is about. -->
+            <WrapPanel Margin="0,12,0,0">
+                <Border Style="{StaticResource Pill.Warning}" Visibility="{Binding IsFinding, Converter={StaticResource Visible}}">
+                    <TextBlock Text="{Binding StateText}" />
+                </Border>
+                <Border Style="{StaticResource Pill}" Visibility="{Binding HasPlainPill, Converter={StaticResource Visible}}">
+                    <TextBlock Text="{Binding StateText}" Foreground="{StaticResource Theme.Text}" />
+                </Border>
+                <Border Style="{StaticResource Pill}">
+                    <TextBlock Text="{Binding Area}" Foreground="{StaticResource Theme.TextDim}" />
+                </Border>
+            </WrapPanel>
+            <TextBlock Style="{StaticResource Text.Body}" Margin="0,2,0,0" Text="{Binding Line}" />
+
+            <TextBlock Style="{StaticResource Text.Label}" Text="WHAT IT READ" />
+            <TextBlock Style="{StaticResource Text.Body}" Text="{Binding WhatItRead}" />
+
+            <TextBlock Style="{StaticResource Text.Label}" Text="WHAT IT CAN COST" />
+            <TextBlock Style="{StaticResource Text.Body}" Text="{Binding CostText}" />
+            <StackPanel Visibility="{Binding HasMeasuredCost, Converter={StaticResource Visible}}">
+                <TextBlock Style="{StaticResource Text.Body}" Margin="0,6,0,0" FontWeight="SemiBold" Foreground="{StaticResource Theme.Text}"
+                           Text="{Binding MeasuredCost}" />
+                <ItemsControl ItemsSource="{Binding CostSources}" ItemTemplate="{StaticResource SourceLink}" Hyperlink.RequestNavigate="OpenLink" Margin="0,4,0,0" Focusable="False" />
+            </StackPanel>
+
+            <TextBlock Style="{StaticResource Text.Label}" Text="EVIDENCE" />
+            <TextBlock Style="{StaticResource Text.Body}" Text="{Binding Evidence}" />
+            <ItemsControl ItemsSource="{Binding Sources}" ItemTemplate="{StaticResource SourceLink}" Hyperlink.RequestNavigate="OpenLink" Margin="0,6,0,0" Focusable="False" />
+
+            <TextBlock Style="{StaticResource Text.Label}" Text="HOW TO FIX IT" />
+            <TextBlock Style="{StaticResource Text.Body}" Text="{Binding HowToFix}" />
+            <WrapPanel Margin="0,12,0,0">
+                <Button Style="{StaticResource Button.Primary}" Content="{Binding FixButton}" Click="Fix" Margin="0,0,8,8"
+                        AutomationProperties.Name="{Binding FixButton}" Visibility="{Binding CanFix, Converter={StaticResource Visible}}" />
+                <!-- The other fixes, plain, after the main one: one strong button per screen. -->
+                <ItemsControl ItemsSource="{Binding MoreFixes}" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type checks:FixView}">
+                            <Button Content="{Binding Button}" Click="FixWith" Padding="12,4" Margin="0,0,8,8"
+                                    AutomationProperties.Name="{Binding Button}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button Content="This is on purpose" Click="Dismiss" Padding="12,4" Margin="0,0,8,8"
+                        Visibility="{Binding CanDismiss, Converter={StaticResource Visible}}" />
+                <Button Content="Show again" Click="ShowAgain" Padding="12,4" Margin="0,0,8,8"
+                        Visibility="{Binding IsDismissed, Converter={StaticResource Visible}}" />
+            </WrapPanel>
+            <TextBlock Style="{StaticResource Text.Dim}" Visibility="{Binding CanDismiss, Converter={StaticResource Visible}}"
+                       Text="This is on purpose moves the finding under Dismissed, for every account on this PC. It comes back if what the check reads changes." />
+        </StackPanel>
+
+        <TextBlock Style="{StaticResource Text.Message}" Margin="0,10,0,0" Text="{Binding CheckMessage}" />
+    </StackPanel>
+</UserControl>

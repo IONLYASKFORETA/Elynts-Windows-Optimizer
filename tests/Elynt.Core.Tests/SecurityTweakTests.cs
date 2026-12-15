@@ -219,12 +219,56 @@ public class SecurityTweakTests
     }
 
     [Fact]
-    public void The_Tamper_Protection_guide_points_to_the_Windows_Security_repair_by_the_name_the_Repair_page_shows()
+    public void The_Tamper_Protection_guide_lists_its_steps_in_order_and_links_the_first_to_the_Windows_Security_repair()
     {
+        _defender.TamperProtectionOn = true;
         var repair = Assert.Single(Repair.RepairCatalogue.Default.Tools, t => t.Id == Repair.RepairToolIds.WindowsSecurityApp);
 
-        Assert.Contains("blank white window", Security.TamperProtectionGuard.Guide);
-        Assert.Contains($"\"{repair.Name}\"", Security.TamperProtectionGuard.Guide);
+        var guide = NewEngine().ListTweaks().Single(t => t.Id == SecurityTweaks.DefenderOff.Id).BlockGuide!;
+
+        Assert.StartsWith("Turn off Tamper Protection first, by hand, in Windows Security.", guide.Reason);
+        Assert.Equal(
+            [
+                "Open Windows Security: press Start, type \"Windows Security\" and open it.",
+                "Go to Virus & threat protection.",
+                "Under \"Virus & threat protection settings\", click Manage settings.",
+                "Switch Tamper Protection off, and accept the Windows prompt.",
+            ],
+            guide.Steps.Select(s => s.Text));
+        // The repair for a blank Windows Security window, by the id the Repair page selects and the name it shows.
+        var fix = guide.Steps[0].Fix!;
+        Assert.Equal((repair.Id, repair.Name), (fix.ToolId, fix.ToolName));
+        Assert.Contains("blank white window", fix.When);
+        Assert.All(guide.Steps.Skip(1), s => Assert.Null(s.Fix));
+        Assert.StartsWith("Then come back here and turn this on again.", guide.After);
+    }
+
+    [Fact]
+    public void Refusing_Defender_off_gives_the_same_guide_in_one_paragraph_with_its_steps_numbered()
+    {
+        _defender.TamperProtectionOn = true;
+
+        var result = NewEngine().Apply(SecurityTweaks.DefenderOff.Id, new ApplyOptions(ConfirmWarning: true));
+
+        Assert.Contains(
+            "To turn it off: 1) Open Windows Security: press Start, type \"Windows Security\" and open it. If it opens as a " +
+            "blank white window, fix that first with \"Repair the Windows Security app\" in this app's Repair section. " +
+            "2) Go to Virus & threat protection.",
+            result.Message);
+        Assert.Contains("4) Switch Tamper Protection off, and accept the Windows prompt. Then come back here", result.Message);
+        Assert.EndsWith("Nothing was changed.", result.Message);
+        Assert.Equal(result.Tweak!.BlockedReason, result.Tweak.BlockGuide!.Text);
+    }
+
+    [Fact]
+    public void When_Defender_cannot_be_read_the_guide_says_so_before_the_same_steps()
+    {
+        _defender.ReadFails = true;
+
+        var guide = NewEngine().ListTweaks().Single(t => t.Id == SecurityTweaks.DefenderOff.Id).BlockGuide!;
+
+        Assert.StartsWith("The app can't read Microsoft Defender's state on this PC", guide.Reason);
+        Assert.Equal(4, guide.Steps.Count);
     }
 
     [Fact]
@@ -248,6 +292,7 @@ public class SecurityTweakTests
         Assert.Equal(TweakState.On, result.Tweak!.State);
         Assert.True(result.Tweak.PendingReboot);
         Assert.Null(result.Tweak.BlockedReason);
+        Assert.Null(result.Tweak.BlockGuide);
     }
 
     [Fact]

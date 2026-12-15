@@ -99,6 +99,14 @@ public sealed class FakeNvml : INvml
 
     public NvmlReadings Readings(int card) => _cards[card].Readings;
 
+    public NvmlPcieLinks PcieLinks(int card) => _cards[card].PcieLinks;
+
+    public (int Generation, int Width)? CurrentPcieLink(int card) => _cards[card].CurrentPcieLink;
+
+    public NvmlBar1? Bar1(int card) => _cards[card].Bar1;
+
+    public ulong? ClocksEventReasons(int card) => _cards[card].ClocksEventReasons;
+
     private void Setter(Support support)
     {
         if (FailNextSetWith is { } code)
@@ -135,6 +143,18 @@ public sealed class FakeNvml : INvml
         public (int Min, int Max)? Lock { get; set; }
 
         public NvmlReadings Readings { get; set; } = new();
+
+        /// <summary>Its best PCIe links; none reported until set.</summary>
+        public NvmlPcieLinks PcieLinks { get; set; } = new(null, null, null);
+
+        /// <summary>Its live PCIe link; not reported until set.</summary>
+        public (int Generation, int Width)? CurrentPcieLink { get; set; }
+
+        /// <summary>Its BAR1 window and memory; not reported until set.</summary>
+        public NvmlBar1? Bar1 { get; set; }
+
+        /// <summary>Why it runs below its top clocks now, as NVML's flags; not reported until set.</summary>
+        public ulong? ClocksEventReasons { get; set; }
 
         public bool AtDefaults => PowerMilliwatts == DefaultPowerMilliwatts && CoreOffset == 0 && MemoryOffset == 0 && Lock is null;
     }

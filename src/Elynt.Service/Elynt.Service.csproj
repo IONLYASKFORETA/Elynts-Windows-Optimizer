@@ -15,6 +15,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- PresentMon, pinned by its SHA-256 in Core's PresentMonRelease; the service copies it to a folder users can't write. -->
+    <None Include="..\..\third-party\presentmon\PresentMon-2.6.0-x64.exe" Link="tools\presentmon\PresentMon-2.6.0-x64.exe" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\third-party\presentmon\LICENSE.txt" Link="tools\presentmon\LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Elynt.Core\Elynt.Core.csproj" />
     <ProjectReference Include="..\Elynt.Windows\Elynt.Windows.csproj" />
   </ItemGroup>

@@ -1,0 +1,123 @@
+<!-- The spot test in a game's report on Results: the game's running or finished test (the change, its verdict and range
+     bars once every run is done, what to do next, its runs with "Run again" on a flagged one), the hotkey and End
+     while it runs, and "Start a spot test…" with the change to pick. -->
+<UserControl x:Class="Elynt.App.Pages.SpotTestPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Elynt.App.ViewModels">
+    <Border Style="{StaticResource Card}" Padding="16,12">
+        <StackPanel>
+            <TextBlock Style="{StaticResource Text.Label}" Margin="0,0,0,6" Text="SPOT TEST" />
+
+            <!-- The game's test, which is null without one. -->
+            <StackPanel Visibility="{Binding HasTest, Converter={StaticResource Visible}}">
+                <StackPanel DataContext="{Binding Test}">
+                    <TextBlock Style="{StaticResource Text.Body}" FontWeight="SemiBold" Foreground="{StaticResource Theme.Text}"
+                               Text="{Binding Change}" />
+                    <TextBlock Style="{StaticResource Text.Dim}" Margin="0,2,0,0" Text="{Binding Status}" />
+                    <TextBlock Style="{StaticResource Text.Dim}" Margin="0,2,0,0" Text="{Binding How}" />
+
+                    <!-- Once every run is done: the verdict and why, and the runs with it off and on as range bars. -->
+                    <StackPanel Visibility="{Binding HasResult, Converter={StaticResource Visible}}">
+                        <DockPanel Margin="0,12,0,0">
+                            <ContentControl DockPanel.Dock="Left" Margin="0,0,10,0" VerticalAlignment="Top" Focusable="False"
+                                            Content="{Binding Pill}" ContentTemplate="{StaticResource VerdictPillTemplate}" />
+                            <TextBlock Style="{StaticResource Text.Body}" VerticalAlignment="Center" Text="{Binding Reason}" />
+                        </DockPanel>
+                        <StackPanel Visibility="{Binding HasRanges, Converter={StaticResource Visible}}">
+                            <!-- The heading is the key: grey with the change off, the accent wave with it on. -->
+                            <StackPanel Orientation="Horizontal" Margin="0,14,0,6">
+                                <TextBlock Style="{StaticResource Text.Label}" Margin="0" Text="OFF" />
+                                <Border Width="14" Height="6" CornerRadius="3" Margin="6,0" VerticalAlignment="Center"
+                                        Background="{StaticResource Theme.TextFaint}" />
+                                <TextBlock Style="{StaticResource Text.Label}" Margin="0" Text="AND ON" />
+                                <Border Width="14" Height="6" CornerRadius="3" Margin="6,0,0,0" VerticalAlignment="Center"
+                                        Background="{DynamicResource Theme.AccentWave}" />
+                            </StackPanel>
+                            <ItemsControl ItemsSource="{Binding Ranges}" ItemTemplate="{StaticResource RangeRow}" Focusable="False" />
+                            <TextBlock Style="{StaticResource Text.Dim}" Margin="0,6,0,0" Text="{Binding RangeNote}" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- While it runs: the next run, or the change and restart the user makes first. -->
+                    <Border Style="{StaticResource WarningBox}" Margin="0,10,0,0" Visibility="{Binding MakeTheChange, Converter={StaticResource Visible}}">
+                        <TextBlock Style="{StaticResource Text.Body}" Foreground="{StaticResource Theme.Text}" Text="{Binding Next}" />
+                    </Border>
+                    <TextBlock Style="{StaticResource Text.Body}" Margin="0,10,0,0" Foreground="{StaticResource Theme.Text}" Text="{Binding Next}"
+                               Visibility="{Binding PlainNext, Converter={StaticResource Visible}}" />
+
+                    <TextBlock Style="{StaticResource Text.Label}" Text="RUNS" />
+                    <ItemsControl ItemsSource="{Binding Runs}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:SpotRunLine}">
+                                <DockPanel Margin="0,3">
+                                    <Button DockPanel.Dock="Right" Content="Run again" Click="RunAgain" Margin="10,0,0,0" VerticalAlignment="Center"
+                                            Visibility="{Binding CanRunAgain, Converter={StaticResource Visible}}" />
+                                    <TextBlock DockPanel.Dock="Left" Width="72" Style="{StaticResource Text.Body}" Foreground="{StaticResource Theme.Text}"
+                                               Text="{Binding Name}" />
+                                    <TextBlock DockPanel.Dock="Left" Width="36" Style="{StaticResource Text.Dim}" Text="{Binding Side}" />
+                                    <Border DockPanel.Dock="Left" Style="{StaticResource Pill.Warning}" Margin="0,0,8,0" VerticalAlignment="Top"
+                                            Visibility="{Binding Flagged, Converter={StaticResource Visible}}">
+                                        <TextBlock Text="Far off" />
+                                    </Border>
+                                    <TextBlock Style="{StaticResource Text.Body}" Text="{Binding Text}" />
+                                </DockPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </StackPanel>
+
+            <!-- While the game's test runs: the hotkey, the run timing now, and End. Nothing is drawn over the game. -->
+            <StackPanel Margin="0,10,0,0" Visibility="{Binding TestRunning, Converter={StaticResource Visible}}">
+                <TextBlock Style="{StaticResource Text.Body}">
+                    <Run Text="Hotkey:" />
+                    <Run Text="{Binding Keys, Mode=OneWay}" FontWeight="SemiBold" Foreground="{StaticResource Theme.Text}" />
+                </TextBlock>
+                <TextBlock Style="{StaticResource Text.Dim}" Margin="0,4,0,0"
+                           Text="Press it in the game for each 60-second run, standing in the same spot or with the game's benchmark running. A tone marks a run's start and two its end; a low tone means it wasn't counted, and this report says why." />
+                <Border Style="{StaticResource WarningBox}" Margin="0,8,0,0" Visibility="{Binding HasHotkeyProblem, Converter={StaticResource Visible}}">
+                    <TextBlock Style="{StaticResource Text.Body}" Foreground="{StaticResource Theme.Text}" Text="{Binding HotkeyProblem}" />
+                </Border>
+                <TextBlock Style="{StaticResource Text.Body}" Margin="0,8,0,0" FontWeight="SemiBold" Foreground="{StaticResource Theme.Text}"
+                           Text="{Binding Timing}" Visibility="{Binding IsTiming, Converter={StaticResource Visible}}" />
+                <Button Content="End the spot test" Click="End" HorizontalAlignment="Left" Margin="0,10,0,0" />
+            </StackPanel>
+
+            <!-- Another game's test is running, so this one can't start. -->
+            <TextBlock Style="{StaticResource Text.Dim}" Margin="0,10,0,0" Text="{Binding RunningElsewhere}"
+                       Visibility="{Binding HasRunningElsewhere, Converter={StaticResource Visible}}" />
+
+            <!-- No test is running: what a spot test is, and how to start one. -->
+            <StackPanel Visibility="{Binding CanStart, Converter={StaticResource Visible}}">
+                <TextBlock Style="{StaticResource Text.Dim}" Margin="0,4,0,0"
+                           Text="Try one change in one spot of the game: a minute at a time, with the change off and on in turn, each run started with a hotkey in the game." />
+                <Button Content="Start a spot test…" Click="Pick" HorizontalAlignment="Left" Margin="0,10,0,0" />
+            </StackPanel>
+
+            <!-- Picking the change to try. -->
+            <StackPanel Visibility="{Binding Picking, Converter={StaticResource Visible}}">
+                <TextBlock Style="{StaticResource Text.Body}" Margin="0,4,0,0"
+                           Text="Pick the change to try. It must be off now: the test compares runs with it off and with it on." />
+                <ComboBox Margin="0,8,0,0" ItemsSource="{Binding Changes}" SelectedItem="{Binding SelectedChange}"
+                          AutomationProperties.Name="Change to try">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:SpotChangeRow}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Text.Body}" Foreground="{StaticResource Theme.Text}" Text="{Binding Name}" />
+                                <TextBlock Style="{StaticResource Text.Dim}" Text="{Binding Where}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBlock Style="{StaticResource Text.Dim}" Margin="0,6,0,0" Text="{Binding SelectedChange.How, FallbackValue=''}" />
+                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                    <Button Style="{StaticResource Button.Primary}" Content="Start the spot test" Click="Start" />
+                    <Button Content="Cancel" Click="Cancel" Margin="8,0,0,0" />
+                </StackPanel>
+            </StackPanel>
+
+            <TextBlock Style="{StaticResource Text.Message}" Margin="0,10,0,0" Text="{Binding Message}" />
+        </StackPanel>
+    </Border>
+</UserControl>

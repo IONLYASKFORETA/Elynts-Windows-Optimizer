@@ -6,11 +6,13 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Elynt.Core.Ipc;
 
 /// <summary>
-/// Serves <see cref="IEngine"/> commands over a named pipe, from all clients, in two lanes. Repairs run for
-/// minutes, so they take turns in their own lane and never hold up tweak commands. Every other command takes turns
+/// Serves <see cref="IEngine"/> commands over a named pipe, from all clients, in two lanes. Long jobs (repairs, driver
+/// installs, <see cref="EngineProtocol.IsLongRunning"/>) run for minutes, so they take turns in their own lane and never
+/// hold up tweak commands. Every other command takes turns
 /// in the main lane. An app install queue takes both lanes, so nothing else runs while apps install and no repair's
-/// winget runs alongside it. Only administrator accounts are served; any other account's requests are all refused,
-/// and no engine is ever built for it.
+/// winget runs alongside it. A stream (a game's live readout, <see cref="EngineProtocol.IsStream"/>) changes nothing and
+/// lasts as long as the game, so it takes no lane. Only administrator accounts are served; any other account's requests
+/// are all refused, and no engine is ever built for it.
 /// </summary>
 /// <param name="createPipe">Creates the next listening pipe instance. The service passes one restricted to the interactive user.</param>
 /// <param name="engineFor">Builds the engine for a connected client, typically for that client's user. Called once per connection, after its first request, and only for an administrator account.</param>
@@ -107,7 +109,8 @@ public sealed class EnginePipeServer(
 
     /// <summary>
     /// Runs one command. Events it raises (progress) are written to the client as they happen, before the response.
-    /// A command keeps running to the end even if the client goes away, so commands in a lane never overlap.
+    /// A command keeps running to the end even if the client goes away, so commands in a lane never overlap. A stream
+    /// is the exception: it is only there for the client, so it stops once an event can't reach the client.
     /// </summary>
     private async Task<EngineResponse> HandleAsync(IEngine engine, string line, StreamWriter writer, CancellationToken cancellation)
     {
@@ -122,11 +125,14 @@ public sealed class EnginePipeServer(
             return new EngineResponse(Error: ex.Message);
         }
 
+        var stream = EngineProtocol.IsStream(request);
         SemaphoreSlim[] lanes =
+            stream ? [] :
             EngineProtocol.IsLongRunning(request) ? [_repairLane] :
             EngineProtocol.IsExclusive(request) ? [_repairLane, _commandLane] :
             [_commandLane];
         var entered = 0;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         try
         {
             foreach (var lane in lanes)
@@ -141,7 +147,7 @@ public sealed class EnginePipeServer(
             {
                 try
                 {
-                    return await EngineProtocol.DispatchAsync(engine, request, e => events.Writer.TryWrite(e), cancellation);
+                    return await EngineProtocol.DispatchAsync(engine, request, e => events.Writer.TryWrite(e), stop.Token);
                 }
                 finally
                 {
@@ -160,11 +166,23 @@ public sealed class EnginePipeServer(
                 }
                 catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException)
                 {
-                    _log.LogInformation(ex, "The client stopped listening to progress; the command carries on");
                     clientListening = false;
+                    if (stream)
+                    {
+                        // Nobody is watching any more, and a window that comes back opens a new stream.
+                        _log.LogInformation(ex, "The client stopped listening to a stream; it stops");
+                        await stop.CancelAsync();
+                    }
+                    else
+                        _log.LogInformation(ex, "The client stopped listening to progress; the command carries on");
                 }
             }
             return await work;
+        }
+        catch (OperationCanceledException) when (stream && stop.IsCancellationRequested)
+        {
+            // Stopped above, or the service is stopping: there is no one left to answer.
+            return new EngineResponse(Error: "The stream stopped.");
         }
         catch (Exception ex)
         {

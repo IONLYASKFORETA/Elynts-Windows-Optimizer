@@ -1,0 +1,280 @@
+<!-- The selected game's report on Results, in the detail pane, in the mock-up's order: the live readout while the game
+     runs, its verdict and why (with signs of throttling beside "Worse"), the changes compared, before-and-after range
+     bars (or its last measured session's numbers until there are some), the changes with no before (an on-off test for
+     each instant one), its on-off tests, what limited it, its last measured session's
+     temperatures and clocks and frame times, its last session's connection check and what else used the connection, its
+     play sessions, its spot test (or "Start a spot test…"), then its own switch and Clear. -->
+<UserControl x:Class="Elynt.App.Pages.ResultsReport"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Elynt.App.ViewModels"
+             xmlns:local="clr-namespace:Elynt.App.Pages">
+    <UserControl.Resources>
+        <!-- A label and its value on one line ("Average FPS  221 fps"). -->
+        <DataTemplate x:Key="ReadoutRow" DataType="{x:Type vm:Readout}">
+            <Grid Margin="0,3">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="110" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource Text.Dim}" Text="{Binding Label}" />
+                <TextBlock Grid.Column="1" Style="{StaticResource Text.Body}" Foreground="{StaticResource Theme.Text}" Text="{Binding Value}" />
+            </Grid>
+        </DataTemplate>
+        <!-- A connection check: the median ping to the router, the ISP and the game's server (or Valve's relay) as three
+             cards side by side, then the far end's jitter and loss and where a problem is, and what stands in for a
+             server that doesn't answer ping. -->
+        <DataTemplate x:Key="ConnectionParts" DataType="{x:Type vm:ConnectionView}">
+            <StackPanel>
+                <ItemsControl ItemsSource="{Binding Targets}" Focusable="False" Margin="-4,0">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Columns="3" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:Readout}">
+                            <Border Style="{StaticResource Card}" Margin="4,0" Padding="10,8">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource Text.Label}" Margin="0" Text="{Binding Label}" TextWrapping="Wrap" />
+                                    <TextBlock FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource Theme.Text}" TextWrapping="Wrap"
+                                               Text="{Binding Value}" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Style="{StaticResource Text.Body}" Margin="0,8,0,0" Text="{Binding Summary}" />
+                <TextBlock Style="{StaticResource Text.Dim}" Margin="0,6,0,0" Text="{Binding Footnote}"
+                           Visibility="{Binding HasFootnote, Converter={StaticResource Visible}}" />
+            </StackPanel>
+        </DataTemplate>
+        <!-- One program that used the connection: "Microsoft OneDrive uploaded 1.2 GB during this match". -->
+        <DataTemplate x:Key="TransferLine">
+            <TextBlock Style="{StaticResource Text.Body}" Margin="0,0,0,4" Text="{Binding}" />
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <StackPanel>
+        <!-- The report's parts read the report, which is null while it loads. -->
+        <StackPanel DataContext="{Binding Report}">
+            <TextBlock Style="{StaticResource Text.PaneTitle}" Text="{Binding Name}" />
+            <TextBlock Style="{StaticResource Text.Dim}" Margin="0,4,0,0" Text="{Binding Summary}" />
+        </StackPanel>
+
+        <!-- The live readout while the game runs: FPS and frame time over the last second, from the service, for a second
+             screen. The window is an ordinary one, never on top of the game, and nothing is drawn over the game. -->
+        <Border Style="{StaticResource Card}" Margin="0,12,0,0" Padding="16,12" Visibility="{Binding HasLive, Converter={StaticResource Visible}}">
+            <StackPanel DataContext="{Binding Live}">
+                <TextBlock Style="{StaticResource Text.Label}" Margin="0,0,0,6" Text="PLAYING NOW" />
+                <TextBlock Style="{StaticResource Text.Body}" Text="Waiting for the first second of play."
+                           Visibility="{Binding Waits, Converter={StaticResource Visible}}" />
+                <StackPanel Visibility="{Binding HasFrames, Converter={StaticResource Visible}}">
+                    <WrapPanel>
+                        <StackPanel Margin="0,0,32,4">
+                            <TextBlock Style="{StaticResource BigNumber}" Text="{Binding Fps}" />
+                            <TextBlock Style="{StaticResource Text.Dim}" Text="FPS" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,0,4">
+                            <TextBlock Style="{StaticResource BigNumber}" Foreground="{StaticResource Theme.Text}" Text="{Binding FrameTime}" />
+                            <TextBlock Style="{StaticResource Text.Dim}" Text="Frame time" />
+                        </StackPanel>
+                    </WrapPanel>
+                    <TextBlock Style="{StaticResource Text.Body}" Margin="0,6,0,0" Text="{Binding Slowest}" />
+                </StackPanel>
+                <TextBlock Style="{StaticResource Text.Dim}" Margin="0,6,0,0"
+                           Text="Over the last second of play, from Windows' own graphics events. Nothing is drawn over the game." />
+                <!-- The connection check so far, once the game's server is found. -->
+                <StackPanel Visibility="{Binding HasConnection, Converter={StaticResource Visible}}">
+                    <TextBlock Style="{StaticResource Text.Label}" Margin="0,14,0,6" Text="CONNECTION" />
+                    <ContentControl Content="{Binding Connection}" ContentTemplate="{StaticResource ConnectionParts}" Focusable="False" />
+                </StackPanel>
+                <!-- The other programs moving a lot over the connection now, while any is. -->
+                <StackPanel Visibility="{Binding HasTransfers, Converter={StaticResource Visible}}">
+                    <TextBlock Style="{StaticResource Text.Label}" Margin="0,14,0,6" Text="USING THE CONNECTION NOW" />
+                    <ItemsControl ItemsSource="{Binding Transfers}" ItemTemplate="{StaticResource TransferLine}" Focusable="False" />
+                    <TextBlock Style="{StaticResource Text.Dim}" Margin="0,6,0,0"
+                               Text="Programs other than the game moving over 1 Mbit/s, over the last 5 seconds, from Windows' own network events." />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <StackPanel DataContext="{Binding Report}">
+
+            <!-- The verdict and why, or the update that started the comparison again, or how a before-and-after comes about. -->
+            <DockPanel Margin="0,12,0,0" Visibility="{Binding HasVerdictReason, Converter={StaticResource Visible}}">
+                <ContentControl DockPanel.Dock="Left" Margin="0,0,10,0" VerticalAlignment="Top" Focusable="False" Content="{Binding Pill}"
+                                ContentTemplate="{StaticResource VerdictPillTemplate}"
+                                Visibility="{Binding HasPill, Converter={StaticResource Visible}}" />
+                <TextBlock Style="{StaticResource Text.Body}" VerticalAlignment="Center" Text="{Binding VerdictReason}" />
+            </DockPanel>
+
+            <!-- Beside a "Worse" verdict: a clock that fell after the changes and the temperature that rose with it. -->
+            <Border Style="{StaticResource WarningBox}" Margin="0,10,0,0" Visibility="{Binding HasThrottling, Converter={StaticResource Visible}}">
+                <TextBlock Style="{StaticResource Text.Body}">
+                    <Run Text="Possible throttling." FontWeight="SemiBold" Foreground="{StaticResource Theme.Text}" />
+                    <Run Text="{Binding Throttling, Mode=OneWay}" />
+                </TextBlock>
+            </Border>
+
+            <!-- The newest session failed: why, in the capture's words. -->
+            <Border Style="{StaticResource WarningBox}" Margin="0,12,0,0" Visibility="{Binding HasFailure, Converter={StaticResource Visible}}">
+                <TextBlock Style="{StaticResource Text.Body}">
+                    <Run Text="Couldn't measure this session." FontWeight="SemiBold" Foreground="{StaticResource Theme.Text}" />
+                    <Run Text="{Binding LatestFailure, Mode=OneWay}" />
+                </TextBlock>
+            </Border>
+
+            <StackPanel Visibility="{Binding HasComparison, Converter={StaticResource Visible}}">
+                <TextBlock Style="{StaticResource Text.Label}" Text="CHANGES COMPARED" />
+                <TextBlock Style="{StaticResource Text.Body}" Foreground="{StaticResource Theme.Text}" Text="{Binding ChangesCompared}" />
+            </StackPanel>
+
+            <StackPanel Visibility="{Binding HasRanges, Converter={StaticResource Visible}}">
+                <!-- The heading is the key: grey for before, the accent wave for after. -->
+                <ContentControl Template="{StaticResource RangeKey}" Focusable="False" Margin="0,18,0,6" />
+                <ItemsControl ItemsSource="{Binding Ranges}" ItemTemplate="{StaticResource RangeRow}" Focusable="False" />
+                <TextBlock Style="{StaticResource Text.Dim}" Margin="0,6,0,0" Text="{Binding RangeNote}" />
+            </StackPanel>
+
+            <!-- Changes on with no before-and-after (on since before the game was first measured, or made with an update): each
+                 instant one with "Run an on-off test…", then the rest by name. -->
+            <StackPanel Visibility="{Binding HasWithoutBefore, Converter={StaticResource Visible}}">
+                <TextBlock Style="{StaticResource Text.Label}" Text="CHANGES WITH NO BEFORE" />
+                <TextBlock Style="{StaticResource Text.Dim}" Margin="0,0,0,8"
+                           Text="On since before this game was first measured, or made with an update, so there's no play from before them to compare. An on-off test checks an instant one alone, and a spot test can try one in one spot of the game." />
+                <ItemsControl ItemsSource="{Binding OnOffTestable}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:ChangeWithoutBeforeLine}">
+                            <DockPanel Margin="0,0,0,6">
+                                <Button DockPanel.Dock="Right" Content="Run an on-off test…" Click="RunOnOffTest" Padding="12,4" Margin="12,0,0,0"
+                                        VerticalAlignment="Center" AutomationProperties.Name="{Binding RunOnOffTestOf, TargetNullValue=''}" />
+                                <TextBlock Style="{StaticResource Text.Body}" Foreground="{StaticResource Theme.Text}" VerticalAlignment="Center"
+                                           Text="{Binding Name}" />
+                            </DockPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Style="{StaticResource Text.Dim}" Margin="0,2,0,0" Text="{Binding AlsoWithoutBefore}"
+                           Visibility="{Binding HasAlsoWithoutBefore, Converter={StaticResource Visible}}" />
+            </StackPanel>
+
+            <!-- The game's on-off tests: the running one with how far along it is, then those that ended, with their verdicts
+                 (the change on compared with off). -->
+            <StackPanel Visibility="{Binding HasOnOffTests, Converter={StaticResource Visible}}">
+                <TextBlock Style="{StaticResource Text.Label}" Text="ON-OFF TESTS" />
+                <ItemsControl ItemsSource="{Binding OnOffTests}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:OnOffTestLine}">
+                            <Border Style="{StaticResource Card}" Padding="14,10" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource Text.Body}" FontWeight="SemiBold" Foreground="{StaticResource Theme.Text}" Text="{Binding Title}" />
+                                    <DockPanel Margin="0,6,0,0" Visibility="{Binding HasPill, Converter={StaticResource Visible}}">
+                                        <ContentControl DockPanel.Dock="Left" Margin="0,0,10,0" VerticalAlignment="Top" Focusable="False" Content="{Binding Pill}"
+                                                        ContentTemplate="{StaticResource VerdictPillTemplate}" />
+                                        <TextBlock Style="{StaticResource Text.Body}" VerticalAlignment="Center" Text="{Binding Reason}" />
+                                    </DockPanel>
+                                    <TextBlock Style="{StaticResource Text.Dim}" Margin="0,6,0,0" Text="{Binding Progress}" />
+                                    <ProgressBar Style="{StaticResource Meter}" Margin="0,8,0,0" Value="{Binding Fraction, Mode=OneWay}"
+                                                 Visibility="{Binding Running, Converter={StaticResource Visible}}" />
+                                    <TextBlock Style="{StaticResource Text.Dim}" Margin="0,6,0,0" Text="{Binding Sides}" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Style="{StaticResource Text.Dim}" Margin="0,2,0,0"
+                           Text="An on-off test checks one change alone: the game's profile switches it on in a random half of the play sessions and leaves it off in the rest. Stop a running test in the game's profile." />
+            </StackPanel>
+
+            <StackPanel Visibility="{Binding HasNumbers, Converter={StaticResource Visible}}">
+                <StackPanel Visibility="{Binding ShowLastSession, Converter={StaticResource Visible}}">
+                    <TextBlock Style="{StaticResource Text.Label}" Text="LAST MEASURED SESSION" />
+                    <TextBlock Style="{StaticResource Text.Dim}" Margin="0,0,0,6" Text="{Binding LastMeasuredWhen}" />
+                    <ItemsControl ItemsSource="{Binding Numbers}" ItemTemplate="{StaticResource ReadoutRow}" Focusable="False" />
+                </StackPanel>
+
+                <TextBlock Style="{StaticResource Text.Label}" Text="LIMIT" />
+                <Border Style="{StaticResource WarningBox}" Margin="0,0,0,8" Visibility="{Binding GpuBound, Converter={StaticResource Visible}}">
+                    <TextBlock Style="{StaticResource Text.Body}" FontWeight="SemiBold" Foreground="{StaticResource Theme.Text}"
+                               Text="GPU-bound: Windows tweaks can't raise FPS here." />
+                </Border>
+                <TextBlock Style="{StaticResource Text.Body}" Text="{Binding Limit}" />
+
+                <!-- The last measured session's temperatures and clocks, sampled every few seconds while it ran. -->
+                <StackPanel Visibility="{Binding HasSensors, Converter={StaticResource Visible}}">
+                    <TextBlock Style="{StaticResource Text.Label}" Text="TEMPERATURES AND CLOCKS, LAST MEASURED SESSION" />
+                    <ItemsControl ItemsSource="{Binding Sensors}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:Readout}">
+                                <StackPanel Margin="0,0,0,6">
+                                    <TextBlock Style="{StaticResource Text.Dim}" Text="{Binding Label}" />
+                                    <TextBlock Style="{StaticResource Text.Body}" Foreground="{StaticResource Theme.Text}" Text="{Binding Value}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+
+                <TextBlock Style="{StaticResource Text.Label}" Text="FRAME TIMES, LAST MEASURED SESSION" />
+                <!-- The chart is drawn in its own 300 × 80 units and stretched to the pane's width: the slowest frame of
+                     each stretch of play, and the usual frame as a dashed line. -->
+                <Viewbox Stretch="Fill" Height="80" Visibility="{Binding HasChart, Converter={StaticResource Visible}}">
+                    <Canvas Width="300" Height="80">
+                        <Line X1="0" X2="300" Y1="{Binding ChartMedianY}" Y2="{Binding ChartMedianY}" Stroke="{StaticResource Theme.TextFaint}"
+                              StrokeThickness="1" StrokeDashArray="4 3" />
+                        <Polyline Points="{Binding ChartPoints}" Stroke="{StaticResource Theme.TextBody}" StrokeThickness="1.2"
+                                  StrokeLineJoin="Round" />
+                    </Canvas>
+                </Viewbox>
+                <TextBlock Style="{StaticResource Text.Dim}" Margin="0,6,0,0" Text="{Binding ChartNote}" />
+            </StackPanel>
+
+            <!-- The newest session's connection check, with how its numbers are measured. -->
+            <StackPanel Visibility="{Binding HasConnection, Converter={StaticResource Visible}}">
+                <TextBlock Style="{StaticResource Text.Label}" Text="CONNECTION, LAST SESSION" />
+                <StackPanel DataContext="{Binding Connection}">
+                    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ConnectionParts}" Focusable="False" />
+                    <TextBlock Style="{StaticResource Text.Dim}" Margin="0,6,0,0" Text="{Binding Note}" />
+                </StackPanel>
+            </StackPanel>
+
+            <!-- What else used the connection in the newest session: each program that moved 10 MB or more one way. -->
+            <StackPanel Visibility="{Binding HasTransfers, Converter={StaticResource Visible}}">
+                <TextBlock Style="{StaticResource Text.Label}" Text="USING THE CONNECTION, LAST SESSION" />
+                <ItemsControl ItemsSource="{Binding Transfers}" ItemTemplate="{StaticResource TransferLine}" Focusable="False" />
+            </StackPanel>
+
+            <TextBlock Style="{StaticResource Text.Label}" Text="PLAY SESSIONS" />
+            <TextBlock Style="{StaticResource Text.Dim}" Margin="0,0,0,8" Text="{Binding SessionsCompared}"
+                       Visibility="{Binding HasComparison, Converter={StaticResource Visible}}" />
+            <ItemsControl ItemsSource="{Binding Sessions}" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:SessionLine}">
+                        <StackPanel Margin="0,0,0,8">
+                            <TextBlock Style="{StaticResource Text.Body}" Foreground="{StaticResource Theme.Text}" Text="{Binding When}" />
+                            <TextBlock Style="{StaticResource Text.Dim}" Text="{Binding Text}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+
+        <!-- The game's spot test, or "Start a spot test…", after its play sessions. -->
+        <local:SpotTestPanel Margin="0,12,0,0" DataContext="{Binding Spot}" />
+
+        <!-- The game's own switch: the words on the left, the switch on the right. -->
+        <DockPanel Margin="0,10,0,0">
+            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding MeasureThisGame}"
+                      AutomationProperties.Name="Measure this game" />
+            <TextBlock Style="{StaticResource Text.Body}" Foreground="{StaticResource Theme.Text}" Margin="0,0,16,0" VerticalAlignment="Center"
+                       Text="Measure this game" />
+        </DockPanel>
+        <TextBlock Style="{StaticResource Text.Dim}" Margin="0,6,0,0"
+                   Visibility="{Binding Report.EveryGameOff, Converter={StaticResource Visible}, FallbackValue=Collapsed}"
+                   Text="Measuring is off for every game, on the Results page. Switch it on there first." />
+
+        <Button Content="Clear play sessions…" Click="Clear" HorizontalAlignment="Left" Margin="0,14,0,0" />
+        <TextBlock Style="{StaticResource Text.Message}" Margin="0,10,0,0" Text="{Binding ReportMessage}" />
+    </StackPanel>
+</UserControl>

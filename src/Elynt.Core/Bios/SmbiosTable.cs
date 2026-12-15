@@ -43,7 +43,7 @@ public sealed record SmbiosTable(string BoardManufacturer, string BoardProduct, 
                 manufacturer = StringAt(strings, formatted[4]);
                 product = StringAt(strings, formatted[5]);
             }
-            else if (type == 17 && length >= 0x17 && MemoryDevice(formatted) is { } module)
+            else if (type == 17 && length >= 0x17 && MemoryDevice(formatted, strings) is { } module)
             {
                 memory.Add(module);
             }
@@ -58,7 +58,7 @@ public sealed record SmbiosTable(string BoardManufacturer, string BoardProduct, 
         return new(manufacturer, product, memory);
     }
 
-    private static MemoryModule? MemoryDevice(ReadOnlySpan<byte> s)
+    private static MemoryModule? MemoryDevice(ReadOnlySpan<byte> s, List<string> strings)
     {
         var size = BinaryPrimitives.ReadUInt16LittleEndian(s[0x0C..]);
         if (size == 0)
@@ -86,7 +86,12 @@ public sealed record SmbiosTable(string BoardManufacturer, string BoardProduct, 
             _ when (size & 0x8000) != 0 => (size & 0x7FFF) / 1024,
             _ => size,
         };
-        return new MemoryModule(type, speed, configured) { SizeMb = sizeMb };
+        return new MemoryModule(type, speed, configured)
+        {
+            SizeMb = sizeMb,
+            DeviceLocator = StringAt(strings, s[0x10]),
+            BankLocator = StringAt(strings, s[0x11]),
+        };
     }
 
     /// <summary>The index of the first byte of the double-null that ends a string set, or -1 if it is cut off.</summary>

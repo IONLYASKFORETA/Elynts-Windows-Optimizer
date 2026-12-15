@@ -23,6 +23,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The bundled PresentMon, so a test can check it against the pinned hash. It is copied, never run. -->
+    <None Include="..\..\third-party\presentmon\PresentMon-2.6.0-x64.exe" Link="presentmon\PresentMon-2.6.0-x64.exe" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Elynt.Core\Elynt.Core.csproj" />
   </ItemGroup>
 

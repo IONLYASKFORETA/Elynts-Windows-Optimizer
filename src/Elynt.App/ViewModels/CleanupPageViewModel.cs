@@ -1,28 +1,34 @@
 using System.Collections.ObjectModel;
 using Elynt.Core.Cleanup;
 using Elynt.Core.Ipc;
+using Elynt.Core.Tweaks;
 using Serilog;
 
 namespace Elynt.App.ViewModels;
 
 /// <summary>
 /// The Cleanup page: scan first, show sizes per category, tick what to clean. Scans and cleans can take minutes, so
-/// they use their own connection and switches keep working meanwhile.
+/// they are long jobs: the client sends them over its long-job connection and switches keep working meanwhile.
 /// </summary>
-public sealed class CleanupPageViewModel : ObservableObject
+/// <param name="client">The current connection to the service, or null while disconnected.</param>
+/// <param name="jobs">The window's long jobs, which show a scan or clean as a dot on Cleanup and on the taskbar button.</param>
+public sealed class CleanupPageViewModel(Func<EnginePipeClient?> client, LongJobs? jobs = null) : ObservableObject
 {
-    private EnginePipeClient? _client;
-    private Task<EnginePipeClient>? _connecting;
+    private const string NotConnected = "Not connected to the service, so nothing was scanned or cleaned.";
     private bool _isBusy;
     private bool _hasScanned;
     private string _status = "Scan to see how much space each category takes. Nothing is deleted until you press Clean.";
     private bool _weeklyEnabled;
     private bool _scheduleLoaded;
+    private long? _bytesFreed;
 
     /// <summary>The separate confirmation destructive categories need, given the warnings. "No" must be the default.</summary>
     public Func<string, bool> ConfirmDestructive { get; set; } = _ => false;
 
     public ObservableCollection<CleanupCategoryItemViewModel> Categories { get; } = [];
+
+    /// <summary>The scan or clean under way, for the page's bar under its status: the categories it has finished.</summary>
+    public LongJob Job { get; } = (jobs ?? new LongJobs()).For(Sections.Cleanup);
 
     public bool IsBusy
     {
@@ -38,6 +44,9 @@ public sealed class CleanupPageViewModel : ObservableObject
     }
 
     public bool CanScan => !IsBusy;
+
+    /// <summary>The Scan button's words: "Scan again" once the list shows a scan's sizes, even after cleaning.</summary>
+    public string ScanText => Categories.Count > 0 ? "Scan again" : "Scan";
 
     /// <summary>Cleaning is only offered after a scan has shown the sizes.</summary>
     public bool CanClean => !IsBusy && _hasScanned;
@@ -61,11 +70,11 @@ public sealed class CleanupPageViewModel : ObservableObject
 
     public async Task OnShownAsync()
     {
-        if (_scheduleLoaded)
+        if (_scheduleLoaded || client() is not { } connection)
             return;
         try
         {
-            var schedule = await (await ClientAsync()).GetCleanupScheduleAsync();
+            var schedule = await connection.GetCleanupScheduleAsync();
             _weeklyEnabled = schedule.WeeklyEnabled;
             OnPropertyChanged(nameof(WeeklyEnabled));
             _scheduleLoaded = true;
@@ -73,7 +82,6 @@ public sealed class CleanupPageViewModel : ObservableObject
         catch (Exception ex)
         {
             Log.Warning(ex, "Couldn't read the weekly cleaning setting");
-            await DropClientAsync();
         }
     }
 
@@ -81,12 +89,16 @@ public sealed class CleanupPageViewModel : ObservableObject
     {
         if (IsBusy)
             return;
-        IsBusy = true;
-        Status = "Scanning…";
+        if (client() is not { } connection)
+        {
+            Status = NotConnected;
+            return;
+        }
+        Begin(CleanupPhase.Scanning);
+        var succeeded = false;
         try
         {
-            var scan = await (await ClientAsync()).ScanCleanupAsync(new Progress<CleanupProgress>(p =>
-                Status = $"Scanning {p.CategoryName} ({p.Index} of {p.Count})…"));
+            var scan = await connection.ScanCleanupAsync(new Progress<CleanupProgress>(Report));
             Categories.Clear();
             foreach (var category in scan.Categories)
             {
@@ -94,25 +106,68 @@ public sealed class CleanupPageViewModel : ObservableObject
                 item.PropertyChanged += (_, e) =>
                 {
                     if (e.PropertyName == nameof(CleanupCategoryItemViewModel.IsTicked))
+                    {
                         OnPropertyChanged(nameof(TickedSummary));
+                        OnPropertyChanged(nameof(CleanText));
+                    }
                 };
                 Categories.Add(item);
             }
             _hasScanned = true;
+            // A new scan's sizes are the news now, not what an earlier clean freed.
+            _bytesFreed = null;
             Status = "Scan done. Safe caches are ticked; shader caches and the extras that can't be undone are up to you.";
             OnPropertyChanged(nameof(TickedSummary));
+            OnPropertyChanged(nameof(CleanText));
+            OnPropertyChanged(nameof(ScanText));
+            succeeded = true;
         }
         catch (Exception ex)
         {
             Log.Error(ex, "Cleanup scan failed");
-            Status = $"Couldn't scan: {ex.Message}";
-            await DropClientAsync();
+            Status = ex is ServiceConnectionLostException
+                ? "The connection to the service was lost during the scan. A scan changes nothing; close the app and open it again, then scan once more."
+                : $"Couldn't scan: {ex.Message}";
         }
         finally
         {
-            IsBusy = false;
+            End(succeeded);
         }
     }
+
+    /// <summary>
+    /// A scan or clean starts: the buttons wait, the bar moves and the status says what is under way. Its category
+    /// reports then fill the bar until <see cref="End"/>.
+    /// </summary>
+    public void Begin(CleanupPhase phase)
+    {
+        Status = phase == CleanupPhase.Scanning ? "Scanning…" : "Cleaning…";
+        IsBusy = true;
+        Job.Start(Status);
+    }
+
+    /// <summary>The scan or clean has reached a category. Ignored once the job has ended.</summary>
+    public void Report(CleanupProgress progress)
+    {
+        if (!IsBusy || progress.Count <= 0)
+            return;
+        var verb = progress.Phase == CleanupPhase.Scanning ? "Scanning" : "Cleaning";
+        Status = $"{verb} {progress.CategoryName} ({progress.Index} of {progress.Count})…";
+        Job.Report((progress.Index - 1) / (double)progress.Count, Status);
+    }
+
+    /// <summary>The scan or clean has ended, done or not: the bar goes and the buttons come back.</summary>
+    public void End(bool succeeded = true)
+    {
+        IsBusy = false;
+        Job.End(succeeded);
+    }
+
+    /// <summary>What the ticked categories of the last scan take, for Home, until they are cleaned; null before a scan.</summary>
+    public long? BytesToClean => _hasScanned ? Categories.Where(c => c.IsTicked).Sum(c => c.View.SizeBytes ?? 0) : null;
+
+    /// <summary>What the last clean freed, for Home; null before a clean.</summary>
+    public long? BytesFreed => _bytesFreed;
 
     public string TickedSummary
     {
@@ -126,6 +181,12 @@ public sealed class CleanupPageViewModel : ObservableObject
             return $"{ticked.Count} ticked: about {CleanupCategoryItemViewModel.Bytes(bytes)}{unknown}.";
         }
     }
+
+    /// <summary>The Clean button's words, with the size of what is ticked: "Clean 1.7 GB", or "Clean" while it's nothing.</summary>
+    public string CleanText =>
+        Categories.Where(c => c.IsTicked).Sum(c => c.View.SizeBytes ?? 0) is > 0 and var bytes
+            ? $"Clean {CleanupCategoryItemViewModel.Bytes(bytes)}"
+            : "Clean";
 
     public async Task CleanAsync()
     {
@@ -152,36 +213,53 @@ public sealed class CleanupPageViewModel : ObservableObject
             }
         }
 
-        IsBusy = true;
-        Status = "Cleaning…";
+        if (client() is not { } connection)
+        {
+            Status = NotConnected;
+            return;
+        }
+        Begin(CleanupPhase.Cleaning);
+        var succeeded = false;
         try
         {
-            var report = await (await ClientAsync()).CleanAsync(ticked.Select(c => c.View.Id).ToList(), confirmed,
-                new Progress<CleanupProgress>(p => Status = $"Cleaning {p.CategoryName} ({p.Index} of {p.Count})…"));
+            var report = await connection.CleanAsync(ticked.Select(c => c.View.Id).ToList(), confirmed, new Progress<CleanupProgress>(Report));
             Log.Information("Cleanup: {Succeeded} {Message}", report.Succeeded, report.Message);
             foreach (var outcome in report.Categories)
                 Categories.FirstOrDefault(c => c.View.Id == outcome.CategoryId)?.ShowOutcome(outcome);
             Status = report.Message;
             _hasScanned = false;
+            _bytesFreed = report.BytesFreed;
             OnPropertyChanged(nameof(CanClean));
+            succeeded = report.Succeeded;
         }
         catch (Exception ex)
         {
             Log.Error(ex, "Cleanup failed");
-            Status = $"Couldn't clean: {ex.Message}";
-            await DropClientAsync();
+            Status = ex is ServiceConnectionLostException ? ex.Message : $"Couldn't clean: {ex.Message}";
         }
         finally
         {
-            IsBusy = false;
+            End(succeeded);
         }
     }
 
     private async Task SaveWeeklyAsync(bool enabled)
     {
+        void PutBack()
+        {
+            _weeklyEnabled = !enabled;
+            OnPropertyChanged(nameof(WeeklyEnabled));
+        }
+
+        if (client() is not { } connection)
+        {
+            Status = "Not connected to the service, so weekly cleaning wasn't changed.";
+            PutBack();
+            return;
+        }
         try
         {
-            var schedule = await (await ClientAsync()).SetWeeklyCleanupAsync(enabled);
+            var schedule = await connection.SetWeeklyCleanupAsync(enabled);
             Status = schedule.WeeklyEnabled
                 ? "Weekly cleaning is on: once a week the service cleans the safe categories only."
                 : "Weekly cleaning is off.";
@@ -190,37 +268,8 @@ public sealed class CleanupPageViewModel : ObservableObject
         {
             Log.Error(ex, "Couldn't change weekly cleaning");
             Status = $"Couldn't change weekly cleaning: {ex.Message}";
-            _weeklyEnabled = !enabled;
-            OnPropertyChanged(nameof(WeeklyEnabled));
-            await DropClientAsync();
+            PutBack();
         }
-    }
-
-    /// <summary>
-    /// The page's own connection. Opening the page and starting a scan at once (Home's Clean up) share one connect
-    /// rather than each opening a connection.
-    /// </summary>
-    private async Task<EnginePipeClient> ClientAsync()
-    {
-        if (_client is { } client)
-            return client;
-        _connecting ??= EnginePipeClient.ConnectAsync(timeout: TimeSpan.FromSeconds(3));
-        try
-        {
-            return _client = await _connecting;
-        }
-        finally
-        {
-            _connecting = null;
-        }
-    }
-
-    private async Task DropClientAsync()
-    {
-        var client = _client;
-        _client = null;
-        if (client is not null)
-            await client.DisposeAsync();
     }
 }
 

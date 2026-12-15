@@ -250,46 +250,6 @@ public sealed class GpuTuningItemViewModel : ObservableObject
         Controls.Where(s => s.IsChanged).ToDictionary(s => s.Id, s => s.Value);
 }
 
-/// <summary>One slider, bounded by the SDK's range and snapped to its step.</summary>
-public sealed class TuningSliderViewModel(TuningControl control) : ObservableObject
-{
-    private TuningControl _control = control;
-    private int _value = control.Current;
-
-    public string Id => _control.Id;
-    public string Name => _control.Name;
-    public string Unit => _control.Unit;
-    public int Min => _control.Min;
-    public int Max => _control.Max;
-    public int Step => _control.Step;
-    public string RangeText => $"{Min}–{Max} {Unit}, default {_control.Default}";
-
-    public int Value
-    {
-        get => _value;
-        set
-        {
-            var snapped = Math.Clamp(Min + (int)Math.Round((value - Min) / (double)Step) * Step, Min, Max);
-            if (Set(ref _value, snapped))
-            {
-                OnPropertyChanged(nameof(ValueText));
-                OnPropertyChanged(nameof(IsChanged));
-            }
-        }
-    }
-
-    public string ValueText => $"{Value} {Unit}";
-
-    public bool IsChanged => Value != _control.Current;
-
-    internal void Update(TuningControl control)
-    {
-        _control = control;
-        _value = control.Current;
-        OnPropertyChanged(string.Empty);
-    }
-}
-
 /// <summary>A button command that runs one async action.</summary>
 internal sealed class Command(Func<Task> run, Func<bool> canRun) : ICommand
 {

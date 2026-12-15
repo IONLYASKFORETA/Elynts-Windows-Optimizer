@@ -1,0 +1,350 @@
+using System.Net;
+using Microsoft.Extensions.Logging;
+
+namespace Elynt.Core.Connection;
+
+/// <summary>
+/// The connection check of one running game, in the service, from the game starting to it closing. The game's server
+/// is its busiest internet address in Windows' kernel network events over a few seconds, found again every few seconds
+/// because it changes between matches. A traceroute toward it finds the ISP's first router and the last router that
+/// answers, and then the router, the ISP and the server each get one ICMP echo a second. Only echoes are ever sent:
+/// never a packet to a game's port. A server that doesn't answer ping falls back to the last router before it, and if
+/// that doesn't answer either, to timing the gaps between the game's own incoming packets. Beside it, the same packets
+/// count what every other program sends and receives (<see cref="ConnectionUse"/>): what used the connection.
+/// </summary>
+public sealed class ConnectionWatch : IDisposable
+{
+    /// <summary>Each target gets one probe this often.</summary>
+    public static readonly TimeSpan ProbeEvery = TimeSpan.FromSeconds(1);
+
+    /// <summary>How long the game's packets are counted before its busiest address is taken as its server.</summary>
+    public static readonly TimeSpan FindEvery = TimeSpan.FromSeconds(5);
+
+    /// <summary>A probe with no answer in this time is lost.</summary>
+    public static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(1);
+
+    /// <summary>Each target's numbers are over this many of its newest probes.</summary>
+    public const int Probes = PingSeries.Kept;
+
+    /// <summary>
+    /// Packets the busiest address needs in <see cref="FindEvery"/> to count as the server: 10 a second, under the
+    /// 20 to 128 a second a game swaps with its server, and over a menu's odd web request.
+    /// </summary>
+    private const int ServerPackets = 50;
+
+    /// <summary>A traceroute goes no further than this many hops, as Windows' tracert.</summary>
+    private const int MaxHops = 30;
+
+    /// <summary>A traceroute stops after this many hops in a row with no answer: nothing further along will answer.</summary>
+    private const int SilentHops = 5;
+
+    /// <summary>Downstream timing spikes when its jitter (95th-percentile gap minus the median) reaches this.</summary>
+    private const double SpikeMs = 10;
+
+    /// <summary>The diagnosis waits for this many probes to the server, or seconds of its packets.</summary>
+    private const int DiagnoseAfter = 10;
+
+    /// <summary>Downstream timing is over this much of the game's newest packets from its server.</summary>
+    private static readonly TimeSpan DownstreamOver = TimeSpan.FromSeconds(100);
+
+    /// <summary>A gap between the server's packets this long is a stall: a quarter-second hitch players feel.</summary>
+    private const double StallMs = 250;
+
+    /// <summary>A gap this long isn't a stall: the game stopped talking to the server (a menu, a loading screen).</summary>
+    private const double QuietMs = 5000;
+
+    private readonly int _processId;
+    private readonly bool _relay;
+    private readonly NetworkAdapters _network;
+    private readonly ILogger _log;
+    private readonly Echoes _echoes;
+    private readonly Action<ConnectionCheck>? _live;
+    private readonly Action<IReadOnlyList<ProgramRate>>? _liveUse;
+    private readonly ConnectionUse _use;
+    private readonly Lock _gate = new();
+    private readonly CancellationTokenSource _stopping = new();
+    private readonly Dictionary<IPAddress, Window> _window = [];
+    private readonly int _findTicks = (int)(FindEvery / ProbeEvery);
+    private ITimer? _timer;
+    private INetworkCapture? _capture;
+    private long _ticks;
+    private PingSeries? _router;
+    private PingSeries? _isp;
+    private PingSeries? _server;
+    private List<DateTimeOffset> _arrivals = [];
+    private bool _traced;
+    private IPAddress? _lastHop;
+    private PingSeries? _lastRouter;
+    private bool _stopped;
+    private IReadOnlyList<ProgramRate> _rates = [];
+
+    private ConnectionWatch(
+        int processId, bool relay, NetworkAdapters network, ILogger log, Action<ConnectionCheck>? live, Action<IReadOnlyList<ProgramRate>>? liveUse)
+    {
+        _processId = processId;
+        _relay = relay;
+        _network = network;
+        _log = log;
+        _echoes = new Echoes(network.Pinger, log);
+        _live = live;
+        _liveUse = liveUse;
+        _use = new ConnectionUse(processId, network.Events, log);
+    }
+
+    /// <summary>
+    /// Starts checking the connection of the game running as <paramref name="processId"/> from
+    /// <paramref name="exePath"/>. <paramref name="live"/> gets the check each second once the server is found, and
+    /// <paramref name="liveUse"/> the other programs moving a lot now, each second they change. Throws when the network
+    /// capture can't start.
+    /// </summary>
+    public static ConnectionWatch Start(
+        int processId, string exePath, NetworkAdapters network, TimeProvider clock, ILogger log, Action<ConnectionCheck>? live = null,
+        Action<IReadOnlyList<ProgramRate>>? liveUse = null)
+    {
+        var watch = new ConnectionWatch(processId, SteamDatagramRelay.Plays(exePath), network, log, live, liveUse);
+        if (network.Interfaces.DefaultGateway() is { } gateway)
+            watch._router = new PingSeries(gateway);
+        watch._capture = network.Events.Start(watch.OnPacket);
+        watch._timer = clock.CreateTimer(_ => watch.Tick(), null, ProbeEvery, ProbeEvery);
+        return watch;
+    }
+
+    /// <summary>
+    /// Stops the check and gives it as it stands, with what the other programs moved meanwhile; null when it was stopped
+    /// already.
+    /// </summary>
+    public ConnectionWatched? Stop()
+    {
+        lock (_gate)
+        {
+            if (_stopped)
+                return null;
+            _stopped = true;
+        }
+        // Outside the lock: stopping the capture waits for its last packets, which take the lock.
+        Dispose();
+        var transfers = _use.Totals();
+        lock (_gate)
+            return new ConnectionWatched(Check(), transfers);
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+            _stopped = true;
+        _timer?.Dispose();
+        _capture?.Dispose();
+        _stopping.Cancel();
+    }
+
+    /// <summary>
+    /// One packet from the capture: the game's packets to and from internet addresses are counted, and the times of
+    /// those it receives kept, for the server's downstream timing.
+    /// </summary>
+    private void OnPacket(NetworkPacket packet)
+    {
+        _use.Add(packet);
+        if (packet.ProcessId != _processId)
+            return;
+        var remote = PingSeries.Plain(packet.Remote);
+        if (!PingSeries.IsInternet(remote))
+            return;
+        lock (_gate)
+        {
+            if (!_window.TryGetValue(remote, out var window))
+                _window[remote] = window = new Window();
+            window.Packets++;
+            if (packet.Direction == PacketDirection.Received)
+            {
+                window.Received.Add(packet.At);
+                if (remote.Equals(_server?.Address))
+                    _arrivals.Add(packet.At);
+            }
+        }
+    }
+
+    private void Tick()
+    {
+        IPAddress? found;
+        lock (_gate)
+        {
+            if (_stopped)
+                return;
+            _ticks++;
+            found = _ticks % _findTicks == 0 ? FindServer() : null;
+        }
+        if (found is not null)
+            _ = TraceAsync(found);
+        ShowUse();
+
+        PingSeries[] targets;
+        lock (_gate)
+        {
+            targets = [.. new[] { _router, _isp, FarEnd() }.OfType<PingSeries>().Where(t => !t.Silent)];
+            ForgetOldArrivals();
+        }
+        foreach (var target in targets)
+            _ = _echoes.ProbeAsync(target, _gate, _stopping.Token);
+
+        ConnectionCheck? check;
+        lock (_gate)
+            check = _stopped ? null : Check();
+        if (check is not null)
+            _live?.Invoke(check);
+    }
+
+    /// <summary>The other programs moving a lot now, to the live readout when they change. On the timer, outside the lock.</summary>
+    private void ShowUse()
+    {
+        var rates = _use.Tick();
+        if (rates.SequenceEqual(_rates))
+            return;
+        _rates = rates;
+        lock (_gate)
+        {
+            if (_stopped)
+                return;
+        }
+        _liveUse?.Invoke(rates);
+    }
+
+    /// <summary>
+    /// The game's busiest internet address since the last look becomes its server, when it is busy enough and isn't
+    /// already. Returns the new server, or null when it hasn't changed.
+    /// </summary>
+    private IPAddress? FindServer()
+    {
+        var busiest = _window.OrderByDescending(p => p.Value.Packets).ThenBy(p => p.Key.ToString(), StringComparer.Ordinal).FirstOrDefault();
+        _window.Clear();
+        if (busiest.Value is null || busiest.Value.Packets < ServerPackets || busiest.Key.Equals(_server?.Address))
+            return null;
+        _log.LogInformation("The game's server is now {Server}", busiest.Key);
+        _server = new PingSeries(busiest.Key);
+        _arrivals = busiest.Value.Received;
+        (_traced, _lastHop, _lastRouter) = (false, null, null);
+        return busiest.Key;
+    }
+
+    /// <summary>
+    /// Where the server's pings go: the server, or once it doesn't answer, the last router before it (when the
+    /// traceroute found one past the ISP); null when neither answers, so nothing more is sent. Under the lock.
+    /// </summary>
+    private PingSeries? FarEnd()
+    {
+        if (_server is not { Silent: true })
+            return _server;
+        if (_lastRouter is null && _lastHop is not null)
+        {
+            _log.LogInformation("The game's server {Server} doesn't answer ping, so the last router before it, {Router}, is pinged", _server.Address, _lastHop);
+            _lastRouter = new PingSeries(_lastHop);
+        }
+        return _lastRouter;
+    }
+
+    /// <summary>Keeps the server's packets from its newest 100 seconds, read in any order. Under the lock.</summary>
+    private void ForgetOldArrivals()
+    {
+        if (_arrivals.Count == 0)
+            return;
+        var since = _arrivals.Max() - DownstreamOver;
+        _arrivals.RemoveAll(at => at < since);
+    }
+
+    /// <summary>
+    /// A traceroute toward the server, a hop at a time. Only two routers are kept: the ISP's first, the first one past
+    /// the home network (a carrier's shared 100.64.0.0/10 address counts as the ISP's, as behind double NAT), and the
+    /// last that answered, past the ISP, for when the server doesn't answer ping. Loss at the routers in between is
+    /// usually routers slowing their own replies, so they are never pinged.
+    /// </summary>
+    private async Task TraceAsync(IPAddress server)
+    {
+        var hops = new List<IPAddress>();
+        try
+        {
+            await foreach (var hop in _echoes.HopsAsync(server, MaxHops, SilentHops, _stopping.Token))
+                hops.Add(hop);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            if (_stopped || !server.Equals(_server?.Address))
+                return;
+            var isp = hops.FirstOrDefault(h => PingSeries.IsIspHop(h, _router?.Address));
+            if (!Equals(isp, _isp?.Address))
+                _isp = isp is null ? null : new PingSeries(isp);
+            var pastIsp = isp is null ? -1 : hops.IndexOf(isp);
+            _lastHop = hops.Skip(pastIsp + 1).LastOrDefault(h => !h.Equals(server) && !h.Equals(_router?.Address));
+            _traced = true;
+        }
+    }
+
+    /// <summary>The check as it stands, or null before the server is found. Under the lock.</summary>
+    private ConnectionCheck? Check()
+    {
+        if (_server is null)
+            return null;
+        var router = View(_router);
+        var isp = View(_isp);
+        var server = View(_server);
+        var lastRouter = _server.Silent && _lastRouter is not null ? View(_lastRouter) : null;
+        // The second fall-back, once the traceroute is done and no router before the server answers either.
+        var downstream = _server.Silent && _traced && (_lastRouter is null ? _lastHop is null : _lastRouter.Silent) ? Downstream() : null;
+
+        // The far end: the server's pings, the last router's in their place, or the game's own packets.
+        var (far, ready) = downstream is not null ? (downstream.JitterMs >= SpikeMs || downstream.Stalls > 0, downstream.Packets > 0 && Span() >= DiagnoseAfter)
+            : lastRouter is not null ? (PingSeries.Spikes(lastRouter.Numbers), _lastRouter!.Count >= DiagnoseAfter && lastRouter.Numbers is not null)
+            : (PingSeries.Spikes(server.Numbers), _server.Count >= DiagnoseAfter && server.Numbers is not null);
+        var problem = !ready ? ConnectionProblem.CantTell
+            : PingSeries.Spikes(router.Numbers) ? ConnectionProblem.Home
+            : PingSeries.Spikes(isp.Numbers) ? ConnectionProblem.BusyLine
+            : far ? ConnectionProblem.RouteOrServer
+            : ConnectionProblem.None;
+        return new ConnectionCheck(router, isp, server, problem, ConnectionWords.Of(problem, _relay ? Reach.Relay : Reach.Server))
+        {
+            Relay = _relay,
+            LastRouter = lastRouter,
+            Downstream = downstream,
+        };
+    }
+
+    private static PingTarget View(PingSeries? target) => target?.View() ?? new PingTarget(null, null);
+
+    /// <summary>
+    /// Jitter and stalls from the gaps between the server's packets, sorted by Windows' own times, since buffers from
+    /// each processor arrive in their own order. Null with too few packets. Under the lock.
+    /// </summary>
+    private DownstreamTiming? Downstream()
+    {
+        ForgetOldArrivals();
+        var times = _arrivals.Order().ToList();
+        double[] gaps = [.. times.Zip(times.Skip(1), (a, b) => (b - a).TotalMilliseconds).Where(g => g < QuietMs).Order()];
+        if (gaps.Length == 0)
+            return null;
+        var median = Statistics.MedianOfSorted(gaps);
+        return new DownstreamTiming(Statistics.PercentileOfSorted(gaps, 0.95) - median, gaps.Count(g => g >= StallMs), times.Count);
+    }
+
+    /// <summary>The seconds the server's kept packets cover. Under the lock.</summary>
+    private double Span() => _arrivals.Count < 2 ? 0 : (_arrivals.Max() - _arrivals.Min()).TotalSeconds;
+
+    /// <summary>One internet address the game swapped packets with since the last look for its server.</summary>
+    private sealed class Window
+    {
+        public int Packets { get; set; }
+
+        /// <summary>When Windows saw each packet the game received from it.</summary>
+        public List<DateTimeOffset> Received { get; } = [];
+    }
+}
+
+/// <summary>What a play session's connection check found once its game closed.</summary>
+/// <param name="Check">The check as it stood, or null when the game talked to no server, so there was nothing to check.</param>
+/// <param name="Transfers">
+/// What the other programs sent and received over the internet while the game ran: those that moved at least
+/// <see cref="ConnectionUse.NamedFrom"/> one way, the busiest first.
+/// </param>
+public sealed record ConnectionWatched(ConnectionCheck? Check, IReadOnlyList<ProgramTransfer> Transfers);

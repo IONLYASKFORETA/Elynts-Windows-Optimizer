@@ -22,11 +22,18 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The sample PC's clock, whose timers run the connection check's pings. -->
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.0" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The same fakes the logic tests use, so the sample PC behaves like the tested one. -->
     <Compile Include="..\Elynt.Core.Tests\**\Fake*.cs" Exclude="..\Elynt.Core.Tests\bin\**;..\Elynt.Core.Tests\obj\**"
              Link="Fakes\%(RecursiveDir)%(Filename)%(Extension)" />
     <!-- The made-up PC the tour shows, kept filled by SamplePcTests. -->
     <Compile Include="..\Elynt.Core.Tests\SamplePc.cs" Link="Fakes\SamplePc.cs" />
+    <!-- The service's setup as the window's tests script it, so the tour shows the first run without a UAC prompt. -->
+    <Compile Include="..\Elynt.App.Tests\FakeServiceSetup.cs" Link="Fakes\FakeServiceSetup.cs" />
   </ItemGroup>
 
   <ItemGroup>

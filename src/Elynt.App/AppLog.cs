@@ -29,6 +29,20 @@ public static class AppLog
 
     public static void Warning(string template, string value) => Log.Warning(template, value);
 
+    /// <summary>
+    /// The newest app, service and repair logs as one text, for "Copy app log": a friend pastes it into a bug report.
+    /// </summary>
+    public static string BugReport()
+    {
+        var serviceLogs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "ElyntOptimizer", "logs");
+        return Elynt.Core.Diagnostics.BugReport.Build(
+        [
+            new("App log", Folder, "app-*.log"),
+            new("Service log", serviceLogs, "service-*.log"),
+            new("Latest repair log", Path.Combine(serviceLogs, "repair"), "repair-*.log"),
+        ]);
+    }
+
     public static void Stop()
     {
         Log.Information("App closed");
