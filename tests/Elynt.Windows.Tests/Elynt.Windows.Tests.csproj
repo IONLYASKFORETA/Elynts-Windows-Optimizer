@@ -24,6 +24,8 @@
   <ItemGroup>
     <!-- The bundled PresentMon, for the round trip that starts and stops a capture as the service does. -->
     <None Include="..\..\third-party\presentmon\PresentMon-2.6.0-x64.exe" Link="presentmon\PresentMon-2.6.0-x64.exe" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The AMD and Intel bridges, when build/build-bridges.ps1 has built them (CI does), for BridgeExportsTests. -->
+    <None Include="..\..\out\native\*.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
