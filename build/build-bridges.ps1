@@ -16,8 +16,8 @@ $out = Join-Path $root 'out/native'
 
 # Each SDK is pinned to one commit. Their sources are compiled into the elevated service, so a change upstream only
 # reaches users through a reviewed change to these lines.
-$adlx = @{ Name = 'ADLX'; Url = 'https://github.com/GPUOpen-LibrariesAndSDKs/ADLX'; Commit = 'HEAD' }
-$igcl = @{ Name = 'IGCL'; Url = 'https://github.com/intel/drivers.gpu.control-library'; Commit = 'HEAD' }
+$adlx = @{ Name = 'ADLX'; Url = 'https://github.com/GPUOpen-LibrariesAndSDKs/ADLX'; Commit = '58f816d5e2d362cdd8ab6962bda0d16d0705d79f' }
+$igcl = @{ Name = 'IGCL'; Url = 'https://github.com/intel/drivers.gpu.control-library'; Commit = '1db55c364b15649427a71a05d950ab9c1eaf9a07' }
 
 function Invoke-Checked([scriptblock] $command) {
     & $command

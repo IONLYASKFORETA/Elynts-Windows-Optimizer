@@ -30,6 +30,9 @@ function Invoke-Checked([scriptblock] $command) {
 # Both carry the same version, which is how the app tells that its installed service is out of date.
 Invoke-Checked { dotnet publish "$root/src/Elynt.App" -c Release -r win-x64 --self-contained -p:Version=$Version -o $pack }
 Invoke-Checked { dotnet publish "$root/src/Elynt.Service" -c Release -r win-x64 --self-contained -p:Version=$Version -o "$pack/service" }
+foreach ($bridge in 'elynt_adlx.dll', 'elynt_igcl.dll') {
+    if (-not (Test-Path (Join-Path $pack "service/$bridge"))) { throw "The service was published without $bridge." }
+}
 
 if ($ReleasesRepo) {
     # No releases yet on a brand-new channel is fine: the first package simply has no delta.
