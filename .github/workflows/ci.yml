@@ -47,6 +47,11 @@ jobs:
         with:
           global-json-file: global.json
 
+      # Before the build, so the Windows tests load the real bridges (BridgeExportsTests). pack.ps1 builds them again.
+      - name: Build the AMD and Intel bridges
+        shell: pwsh
+        run: ./build/build-bridges.ps1
+
       - name: Build
         run: dotnet build ElyntOptimizer.slnx --configuration Release
 

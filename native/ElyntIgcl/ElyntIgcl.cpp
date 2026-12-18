@@ -2,10 +2,9 @@
 // P/Invokes these functions (src/Elynt.Windows/IgclGpuTuning.cs); the ABI is ours, so IGCL's structs and versioning
 // never cross into C#.
 //
-// Build (x64 Native Tools prompt, with https://github.com/intel/drivers.gpu.control-library checked out at %IGCL%):
-//   cl /nologo /O2 /EHsc /LD /std:c++17 /I"%IGCL%\include" ElyntIgcl.cpp "%IGCL%\Source\cApiWrapper.cpp" ^
-//      /Fe:elynt_igcl.dll
-// and put elynt_igcl.dll next to Elynt.Service.exe. IGCL itself (ControlLib.dll) ships with the Intel driver.
+// Built by build/build-bridges.ps1 (CI and pack.ps1 run it) from https://github.com/intel/drivers.gpu.control-library
+// at a pinned commit; the service's publish puts elynt_igcl.dll next to Elynt.Service.exe. IGCL itself
+// (ControlLib.dll) ships with the Intel driver.
 // Intel's licence allows redistributing the Control API software and headers solely for use on Intel platforms,
 // with its notice kept.
 //

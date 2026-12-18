@@ -2,10 +2,9 @@
 // AMD Software sets for every game. The service P/Invokes these functions (src/Elynt.Windows/AdlxGpuTuning.cs and its
 // partial files); the ABI is ours, so a wrong ADLX vtable can never be called from C#.
 //
-// Build (x64 Native Tools prompt, with https://github.com/GPUOpen-LibrariesAndSDKs/ADLX checked out at %ADLX%):
-//   cl /nologo /O2 /EHsc /LD /std:c++17 /I"%ADLX%" ElyntAdlx.cpp "%ADLX%\SDK\ADLXHelper\Windows\Cpp\ADLXHelper.cpp" ^
-//      "%ADLX%\SDK\Platform\Windows\WinAPIs.cpp" /Fe:elynt_adlx.dll
-// and put elynt_adlx.dll next to Elynt.Service.exe. ADLX itself (amdadlx64.dll) ships with the AMD driver.
+// Built by build/build-bridges.ps1 (CI and pack.ps1 run it) from https://github.com/GPUOpen-LibrariesAndSDKs/ADLX at a
+// pinned commit; the service's publish puts elynt_adlx.dll next to Elynt.Service.exe. ADLX itself (amdadlx64.dll)
+// ships with the AMD driver.
 // AMD's ADLX SDK licence allows shipping this only in object-code form, inside this app.
 //
 // Every function returns 0 on success, -1 when not supported, or another ADLX_RESULT error code. Nothing here is verified on real hardware yet.
