@@ -483,3 +483,6 @@ $RECYCLE.BIN/
 
 # Claude Code agent worktrees (one per ticket while a spec is being built)
 .claude/worktrees/
+
+# Build output: packed releases, the native bridges and the SDKs they are built from (build/*.ps1).
+/out/

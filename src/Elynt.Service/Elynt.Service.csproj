@@ -18,6 +18,10 @@
     <!-- PresentMon, pinned by its SHA-256 in Core's PresentMonRelease; the service copies it to a folder users can't write. -->
     <None Include="..\..\third-party\presentmon\PresentMon-2.6.0-x64.exe" Link="tools\presentmon\PresentMon-2.6.0-x64.exe" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\third-party\presentmon\LICENSE.txt" Link="tools\presentmon\LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The AMD and Intel bridges and their SDKs' licences, when build/build-bridges.ps1 has built them (CI and pack.ps1
+         do). Without them AMD and Intel tuning and driver settings show as unavailable. -->
+    <None Include="..\..\out\native\*.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\out\native\*.txt" Link="licenses\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
